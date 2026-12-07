@@ -1883,3 +1883,15 @@ dok/report di chat + tombol download file spesifik (ala ChatGPT/Claude).
 + INFRA e2e: reducedMotion reduce di playwright.config (flake animasi
   float-yui vs actionability click), workbench.spec kerasifikasi (getByLabel
   exact + endpoint upload tunggal), DB e2e dibersihkan dari project debug.
+## D126 - tree BFS + cap per-direktori (fix starvation sibling root)
+
+Bug staging: walker depth-first + budget global 2000 membuat subtree raksasa
+(repo upload di code/) menghabiskan budget sebelum sibling root (design/,
+docs/, reports/) tersentuh → folder-folder itu tidak pernah tampil di tab
+Files. Fix: walker BFS level-demi-level (level atas selalu utuh) + cap
+per-direktori 500 anak + flag node.truncated (indikator per-folder di UI) +
+global safety 5000. FileNode.truncated optional di contracts (additive,
+zod strip). Test: core 490 (starvation repro 3x700 file; cap 500; urutan
+dirs-dulu), e2e files-tree diperbarui (rowCount 400-600 + indikator +
+scroll penuh), api 78, typecheck 6/6, web build hijau, e2e 16/18 (2
+workflow gagal pre-existing).

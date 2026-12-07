@@ -840,3 +840,39 @@ dibuat persona, dengan tombol download file spesifik.
   Playwright flaky: click kartu persona kadang hang sampai timeout);
   workbench.spec dikeraskan (getByLabel exact + upload pakai endpoint
   tunggal D89); DB e2e yang terpolusi project debug dibersihkan.
+
+## D126 — file tree walker BFS + cap per-direktori (fix starvation)
+
+Bug user di staging (project `p_4ce99609`, upload repo Laravel di `code/`):
+respons `/api/projects/:id/files` menampilkan SATU root (`code`) dengan
+`truncated: true, entries: 2005` — sibling root bawaan workspace
+(`design/`, `docs/`, `reports/`) TIDAK PERNAH tampil karena walker lama
+depth-first menghabiskan seluruh budget global 2000 entri di dalam subtree
+`code/` sebelum sempat menyentuh sibling root → semuanya di bawahnya tidak
+accessible.
+
+Fix (`packages/core/src/project/files.ts`):
++ Walker baru BFS (`walkBfs`): antrian direktori diproses LEVEL DEMI LEVEL
+  → level atas (root + shallow) selalu lengkap; potongan global kini jatuh
+  di level terdalam, bukan menyembunyikan folder.
++ Cap PER-DIREKTORI `MAX_CHILDREN=500` (dirs dulu, AZ — folder tidak
+  terpotong duluan) + flag `node.truncated` pada folder yang dipotong.
++ Global `MAX_ENTRIES=5000` (dari 2000) hanya sebagai safety; `MAX_DEPTH`
+  10 → 12.
++ `FileNode.truncated?` (optional) ditambahkan ke contracts project.ts
+  (zod object non-strict → mobile/portal parse tetap aman, additive).
++ UI (FileTab.tsx TreeRow): folder terpotong menampilkan baris indikator
+  `role="note"` "Showing the first N entries..." di dalam daftarnya;
+  notice global di atas daftar diperbarui ("Some large folders are
+  capped...").
+
+Test:
++ core project-files: folder raksasa 600 file → cap 500 + `node.truncated`;
+  starvation repro 3×700 file (melewati cap global lama 2000) → SEMUA root
+  sibling tampil & accessible, per-subdir capped 500; urutan dirs-dulu AZ;
+  kedalaman 10 penuh. 488 → 490 passed.
++ e2e files-tree.spec diperbarui: 2100 file → rowCount 400-600 (cap
+  per-dir), notice global + indikator per-folder, scroll internal sampai
+  baris terakhir terlihat.
++ Full: core 490, api 78, typecheck 6/6, web build hijau, e2e 16/18
+  (2 gagal = workflow.spec pre-existing, bukan regresi D126).

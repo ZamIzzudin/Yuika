@@ -214,13 +214,15 @@ export const TaskItem = z.object({
 });
 export type TaskItem = z.infer<typeof TaskItem>;
 
-/** v0: tab File, node tree (relPath pakai "/" lintas OS). */
+/** v0: tab File, node tree (relPath pakai "/" lintas OS). D126: truncated
+ *  per-node = children folder itu tidak lengkap (cap per-dir/global). */
 export interface FileNode {
   name: string;
   relPath: string;
   dir: boolean;
   size: number;
   children?: FileNode[];
+  truncated?: boolean;
 }
 export const FileNode: z.ZodType<FileNode> = z.lazy(() =>
   z.object({
@@ -229,6 +231,7 @@ export const FileNode: z.ZodType<FileNode> = z.lazy(() =>
     dir: z.boolean(),
     size: z.number().int(),
     children: z.array(FileNode).optional(),
+    truncated: z.boolean().optional(),
   }),
 );
 

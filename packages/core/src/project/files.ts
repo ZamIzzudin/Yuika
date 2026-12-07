@@ -10,21 +10,31 @@ export interface FileNode {
   dir: boolean;
   size: number;
   children?: FileNode[];
+  /** D126: children direktori ini TIDAK lengkap (cap per-dir atau global).
+   *  UI menampilkan indikator "first N" di bawah barisnya. */
+  truncated?: boolean;
 }
 
 const SKIP_DIRS = new Set([".git", "node_modules", ".next", "__pycache__"]);
-// D125 (fix user "tree terpotong"): batas lama 600/6 terlalu kecil - project
-// besar (banyak laporan/uploads) terpotong SENYAP di tengah list. Naikkan ke
-// 2000 entri / kedalaman 10 + EKSPOSE status truncation ke UI (buildFileTreeEx)
-// sehingga pemotongan selalu terlihat, bukan diam-diam.
-const MAX_ENTRIES = 2000;
-const MAX_DEPTH = 10;
+// D125 (fix "tree terpotong"): pemotongan lama (600 entri, senyap) dinaikkan
+// + status truncation diekspos ke UI (buildFileTreeEx).
+// D126 (fix starvation pohon): walker lama DEPTH-FIRST dengan budget global
+// → satu subtree raksasa (mis. repo upload di code/) menghabiskan seluruh
+// budget SEBELUM sibling root (design/, docs/, reports/) tersentuh → mereka
+// tidak pernah tampil. Kini walker BFS (level demi level) + cap PER-DIREKTORI:
+// - level atas SELALU lengkap (semua folder root/awal tampak & accessible)
+// - folder raksasa dipotong max 500 anak (dirs dulu, AZ) + flag truncated
+// - global 5000 entri hanya safety: bila kena, potongan jatuh di level
+//   terdalam, bukan menyembunyikan folder.
+const MAX_CHILDREN = 500; // anak per direktori
+const MAX_ENTRIES = 5000; // safety global (BFS → level atas tetap utuh)
+const MAX_DEPTH = 12;
 export const MAX_READ_BYTES = 256 * 1024;
 
 /** Hasil tree + status pemotongan (batas entri) utk UI. */
 export interface FileTreeResult {
   tree: FileNode[];
-  /** true bila entri melebihi MAX_ENTRIES - UI menampilkan notice. */
+  /** true bila ada folder yang terpotong (per-dir atau global). */
   truncated: boolean;
   /** jumlah entri yang ikut dimuat (debug/notice). */
   entries: number;
@@ -42,42 +52,83 @@ interface TreeCounter {
   truncated: boolean;
 }
 
-function walkTree(root: string, dir: string, depth: number, counter: TreeCounter): FileNode[] {
-  const out: FileNode[] = [];
+/** Satu level direktori: filter skip-list + dotfile, urut dirs-dulu lalu AZ. */
+function readDirEntries(dir: string): fs.Dirent[] {
   let entries: fs.Dirent[];
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true });
   } catch {
-    return out;
+    return [];
   }
-  entries.sort((a, b) => (a.isDirectory() === b.isDirectory() ? a.name.localeCompare(b.name) : a.isDirectory() ? -1 : 1));
-  for (const e of entries) {
-    if (e.name.startsWith(".") && e.name !== ".well-known") continue;
-    if (e.isDirectory() && SKIP_DIRS.has(e.name)) continue;
-    if (++counter.n > MAX_ENTRIES) {
+  return entries
+    .filter((e) => (e.name.startsWith(".") && e.name !== ".well-known") === false)
+    .filter((e) => !(e.isDirectory() && SKIP_DIRS.has(e.name)))
+    .sort((a, b) =>
+      a.isDirectory() === b.isDirectory()
+        ? a.name.localeCompare(b.name)
+        : a.isDirectory()
+          ? -1
+          : 1,
+    );
+}
+
+/** Walk BFS: antrian {abs, depth, node} diproses level demi level; hasil
+ *  children masuk langsung ke node.parent → urutan array tetap urutan walk
+ *  (dirs-dulu AZ), dan cap per-direktori memotong file terakhir (bukan folder). */
+function walkBfs(root: string, counter: TreeCounter): FileNode[] {
+  const tree: FileNode[] = [];
+  const queue: Array<{ abs: string; depth: number; into: FileNode[]; node: FileNode }> = [
+    { abs: root, depth: 0, into: tree, node: { name: "", relPath: "", dir: true, size: 0, children: tree } },
+  ];
+  while (queue.length > 0) {
+    const { abs, depth, into, node } = queue.shift()!;
+    // global cap kena → folder ini tidak di-walk; tandai tidak lengkap.
+    if (counter.n >= MAX_ENTRIES) {
       counter.truncated = true;
-      return out;
+      if (node.dir) node.truncated = true;
+      continue;
     }
-    const abs = path.join(dir, e.name);
-    const relPath = path.relative(root, abs).split(path.sep).join("/");
-    if (e.isDirectory()) {
-      out.push({ name: e.name, relPath, dir: true, size: 0, children: depth < MAX_DEPTH ? walkTree(root, abs, depth + 1, counter) : [] });
-    } else {
-      let size = 0;
-      try {
-        size = fs.statSync(abs).size;
-      } catch {
-        /* file hilang di tengah scan → 0 */
+    const entries = readDirEntries(abs);
+    const capped = entries.slice(0, MAX_CHILDREN);
+    if (capped.length < entries.length) {
+      counter.truncated = true;
+      node.truncated = true; // folder ini punya > 500 anak
+    }
+    for (const e of capped) {
+      if (counter.n >= MAX_ENTRIES) {
+        counter.truncated = true;
+        node.truncated = true;
+        break;
       }
-      out.push({ name: e.name, relPath, dir: false, size });
+      const absChild = path.join(abs, e.name);
+      const relPath = path.relative(root, absChild).split(path.sep).join("/");
+      if (e.isDirectory()) {
+        const child: FileNode = { name: e.name, relPath, dir: true, size: 0, children: [] };
+        into.push(child);
+        counter.n++;
+        if (depth + 1 < MAX_DEPTH) {
+          queue.push({ abs: absChild, depth: depth + 1, into: child.children!, node: child });
+        } else {
+          child.truncated = true; // kedalaman maksimum → isi tidak dimuat
+        }
+      } else {
+        let size = 0;
+        try {
+          size = fs.statSync(absChild).size;
+        } catch {
+          /* file hilang di tengah scan → 0 */
+        }
+        into.push({ name: e.name, relPath, dir: false, size });
+        counter.n++;
+      }
     }
   }
-  return out;
+  return tree;
 }
 
 export function buildFileTreeEx(root: string): FileTreeResult {
   const counter: TreeCounter = { n: 0, truncated: false };
-  const tree = walkTree(root, root, 0, counter);
+  const tree = walkBfs(root, counter);
   return { tree, truncated: counter.truncated, entries: counter.n };
 }
 

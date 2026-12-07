@@ -289,6 +289,18 @@ function TreeRow({
               onPick={onPick}
             />
           ))}
+          {/* D126: folder ini dipotong cap per-direktori -> baris indikator
+              eksplisit (bukan senyap); set lengkap via Download. */}
+          {node.truncated && (
+            <p
+              className="py-[3px] pr-1.5 text-[11.5px] leading-4 text-dim"
+              style={{ paddingLeft: 6 + depth * 14 }}
+              role="note"
+            >
+              Showing the first {kids.length} entries. Use Download for the
+              complete archive.
+            </p>
+          )}
         </div>
       )}
     </>
@@ -635,15 +647,16 @@ export function FileTab({ projectId }: { projectId: string }) {
                   {fileCount}
                 </span>
               </h3>
-              {/* D125: notice truncation DI ATAS daftar (terlihat tanpa scroll),
-                  bukan setelah ribuan baris. */}
+              {/* D125/D126: notice truncation DI ATAS daftar (terlihat tanpa
+                  scroll). Cap kini per-folder (500 anak) + walker BFS → level
+                  atas selalu lengkap; potongan ditandai juga per-folder. */}
               {treeTruncated && (
                 <p
                   className="mx-1.5 mb-2 rounded-md2 border border-dashed border-line-strong px-2 py-1.5 text-[11.5px] leading-4 text-dim"
                   role="note"
                 >
-                  List capped at the first 2000 entries. Use Download for the
-                  complete archive.
+                  Some large folders are capped in this view. Use Download for
+                  the complete archive.
                 </p>
               )}
               {sortNodes(tree).map((n) => (

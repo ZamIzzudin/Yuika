@@ -53,7 +53,11 @@ Selesai (9):
       berbasis PESAN (bubble user tampil, tiap load memuat banyak pesan, tak
       ada lagi loop "blitz"). ✅ D125: chat host menampilkan kartu artefak
       (file dok/report hasil write_file persona, tombol download per file,
-      dedupe per path; kartu ikut replay hydration).
+      dedupe per path; kartu ikut replay hydration). ✅ D126: pohon file
+tab Files di-walk BFS per level dengan cap per-direktori (500 anak) +
+indikator eksplisit per-folder - upload repo raksasa di code/ tidak lagi
+menyembunyikan folder root lain (design/, docs/, reports/) seperti kasus
+staging p_4ce99609.
 - [x] Approvals remote (B8; approve/reject dari HP).
 - [x] Remote control UI + bukti e2e fake-relay 13/13.
 - [x] Pipeline build APK: GitHub Actions hijau + codemagic.yaml

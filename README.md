@@ -60,7 +60,10 @@ and sandbox containers.
   document or report, a card with a per-file download button appears right in
   the chat.
 - **Files**: tree, editor, revisions with diff, search; `read_file`,
-  `write_file`, `list_files`, `search_files` tools for personas.
+  `write_file`, `list_files`, `search_files` tools for personas. The tree is
+  built level by level with a per-folder cap, so huge uploads (a full repo in
+  `code/`) never hide the other top-level folders, and oversized folders show
+  an explicit cap notice instead of a silent cut.
 - **Uploads**: bring your own material (size capped, type checked) for study,
   training or design.
 - **Project deletion is a sweep**: design files, browser visits, workflow
