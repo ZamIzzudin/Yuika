@@ -65,7 +65,10 @@ export function registerProjectRoutes(app: FastifyInstance, getRt: () => YuiRunt
         if (sp.rev) return { content: getRt().readFileRevision(id, p, Number(sp.rev)) };
         return getRt().readProjectFile(id, p);
       }
-      return { tree: getRt().listProjectFiles(id) };
+      // D125: flag truncated (batas 2000 entri) agar pemotongan tree
+      // terlihat di UI, tidak senyap seperti batas lama (600).
+      const r = getRt().listProjectFilesEx(id);
+      return { tree: r.tree, truncated: r.truncated, entries: r.entries };
     } catch (e) {
       return reply.code(400).send({ error: e instanceof Error ? e.message : String(e) });
     }

@@ -13,9 +13,22 @@ export interface FileNode {
 }
 
 const SKIP_DIRS = new Set([".git", "node_modules", ".next", "__pycache__"]);
-const MAX_ENTRIES = 600;
-const MAX_DEPTH = 6;
+// D125 (fix user "tree terpotong"): batas lama 600/6 terlalu kecil - project
+// besar (banyak laporan/uploads) terpotong SENYAP di tengah list. Naikkan ke
+// 2000 entri / kedalaman 10 + EKSPOSE status truncation ke UI (buildFileTreeEx)
+// sehingga pemotongan selalu terlihat, bukan diam-diam.
+const MAX_ENTRIES = 2000;
+const MAX_DEPTH = 10;
 export const MAX_READ_BYTES = 256 * 1024;
+
+/** Hasil tree + status pemotongan (batas entri) utk UI. */
+export interface FileTreeResult {
+  tree: FileNode[];
+  /** true bila entri melebihi MAX_ENTRIES - UI menampilkan notice. */
+  truncated: boolean;
+  /** jumlah entri yang ikut dimuat (debug/notice). */
+  entries: number;
+}
 
 export function safeProjectPath(root: string, rel: string): string {
   const abs = path.resolve(root, rel);
@@ -24,7 +37,12 @@ export function safeProjectPath(root: string, rel: string): string {
   return abs;
 }
 
-export function buildFileTree(root: string, dir = root, depth = 0, counter = { n: 0 }): FileNode[] {
+interface TreeCounter {
+  n: number;
+  truncated: boolean;
+}
+
+function walkTree(root: string, dir: string, depth: number, counter: TreeCounter): FileNode[] {
   const out: FileNode[] = [];
   let entries: fs.Dirent[];
   try {
@@ -36,11 +54,14 @@ export function buildFileTree(root: string, dir = root, depth = 0, counter = { n
   for (const e of entries) {
     if (e.name.startsWith(".") && e.name !== ".well-known") continue;
     if (e.isDirectory() && SKIP_DIRS.has(e.name)) continue;
-    if (++counter.n > MAX_ENTRIES) return out;
+    if (++counter.n > MAX_ENTRIES) {
+      counter.truncated = true;
+      return out;
+    }
     const abs = path.join(dir, e.name);
     const relPath = path.relative(root, abs).split(path.sep).join("/");
     if (e.isDirectory()) {
-      out.push({ name: e.name, relPath, dir: true, size: 0, children: depth < MAX_DEPTH ? buildFileTree(root, abs, depth + 1, counter) : [] });
+      out.push({ name: e.name, relPath, dir: true, size: 0, children: depth < MAX_DEPTH ? walkTree(root, abs, depth + 1, counter) : [] });
     } else {
       let size = 0;
       try {
@@ -52,6 +73,17 @@ export function buildFileTree(root: string, dir = root, depth = 0, counter = { n
     }
   }
   return out;
+}
+
+export function buildFileTreeEx(root: string): FileTreeResult {
+  const counter: TreeCounter = { n: 0, truncated: false };
+  const tree = walkTree(root, root, 0, counter);
+  return { tree, truncated: counter.truncated, entries: counter.n };
+}
+
+/** Kompatibilitas lama: tree saja (portal/remote + tests). */
+export function buildFileTree(root: string): FileNode[] {
+  return buildFileTreeEx(root).tree;
 }
 
 export function readProjectFile(root: string, rel: string): { content: string; size: number; truncated: boolean } {

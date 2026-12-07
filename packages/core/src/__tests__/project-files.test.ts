@@ -2,7 +2,7 @@ import { describe, expect, it, beforeEach } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { buildFileTree, readProjectFile, safeProjectPath } from "../project/files.js";
+import { buildFileTree, buildFileTreeEx, readProjectFile, safeProjectPath } from "../project/files.js";
 
 let root: string;
 
@@ -41,5 +41,52 @@ describe("project files ( v0)", () => {
     fs.mkdirSync(path.join(root, "d"));
     expect(() => readProjectFile(root, "d")).toThrow(/direktori/);
     expect(() => readProjectFile(root, "hilang.txt")).toThrow();
+  });
+
+
+  it(
+    "D125: tree besar -> truncated flag EKSPLISIT (batas entri), bukan senyap",
+    { timeout: 30_000 },
+    () => {
+    // 2501 file melewati batas 2000 entri - pemotongan HARUS terdeteksi.
+    // (2501 fs.writeFileSync di tmp Windows ~9 detik, timeout 30 detik.)
+    const dir = path.join(root, "bulk");
+    fs.mkdirSync(dir);
+    for (let i = 0; i < 2501; i++) fs.writeFileSync(path.join(dir, `f${i}.md`), "x");
+    const r = buildFileTreeEx(root);
+    expect(r.truncated).toBe(true);
+    expect(r.entries).toBeGreaterThanOrEqual(2000);
+    const bulk = r.tree.find((n) => n.name === "bulk");
+    expect(bulk!.children!.length).toBeGreaterThan(1900); // hampir semua termuat
+    expect(bulk!.children!.length).toBeLessThan(2501); // tapi tidak semua
+    },
+  );
+
+  it("D125: tree kecil -> truncated=false (perilaku normal tak berubah)", () => {
+    fs.writeFileSync(path.join(root, "a.md"), "# a");
+    fs.mkdirSync(path.join(root, "docs"));
+    fs.writeFileSync(path.join(root, "docs", "b.md"), "# b");
+    const r = buildFileTreeEx(root);
+    expect(r.truncated).toBe(false);
+    expect(r.entries).toBe(3);
+    expect(buildFileTree(root)).toHaveLength(2); // kompatibilitas lama: tree saja
+  });
+
+  it("D125: kedalaman 10 termuat penuh (dulu terpotong di 6)", () => {
+    // chain d1/d2/.../d9/file.md -> semua level tampil (MAX_DEPTH=10)
+    let p = root;
+    for (let i = 1; i <= 9; i++) {
+      p = path.join(p, `d${i}`);
+      fs.mkdirSync(p);
+    }
+    fs.writeFileSync(path.join(p, "deep.md"), "x");
+    let node: ReturnType<typeof buildFileTree>[number] | undefined = buildFileTree(root)[0];
+    let depth = 0;
+    while (node?.children?.length) {
+      node = node.children[0]!;
+      depth++;
+    }
+    expect(node!.name).toBe("deep.md");
+    expect(depth).toBe(9);
   });
 });

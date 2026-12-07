@@ -24,7 +24,9 @@ test(": pindah tab → chat tertutup penuh, draft tetap selamat", async ({ page,
   // pindah ke tab Files, SATU TAB SATU HALAMAN: chat tertutup penuh,
  // tab aktif lebar penuh (bukan lagi layout kolom awal)
   await page.getByRole("tab", { name: "Files" }).click();
-  await expect(page.getByLabel("Project files")).toBeVisible({ timeout: 15_000 });
+  // exact: tanpa ini, tombol sidebar "Delete project <nama>" yang mengandung
+  // substring "project Files…" ikut cocok (substring match case-insensitive).
+  await expect(page.getByLabel("Project files", { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(composer).toBeHidden();
 
   // kembali ke Chat, state tetap utuh (komponen disembunyikan, bukan unmount)
@@ -38,8 +40,10 @@ test(" (merge ke Files): upload md → Files tab ter-render markdown + seksi Run
   const r = await request.post(`${API}/api/projects`, { data: { name, description: "docs e2e" } });
   const { project } = (await r.json()) as { project: { id: string } };
 
-  // deliverable: upload note.md (uploads API menerima .md)
-  const up = await request.post(`${API}/api/projects/${project.id}/uploads?name=deliverable-note.md`, {
+  // deliverable: upload note.md via endpoint tunggal D89 (?project= →
+  // <root proyek>/uploads; spec lama memanggil route pra-D89 yang sudah
+  // dihapus sehingga selalu 404).
+  const up = await request.post(`${API}/api/uploads?name=deliverable-note.md&project=${project.id}`, {
     headers: { "content-type": "text/markdown" },
     data: "# Deliverable One\n\nAccepted criteria met.",
   });

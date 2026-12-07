@@ -27,6 +27,9 @@ import {
   Stop,
   ArrowsInLineVertical,
   Wrench,
+  DownloadSimple,
+  FileDoc,
+  FileMd,
 } from "@phosphor-icons/react";
 import { PersonaFace } from "./PersonaPicker";
 import { toastErr } from "./ui/toast";
@@ -62,7 +65,8 @@ export interface ChatItem {
     | "noted"
     | "skill"
     | "compressed"
-    | "reasoning";
+    | "reasoning"
+    | "artifact";
   // msg
   role?: "user" | "assistant";
   text?: string;
@@ -105,6 +109,11 @@ export interface ChatItem {
  // screen (++): bubble "persona membuka browser" → Open Browser.
   screenUrl?: string;
   screenOpen?: boolean | null;
+ // artifact (D125): file dok/report hasil write_file persona → kartu download.
+  artifactPath?: string;
+  artifactBytes?: number;
+  /** ke-n kali file yang sama ditulis ulang (v2, v3, ...) */
+  artifactRev?: number;
  // noted (: hasil learn nudge)
   scope?: "user" | "project";
  // compressed (: chip transparansi kompresi konteks)
@@ -375,6 +384,7 @@ export function ChatView({
   designRefs,
   onRemoveDesignRef,
   onClearDesignRefs,
+  projectId,
 }: {
   items: ChatItem[];
   personaState: PersonaState;
@@ -408,6 +418,9 @@ export function ChatView({
   designRefs?: DesignRefPayload[];
   onRemoveDesignRef?: (idx: number) => void;
   onClearDesignRefs?: () => void;
+  /** D125: project scope utk download artefact (kartu file dok/report).
+   *  Tanpa ini kartu artifact tetap tampil, tombol download disembunyikan. */
+  projectId?: string;
 }) {
   const [input, setInput] = useState("");
  // kontrol delegasi aktif, steer input per kartu + cancel.
@@ -560,6 +573,34 @@ export function ChatView({
     const el = scrollRef.current;
     if (el) prevMetrics.current = { offset: el.scrollTop, height: el.scrollHeight };
     onLoadEarlier();
+  }
+
+  // D125: download artefact dari kartu chat (file tunggal via ?path=…).
+  const [dlPath, setDlPath] = useState<string | null>(null);
+  async function downloadArtifact(path: string) {
+    if (dlPath || !projectId) return;
+    setDlPath(path);
+    try {
+      const r = await authFetch(
+        apiUrl(`/api/projects/${projectId}/artifact?path=${encodeURIComponent(path)}`),
+      );
+      if (!r.ok) {
+        toastErr(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "download failed");
+        return;
+      }
+      const blob = await r.blob();
+      const name = path.split("/").pop() ?? "artifact";
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      toastErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDlPath(null);
+    }
   }
 
   // Textarea auto-grow
@@ -1132,6 +1173,65 @@ export function ChatView({
                       >
                         Open Browser
                       </Button>
+                    </div>
+                  </div>
+                </div>
+              );
+            }
+            if (it.kind === "artifact") {
+              // D125: kartu artefak dok/report hasil write_file (ala artifact
+              // ChatGPT/Claude) - nama file + path + tombol Download file
+              // spesifik tersebut (endpoint artifact D122, tanpa cap preview).
+              const path = it.artifactPath ?? "";
+              const name = path.split("/").pop() ?? "artifact";
+              const ext = name.toLowerCase().split(".").pop() ?? "";
+              const Icon = ext === "md" || ext === "markdown" || ext === "mdx" ? FileMd : FileDoc;
+              const bytes =
+                typeof it.artifactBytes === "number" && it.artifactBytes > 0
+                  ? it.artifactBytes < 1024
+                    ? `${it.artifactBytes} B`
+                    : it.artifactBytes < 1024 * 1024
+                      ? `${(it.artifactBytes / 1024).toFixed(1)} KB`
+                      : `${(it.artifactBytes / 1024 / 1024).toFixed(1)} MB`
+                  : null;
+              return (
+                <div
+                  key={`r${i}`}
+                  className="msg-in grid grid-cols-[36px_minmax(0,1fr)] gap-x-3"
+                >
+                  <div className="col-start-2 rounded-card border border-line bg-inset px-4 py-3">
+                    <b className="block text-body font-medium text-primary">
+                      {personaName} created an artifact
+                    </b>
+                    <div className="mt-2 flex items-center gap-3">
+                      <Icon
+                        size={22}
+                        aria-hidden
+                        className="shrink-0 text-[#7c5cff]"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <span className="block truncate font-mono text-[13px] font-medium text-primary">
+                          {name}
+                        </span>
+                        <span className="block truncate text-caption text-dim">
+                          {path}
+                          {bytes ? ` · ${bytes}` : ""}
+                          {(it.artifactRev ?? 1) > 1
+                            ? ` · v${it.artifactRev}`
+                            : ""}
+                        </span>
+                      </div>
+                      {projectId && (
+                        <Button
+                          size="sm"
+                          onClick={() => void downloadArtifact(path)}
+                          disabled={dlPath !== null}
+                          title={`Download ${path}`}
+                        >
+                          <DownloadSimple size={12} aria-hidden />
+                          {dlPath === path ? "Downloading" : "Download"}
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </div>

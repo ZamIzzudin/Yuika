@@ -55,10 +55,12 @@ and sandbox containers.
 - **Dashboard** per project: activity feed, live session tiles, roster.
 - **Task board** (TeamTree): break work into tasks, assign them to personas,
   track state per task.
+- **Artifact download**: one click grabs a single file or the whole project
+  as a `.zip` archive (Files tab → Download). When a persona writes a
+  document or report, a card with a per-file download button appears right in
+  the chat.
 - **Files**: tree, editor, revisions with diff, search; `read_file`,
   `write_file`, `list_files`, `search_files` tools for personas.
-- **Artifact download**: one click grabs a single file or the whole project
-  as a `.zip` archive (Files tab → Download).
 - **Uploads**: bring your own material (size capped, type checked) for study,
   training or design.
 - **Project deletion is a sweep**: design files, browser visits, workflow

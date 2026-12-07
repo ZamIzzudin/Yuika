@@ -801,3 +801,42 @@ daftar sesi datar, tapi **mission control project-oriented**.
     jadi useLayoutEffect keyed `items` (dipulihkan sebelum paint, hanya bila
     metrik prepend terisi). Tombol "Load earlier messages" tanpa hitungan lokal.
 - Test: api messages window +firstSeq (api 77 hijau). typecheck 6/6. web build hijau.
+
+## Batch D125 — Files tree besar + kartu artefak di chat
+
+User (dua permintaan): (1) panel tree di tab Files terpotong saat file
+banyak; (2) kartu artefak ala ChatGPT/Claude untuk file dokumen/report yang
+dibuat persona, dengan tombol download file spesifik.
+
++ AKAR (1): buildFileTree memotong SENYAP di MAX_ENTRIES=600/MAX_DEPTH=6
+  (mid-list, tanpa flag); layout FileTab memakai h-[85dvh] tetap sehingga
+  drawer + pane membentuk nested double-scroll.
++ FIX (1) core: MAX_ENTRIES 600->2000, MAX_DEPTH 6->10, refactor walkTree +
+  buildFileTreeEx {tree, truncated, entries}; buildFileTree tetap kompat
+  (portal + contracts remote tak tersentuh). runtime listProjectFilesEx.
+  API GET /api/projects/:id/files kini {tree, truncated, entries}. FileTab:
+  layout fill drawer (flex-1 + min-h-0, tanpa tinggi tetap) sehingga kedua
+  pane scroll internal penuh; notice truncation EKSPLISIT di atas daftar
+  ("List capped at the first 2000 entries. Use Download for the complete
+  archive.").
++ FIX (2): ChatItem kind "artifact" (path/bytes/rev). page.tsx melacak
+  tool.call write_file per callId (tool.result tak membawa nama tool), lalu
+  tool.result sukses + path tergolong dokumen (md/markdown/mdx/txt ATAU
+  prefix docs/|reports/) → kartu di chat; dedupe per path (tulis ulang =
+  update bytes + v2, v3). Map di-reset saat ganti/buka sesi. ChatView
+  merender kartu (nama + path + ukuran + revisi + tombol Download via
+  endpoint artifact D122, blob + a.click). Replay hydration otomatis dari
+  window event ekor (tool.call/tool.result) → kartu tampil juga setelah
+  reload.
++ TEST: core project-files +3 (truncation eksplisit 2501 file, tree kecil
+  truncated=false, depth 9 termuat) = 488 hijau; api +1 (route files shape)
+  = 78 hijau; e2e baru artifact-card.spec.ts (kartu muncul + download file
+  tunggal via waitForEvent download) + files-tree.spec.ts (2100 file: scroll
+  internal penuh + notice). typecheck 6/6. web build hijau. Full suite e2e
+  16/18; 2 gagal = workflow.spec pre-existing (spec era D53 memanggil route
+  upload pra-D89 yang sudah dihapus).
++ INFRA e2e: reducedMotion "reduce" di playwright.config (animasi
+  motion-safe:float-yui + screencast trace membuat actionability check
+  Playwright flaky: click kartu persona kadang hang sampai timeout);
+  workbench.spec dikeraskan (getByLabel exact + upload pakai endpoint
+  tunggal D89); DB e2e yang terpolusi project debug dibersihkan.

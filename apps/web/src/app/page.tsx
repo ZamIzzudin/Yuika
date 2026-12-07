@@ -71,6 +71,16 @@ function messagesToBubbles(
     }));
 }
 
+/** D125: artefak yang tergolong dokumentasi/report → kartu download di chat.
+ *  Markdown/teks di mana pun, atau file apa pun di bawah docs/ | reports/.
+ *  (File kode dari reports/ sudah di-redirect ke code/ oleh write_file.) */
+const DOC_ARTIFACT_EXTS = new Set(["md", "markdown", "mdx", "txt"]);
+function isDocArtifact(relPath: string): boolean {
+  const norm = relPath.replace(/\\/g, "/").toLowerCase();
+  if (norm.startsWith("docs/") || norm.startsWith("reports/")) return true;
+  return DOC_ARTIFACT_EXTS.has(norm.split(".").pop() ?? "");
+}
+
 /** Prompt saran per persona (pola ConversationPrompts OpenBot, klik = kirim). */
 const SUGGESTIONS: Record<string, string[]> = {
   "yui-conductor": [
@@ -140,6 +150,10 @@ export default function Home() {
   // Guard sinkron: state `loadingEarlier` baru terlihat pada render berikutnya,
   // sedangkan scroll memicu beberapa event per tick → cegah fetch ganda.
   const loadingEarlierRef = useRef(false);
+  // D125: artefact card. tool.result TIDAK membawa nama tool (hanya callId)
+  // → catat callId write_file dari tool.call, lalu saat result datang buat
+  // kartu download bila artefaknya tergolong dokumentasi/report.
+  const writeCalls = useRef<Map<string, string>>(new Map());
   // Halaman bubble (pesan) per load + jendela event ekor untuk kartu aksi.
   const HYDRATE_MSGS = 50;
   const HYDRATE_CARD_EVENTS = 80;
@@ -338,6 +352,10 @@ export default function Home() {
           },
         ]);
         if (e.name.startsWith("todo_")) setTaskRev((r) => r + 1); // drawer tasklist refresh
+        // D125: catat write_file (result tak membawa nama tool) utk kartu artefak
+        if (e.name === "write_file" && typeof e.args?.path === "string") {
+          writeCalls.current.set(e.callId, e.args.path);
+        }
         break;
       case "tool.result":
         setItems((prev) => {
@@ -364,6 +382,34 @@ export default function Home() {
             },
           ];
         });
+        // D125: write_file sukses & artefak berkategori dok/report → kartu
+        // download di chat (ala artifact ChatGPT/Claude). Dedupe per path: file
+        // sama ditulis ulang → update kartu (bytes + revisi), tidak menumpuk.
+        if (!e.isError && writeCalls.current.has(e.callId)) {
+          writeCalls.current.delete(e.callId);
+          const r = e.result as { path?: unknown; bytes?: unknown } | null;
+          const p = r && typeof r === "object" && typeof r.path === "string" ? r.path : null;
+          const bytes = r && typeof r === "object" && typeof r.bytes === "number" ? r.bytes : undefined;
+          if (p && isDocArtifact(p)) {
+            setItems((prev) => {
+              for (let i = prev.length - 1; i >= 0; i--) {
+                if (prev[i]!.kind === "artifact" && prev[i]!.artifactPath === p) {
+                  const next = [...prev];
+                  next[i] = {
+                    ...next[i]!,
+                    artifactBytes: bytes,
+                    artifactRev: (prev[i]!.artifactRev ?? 1) + 1,
+                  };
+                  return next;
+                }
+              }
+              return [
+                ...prev,
+                { kind: "artifact", artifactPath: p, artifactBytes: bytes, artifactRev: 1 },
+              ];
+            });
+          }
+        }
         break;
       case "delegation.delta":
         // Fix dev-10: feed live anak → streaming di kartu delegasi (bukan diam).
@@ -857,6 +903,7 @@ export default function Home() {
     setPersonaState("idle");
     openAssistant.current = null;
     lastEventId.current = 0;
+    writeCalls.current.clear(); // D125: sesi baru → map callId kosong lagi
     resetHistory();
     const projectId =
       projectIdOverride !== undefined ? projectIdOverride : activeProjectId;
@@ -952,6 +999,7 @@ export default function Home() {
     setPersonaState("idle");
     openAssistant.current = null;
     lastEventId.current = 0;
+    writeCalls.current.clear(); // D125: sesi lain → map callId kosong lagi
     resetHistory();
     setSessionId(s.sessionId);
     setBusy(false);
@@ -1671,6 +1719,7 @@ export default function Home() {
                           personaId={active.id}
                           personaName={active.name}
                           workflow={wfCtx}
+                          projectId={activeProject?.id}
                           onOpenScreen={(pid) => {
                             if (activeProject)
                               setPip({
@@ -1750,6 +1799,7 @@ export default function Home() {
                           personaId={active.id}
                           personaName={active.name}
                           workflow={wfCtx}
+                          projectId={activeProject?.id}
                           onOpenScreen={(pid) => {
                             if (activeProject)
                               setPip({

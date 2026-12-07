@@ -79,7 +79,7 @@ import { buildModelRouter, loadModelOverrides, saveModelOverride } from "./model
 import { smokeModel } from "./provider/smoke.js";
 import type { ModelSmokeResult } from "@yuika/contracts";
 import { acceptDraft, listDrafts, readUsage, rejectDraft, updateDraft } from "./skills/manager.js";
-import { buildFileTree, readProjectFile, safeProjectPath } from "./project/files.js";
+import { buildFileTree, buildFileTreeEx, readProjectFile, safeProjectPath } from "./project/files.js";
 import { buildZip, collectZipEntries } from "./project/zip.js";
 import { readBrowserPolicy, readBrowserPage, writeBrowserPolicy } from "./browser/reader.js";
 import { FileRevisionStore } from "./project/revisions.js";
@@ -1185,6 +1185,13 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
       // rootPath relatif thd workspace, WAJIB lewat projectRoot (fix: dulu readdir
       // relatif terhadap cwd Next apps/web → tree selalu kosong).
       return buildFileTree(projectRoot(id));
+    },
+    // D125: tree + flag truncation (batas 2000 entri) - UI Files tab menampilkan
+    // notice saat list dipotong. listProjectFiles lama tetap dipakai portal/remote.
+    listProjectFilesEx: (id: string) => {
+      const p = projectStore.getProject(id);
+      if (!p) throw new Error("project tidak ditemukan");
+      return buildFileTreeEx(projectRoot(id));
     },
  // root absolut project utk sesi terminal (tab Terminal).
     projectWorkspacePath: (id: string) => projectRoot(id),

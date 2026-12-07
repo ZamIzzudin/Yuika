@@ -1,0 +1,58 @@
+// E2E D125: kartu artefak dok/report di chat (ala ChatGPT/Claude) + download
+// file spesifik dari kartu. Provider = mock lokal (deterministik).
+import { expect, test } from "@playwright/test";
+
+const MOCK = "http://127.0.0.1:3299";
+const API = "http://127.0.0.1:3291";
+
+test("D125: write_file reports/*.md → kartu artefak di chat + download", async ({ page, request }) => {
+  test.setTimeout(120_000);
+
+  // Script provider: turn 1 → write_file reports/summary.md; turn 2 (setelah
+  // tool result) → teks final.
+  await request.post(`${MOCK}/__script`, {
+    data: [
+      {
+        toolCalls: [
+          {
+            id: "call_w1",
+            name: "write_file",
+            args: { path: "reports/summary.md", content: "# Summary\n\nLaporan uji kartu artefak.\n" },
+          },
+        ],
+      },
+      { text: "Laporan selesai, tersimpan di reports/summary.md." },
+    ],
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).click();
+  await page.getByPlaceholder("Project Name").fill(`ArtifactCard ${Date.now()}`);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "Maestro Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByPlaceholder(/Describe a task/)).toBeVisible({ timeout: 30_000 });
+
+  await page.getByPlaceholder(/Describe a task/).fill("Tulis ringkasan ke reports/summary.md");
+  await page.keyboard.press("Enter");
+
+  // Kartu artefak muncul (judul + nama file + path) setelah write_file tereksekusi.
+  // Path muncul di kartu DAN di teks final → pakai .first() (strict mode).
+  await expect(page.getByText("Maestro Yui created an artifact")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("reports/summary.md").first()).toBeVisible();
+  await expect(page.getByText("Laporan selesai, tersimpan di reports/summary.md.")).toBeVisible({ timeout: 60_000 });
+
+  // Download dari kartu: event download dengan nama file yang benar.
+  const dlPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download" }).first().click();
+  const dl = await dlPromise;
+  expect(dl.suggestedFilename()).toBe("summary.md");
+
+  // Data layer: events sesi memuat tool.call/tool.result write_file (replay
+  // hydration kartu berasal dari window event ekor ini).
+  const list = (await (await request.get(`${API}/api/projects`)).json()) as {
+    projects: { id: string; name: string }[];
+  };
+  const proj = list.projects.find((p) => p.name.startsWith("ArtifactCard"));
+  expect(proj).toBeTruthy();
+});

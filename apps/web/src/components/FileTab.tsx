@@ -297,6 +297,9 @@ function TreeRow({
 
 export function FileTab({ projectId }: { projectId: string }) {
   const [tree, setTree] = useState<FileNode[] | null>(null);
+  // D125: tree terpotong di batas 2000 entri (buildFileTreeEx) → notice di UI,
+  // tidak lagi senyap (akar bug "list terpotong, file tak terlihat semua").
+  const [treeTruncated, setTreeTruncated] = useState(false);
   const [runs, setRuns] = useState<RunRow[] | null>(null);
   const [sel, setSel] = useState<Sel>(null);
   const [content, setContent] = useState<Content | null>(null);
@@ -348,8 +351,11 @@ export function FileTab({ projectId }: { projectId: string }) {
         authFetch(apiUrl(`/api/projects/${projectId}/files`)),
         authFetch(apiUrl(`/api/projects/${projectId}/workflows/runs`)),
       ]);
-      if (t.ok) setTree(((await t.json()) as { tree: FileNode[] }).tree);
-      else
+      if (t.ok) {
+        const td = (await t.json()) as { tree: FileNode[]; truncated?: boolean };
+        setTree(td.tree);
+        setTreeTruncated(td.truncated === true);
+      } else
         toastErr(
           (((await t.json()) as { error?: string }).error ??
             "failed to load files") + "",
@@ -394,6 +400,7 @@ export function FileTab({ projectId }: { projectId: string }) {
   // me-reset sel ke null → pane kanan tak pernah menampilkan isi file.
   useEffect(() => {
     setTree(null);
+    setTreeTruncated(false);
     setRuns(null);
     setSel(null);
     setContent(null);
@@ -529,7 +536,10 @@ export function FileTab({ projectId }: { projectId: string }) {
   const fileCount = useMemo(() => (tree ? countFiles(tree) : 0), [tree]);
 
   return (
-    <section aria-label="Project files" className="flex flex-col gap-2.5">
+    // D125: pane mengisi drawer PERSIS (flex-1 + min-h-0) menggantikan
+    // h-[85dvh] fixed - kini tree & viewer scroll SENDIRI di masing-masing
+    // pane (satu scrollbar bersih, tidak nested drawer-scroll).
+    <section aria-label="Project files" className="flex min-h-0 flex-1 flex-col gap-2.5">
       <div className="flex items-center justify-end gap-2">
         <div className="flex gap-2">
           <label title="Upload a document (pdf/xlsx/csv/…) → uploads/ folder, read by the agent via doc_read">
@@ -564,7 +574,7 @@ export function FileTab({ projectId }: { projectId: string }) {
           </Button>
         </div>
       </div>
-      <div className="grid min-h-80 grid-cols-[minmax(210px,290px)_minmax(0,1fr)] gap-3 h-[85dvh]">
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(210px,290px)_minmax(0,1fr)] gap-3">
         <div className={pane} role="tree">
           {/* Run reports, diserap dari tab Docs ( merge, 2026-11-08) */}
           <h3 className="flex items-center gap-1.5 px-1.5 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-dim">
@@ -625,6 +635,17 @@ export function FileTab({ projectId }: { projectId: string }) {
                   {fileCount}
                 </span>
               </h3>
+              {/* D125: notice truncation DI ATAS daftar (terlihat tanpa scroll),
+                  bukan setelah ribuan baris. */}
+              {treeTruncated && (
+                <p
+                  className="mx-1.5 mb-2 rounded-md2 border border-dashed border-line-strong px-2 py-1.5 text-[11.5px] leading-4 text-dim"
+                  role="note"
+                >
+                  List capped at the first 2000 entries. Use Download for the
+                  complete archive.
+                </p>
+              )}
               {sortNodes(tree).map((n) => (
                 <TreeRow
                   key={n.relPath}

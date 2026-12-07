@@ -71,6 +71,11 @@ const fake = {
     return { filename: "demo-artifact.zip", data: Buffer.from("PK\u0003\u0004fake-zip") };
   },
   projectWorkspacePath: (id: string) => (id === "p_ok" ? "D:/nonexistent-ws" : ""),
+  // D125: tree + flag truncation (route /files, buildFileTreeEx).
+  listProjectFilesEx: (id: string) => {
+    if (id !== "p_ok") throw new Error("project tidak ditemukan");
+    return { tree: [{ name: "a.md", relPath: "a.md", dir: false, size: 2, children: undefined }], truncated: false, entries: 1 };
+  },
   getProjectActivity: () => [
     { at: 2, sessionId: "s1", personaId: "yui-scholar", kind: "tool", label: "web_fetch https://example.com", isError: false },
   ],
@@ -251,6 +256,18 @@ describe("apps/api REST contract", () => {
     const trav = await app.inject({ method: "GET", url: "/api/projects/p_ok/artifact?path=../../etc/passwd" });
     expect(trav.statusCode).toBe(400);
     expect(trav.json().error).toContain("di luar project");
+  });
+
+  it("D125 GET /files -> {tree, truncated, entries}; project asing -> 400", async () => {
+    const r = await app.inject({ method: "GET", url: "/api/projects/p_ok/files" });
+    expect(r.statusCode).toBe(200);
+    const d = r.json() as { tree: { relPath: string }[]; truncated: boolean; entries: number };
+    expect(d.tree).toHaveLength(1);
+    expect(d.tree[0]!.relPath).toBe("a.md");
+    expect(d.truncated).toBe(false);
+    expect(d.entries).toBe(1);
+    const miss = await app.inject({ method: "GET", url: "/api/projects/p_missing/files" });
+    expect(miss.statusCode).toBe(400);
   });
 
   it("D123 GET /events?limit= → window + hasMore; ?before= bergeser mundur", async () => {

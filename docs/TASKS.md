@@ -1860,3 +1860,26 @@ scroll hanya berkedip tanpa memuat; bubble user TIDAK tampil.
   macet. ChatView buang window lokal; render semua bubble dimuat; restore
   scroll jadi useLayoutEffect.
 + TEST: api 77 hijau (+firstSeq), typecheck 6/6, web build hijau.
+
+## Batch D125 — Files tree besar + kartu artefak di chat
+User: (1) tree tab Files terpotong saat file banyak; (2) kartu artefak
+dok/report di chat + tombol download file spesifik (ala ChatGPT/Claude).
+
++ TREE: buildFileTree dulu memotong senyap (MAX_ENTRIES 600, depth 6). Kini
+  2000/10 + flag truncated via buildFileTreeEx (core) → runtime
+  listProjectFilesEx → API /files {tree,truncated,entries} → FileTab fill
+  drawer (flex-1 + min-h-0) + kedua pane scroll internal + notice
+  truncation eksplisit di ATAS daftar. Signature listProjectFiles tak
+  berubah (portal + contracts remote aman).
++ ARTEFAK: page.tsx lacak write_file (callId → path) di tool.call (result
+  tak bawa nama tool), tool.result sukses + file dok (md/markdown/mdx/txt
+  ATAU docs/ | reports/) → ChatItem kind artifact, dedupe per path (rev++).
+  ChatView render kartu (nama/path/ukuran/revisi) + tombol Download via
+  endpoint artifact D122. Kartu ikut replay hydration (window event ekor).
++ TEST: core 488 (project-files +3: truncation eksplisit, kecil false,
+  depth 9), api 78 (+1 route files), e2e baru artifact-card.spec.ts +
+  files-tree.spec.ts; full e2e 16/18 (2 workflow gagal = pre-existing,
+  spec era D53 pakai route upload pra-D89). typecheck 6/6, web build hijau.
++ INFRA e2e: reducedMotion reduce di playwright.config (flake animasi
+  float-yui vs actionability click), workbench.spec kerasifikasi (getByLabel
+  exact + endpoint upload tunggal), DB e2e dibersihkan dari project debug.

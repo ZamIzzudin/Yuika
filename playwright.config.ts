@@ -25,6 +25,11 @@ export default defineConfig({
     baseURL: `http://localhost:${WEB_PORT}`,
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
+    // D125: animasi float/kartu (motion-safe:float-yui dkk.) + screencast trace
+    // membuat bounding box elemen berubah terus → actionability "stable" check
+    // Playwright flaky (click persona card kadang hang sampai timeout).
+    // Reduced motion mematikan semua animasi motion-safe → deterministik.
+    reducedMotion: "reduce",
   },
   webServer: [
     {
