@@ -201,8 +201,7 @@ function drawShape(
   ctx.save();
   ctx.globalAlpha = (shape.opacity ?? 1) * (shape.fills[0]?.opacity ?? 1);
   const fill = shape.fills[0]?.color ?? "#00000000";
-  ctx.fillStyle = fill;
-  if (shape.type === "circle") {
+  ctx.fillStyle = fill;  if (shape.type === "circle") {
     ctx.beginPath();
     ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -212,6 +211,10 @@ function drawShape(
       ctx.stroke();
     }
   } else if (shape.type === "text") {
+    // D127 (fix "label tidak tampil"): alpha teks HANYA shape.opacity - paritas
+    // dengan prototype. Kalikan fills[0].opacity (fillOpacity tool) membuat
+    // label alpha-0 / pudar di canvas padahal di "Try it" tampil normal.
+    ctx.globalAlpha = shape.opacity ?? 1;
     ctx.fillStyle = shape.color;
     const fs = shape.fontSize * view.zoom;
     ctx.font = `${shape.fontWeight ?? 400} ${fs}px ${shape.fontFamily ? `"${shape.fontFamily}", ` : ""}ui-sans-serif, system-ui, sans-serif`;
@@ -648,6 +651,20 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
       oy: (stage.clientHeight - bh * z) / 2 - by * z,
     });
   }, [page]);
+
+  // D127 (fix "konten tidak tampil di tab Design"): fit otomatis saat file /
+  // halaman dimuat atau halaman diganti. Sebelumnya fitView HANYA tombol
+  // toolbar - view awal statis (zoom 0.5, ox 60) membuat layar lebar terpotong
+  // off-canvas, sementara mode "Try it" selalu fit → terlihat "lengkap" di
+  // sana tapi "hilang" di canvas. Guard key mencegah re-fit saat poll revn.
+  const fittedFor = useRef<string>("");
+  useEffect(() => {
+    if (!file || !page) return;
+    const key = `${file.id}:${page.id}`;
+    if (fittedFor.current === key) return;
+    fittedFor.current = key;
+    fitView();
+  }, [file, page, fitView]);
 
   // D109: export PNG halaman aktif / ZIP semua halaman (2x scale).
   const [exporting, setExporting] = useState(false);

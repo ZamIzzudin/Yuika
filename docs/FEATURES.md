@@ -57,7 +57,7 @@ Selesai (9):
 tab Files di-walk BFS per level dengan cap per-direktori (500 anak) +
 indikator eksplisit per-folder - upload repo raksasa di code/ tidak lagi
 menyembunyikan folder root lain (design/, docs/, reports/) seperti kasus
-staging p_4ce99609.
+staging p_4ce99609. ✅ D127: kartu artefak kini persist - dibangun ulang dari row tool messages table (path+bytes) pada posisi seq asli, jadi reload browser tidak lagi menghilangkan kartu download.
 - [x] Approvals remote (B8; approve/reject dari HP).
 - [x] Remote control UI + bukti e2e fake-relay 13/13.
 - [x] Pipeline build APK: GitHub Actions hijau + codemagic.yaml
@@ -200,6 +200,7 @@ Selesai (2):
       target otomatis membersihkan wiring.
 
 SELESAI (D86, run nyata):
+- [x] **Canvas render paritas prototype (D127)**: view auto-fit saat file/halaman dimuat (layar lebar tidak lagi terpotong off-canvas - dulu hanya tombol toolbar) + alpha label text = shape.opacity (fillOpacity 0 dari persona tidak lagi membuat label tak tergambar).
 - [x] **Persona draw loop hidup**: Picasso (sesi nyata) membaca skill
 design-canvas-basics lalu design_create_file + 4x design_add_shape;
 artboard otomatis isScreen=true; user edit via route canvas (PUT guard

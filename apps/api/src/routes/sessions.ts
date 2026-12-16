@@ -29,7 +29,11 @@ export function registerSessionRoutes(app: FastifyInstance, getRt: () => YuiRunt
   /** Riwayat pesan mentah (messages table, seq monoton): sumber bubble
    *  USER utk sesi lama sebelum event user.message ada (fix 2026-11).
    *  D123: `?beforeSeq=&limit=` → satu halaman keyset (hydration chat
-   *  panjang + "load earlier"); tanpa param = perilaku lama (semua). */
+   *  panjang + "load earlier"); tanpa param = perilaku lama (semua).
+   *  D127: `tools` = baris role "tool" yang bentuknya hasil penulisan file
+   *  ({path, bytes}) - sumber KARTU ARTEFAK yang persist (dulu hanya event
+   *  ekor tail-80 → kartu hilang setelah reload). Additive; remote/mobile
+   *  parse zod non-strict mengabaikan field baru. */
   app.get("/api/sessions/:id/messages", async (req) => {
     const { id } = req.params as { id: string };
     const q = req.query as Record<string, string | undefined>;
@@ -38,6 +42,28 @@ export function registerSessionRoutes(app: FastifyInstance, getRt: () => YuiRunt
       role: r.msg.role,
       content: r.msg.content,
     });
+    const artifactsOf = (
+      rows: Array<{ seq: number; msg: { role: string; content: string } }>,
+    ): Array<{ seq: number; path: string; bytes: number }> => {
+      const out: Array<{ seq: number; path: string; bytes: number }> = [];
+      for (const r of rows) {
+        if (r.msg.role !== "tool") continue;
+        try {
+          const j = JSON.parse(r.msg.content) as { path?: unknown; bytes?: unknown } | null;
+          if (
+            j &&
+            typeof j === "object" &&
+            typeof j.path === "string" &&
+            typeof j.bytes === "number"
+          ) {
+            out.push({ seq: r.seq, path: j.path, bytes: j.bytes });
+          }
+        } catch {
+          /* bukan JSON / bukan hasil penulisan file */
+        }
+      }
+      return out;
+    };
     if (q.beforeSeq !== undefined || q.limit !== undefined) {
       const w = getRt().getMessagesWindow(id, {
         ...(q.beforeSeq ? { beforeSeq: Number(q.beforeSeq) } : {}),
@@ -50,12 +76,15 @@ export function registerSessionRoutes(app: FastifyInstance, getRt: () => YuiRunt
       const firstSeq = w.messages[0]?.seq;
       return {
         messages: w.messages.filter((r) => r.msg.role === "user" || r.msg.role === "assistant").map(shape),
+        tools: artifactsOf(w.messages),
         hasMore: w.hasMore,
         ...(typeof firstSeq === "number" ? { firstSeq } : {}),
       };
     }
+    const all = getRt().getMessagesWithSeq(id);
     return {
-      messages: getRt().getMessagesWithSeq(id).filter((r) => r.msg.role === "user" || r.msg.role === "assistant").map(shape),
+      messages: all.filter((r) => r.msg.role === "user" || r.msg.role === "assistant").map(shape),
+      tools: artifactsOf(all),
     };
   });
 

@@ -53,22 +53,52 @@ import type {
 } from "@yuika/contracts";
 
 /** D123 (fix): baris messages table → item bubble (user/assistant). Nudge
- *  internal ([sistem]) & konten kosong dibuang; steering user tetap tampil. */
+ *  internal ([sistem]) & konten kosong dibuang; steering user tetap tampil.
+ *  D127: baris artefak (tools, hasil write_file {path, bytes}) disisipkan di
+ *  posisi seq ASLINYA → kartu download persist setelah reload (dulu kartu
+ *  hanya dibangun dari event ekor tail-80 → hilang). Dedupe per path: file
+ *  ditulis ulang → update kartu (bytes + revisi), sama seperti path live. */
 function messagesToBubbles(
   msgs: Array<{ seq: number; role: string; content: string }>,
+  artifacts: Array<{ seq: number; path: string; bytes: number }> = [],
 ): ChatItem[] {
-  return msgs
-    .filter(
-      (m) =>
-        (m.role === "user" || m.role === "assistant") &&
-        m.content.trim().length > 0 &&
-        !(m.role === "user" && m.content.startsWith("[sistem]")),
-    )
-    .map((m) => ({
-      kind: "msg" as const,
-      role: m.role as "user" | "assistant",
-      text: m.content,
-    }));
+  type Row =
+    | { seq: number; kind: "msg"; role: "user" | "assistant"; text: string }
+    | { seq: number; kind: "artifact"; path: string; bytes: number };
+  const rows: Row[] = [];
+  for (const m of msgs) {
+    if (
+      (m.role === "user" || m.role === "assistant") &&
+      m.content.trim().length > 0 &&
+      !(m.role === "user" && m.content.startsWith("[sistem]"))
+    ) {
+      rows.push({ seq: m.seq, kind: "msg", role: m.role as "user" | "assistant", text: m.content });
+    }
+  }
+  for (const a of artifacts) {
+    if (isDocArtifact(a.path)) rows.push({ seq: a.seq, kind: "artifact", path: a.path, bytes: a.bytes });
+  }
+  rows.sort((a, b) => a.seq - b.seq);
+  const out: ChatItem[] = [];
+  const at: Record<string, number> = {}; // path → indeks kartu di out
+  for (const r of rows) {
+    if (r.kind === "msg") {
+      out.push({ kind: "msg", role: r.role, text: r.text });
+    } else {
+      const i = at[r.path];
+      if (i === undefined) {
+        at[r.path] = out.length;
+        out.push({ kind: "artifact", artifactPath: r.path, artifactBytes: r.bytes, artifactRev: 1 });
+      } else {
+        out[i] = {
+          ...out[i]!,
+          artifactBytes: r.bytes,
+          artifactRev: (out[i]!.artifactRev ?? 1) + 1,
+        };
+      }
+    }
+  }
+  return out;
 }
 
 /** D125: artefak yang tergolong dokumentasi/report → kartu download di chat.
@@ -352,8 +382,10 @@ export default function Home() {
           },
         ]);
         if (e.name.startsWith("todo_")) setTaskRev((r) => r + 1); // drawer tasklist refresh
-        // D125: catat write_file (result tak membawa nama tool) utk kartu artefak
-        if (e.name === "write_file" && typeof e.args?.path === "string") {
+        // D125/D127: catat write_file (result tak membawa nama tool) utk kartu
+        // artefak. Hanya event LIVE - hydration membangun kartu dari tool rows
+        // messages table (persist), replay ekor tidak (hindari kartu ganda).
+        if (!opts?.replay && e.name === "write_file" && typeof e.args?.path === "string") {
           writeCalls.current.set(e.callId, e.args.path);
         }
         break;
@@ -382,10 +414,12 @@ export default function Home() {
             },
           ];
         });
-        // D125: write_file sukses & artefak berkategori dok/report → kartu
+        // D125/D127: write_file sukses & artefak berkategori dok/report → kartu
         // download di chat (ala artifact ChatGPT/Claude). Dedupe per path: file
         // sama ditulis ulang → update kartu (bytes + revisi), tidak menumpuk.
-        if (!e.isError && writeCalls.current.has(e.callId)) {
+        // D127: replay ekor TIDAK membuat kartu (sumber persist = tool rows
+        // messages table via messagesToBubbles) supaya rev tidak terbump ganda.
+        if (!opts?.replay && !e.isError && writeCalls.current.has(e.callId)) {
           writeCalls.current.delete(e.callId);
           const r = e.result as { path?: unknown; bytes?: unknown } | null;
           const p = r && typeof r === "object" && typeof r.path === "string" ? r.path : null;
@@ -727,12 +761,13 @@ export default function Home() {
         if (mr.ok) {
           const md = (await mr.json()) as {
             messages: Array<{ seq: number; role: string; content: string }>;
+            tools?: Array<{ seq: number; path: string; bytes: number }>;
             hasMore?: boolean;
             firstSeq?: number;
           };
           oldest = md.firstSeq ?? md.messages[0]?.seq ?? null;
           more = md.hasMore === true;
-          bubbles = messagesToBubbles(md.messages);
+          bubbles = messagesToBubbles(md.messages, md.tools ?? []);
         }
       } catch {
         /* bubble kosong; SSE replay mengisi bila eventsOk=false */
@@ -786,10 +821,11 @@ export default function Home() {
       if (r.ok) {
         const d = (await r.json()) as {
           messages: Array<{ seq: number; role: string; content: string }>;
+          tools?: Array<{ seq: number; path: string; bytes: number }>;
           hasMore: boolean;
           firstSeq?: number;
         };
-        const older = messagesToBubbles(d.messages);
+        const older = messagesToBubbles(d.messages, d.tools ?? []);
         const first = d.firstSeq ?? d.messages[0]?.seq;
         if (typeof first === "number") oldestSeq.current = first;
         setHasEarlier(d.hasMore === true);

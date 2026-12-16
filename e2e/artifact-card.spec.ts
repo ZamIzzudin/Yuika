@@ -1,5 +1,7 @@
 // E2E D125: kartu artefak dok/report di chat (ala ChatGPT/Claude) + download
-// file spesifik dari kartu. Provider = mock lokal (deterministik).
+// file spesifik dari kartu.
+// D127: kartu PERSIST - reload browser → buka ulang sesi → kartu tetap ada
+// (dibangun ulang dari tool rows messages table, bukan event ekor saja).
 import { expect, test } from "@playwright/test";
 
 const MOCK = "http://127.0.0.1:3299";
@@ -55,4 +57,19 @@ test("D125: write_file reports/*.md → kartu artefak di chat + download", async
   };
   const proj = list.projects.find((p) => p.name.startsWith("ArtifactCard"));
   expect(proj).toBeTruthy();
+
+  // ---- D127: persistence. Reload browser (state hilang) → buka project →
+  // sesi terbaru dibuka ulang → kartu artefak HARUS tetap ada (hydration dari
+  // tool rows messages table), tombol download masih berfungsi.
+  await page.reload();
+  await expect(page.getByRole("button", { name: proj!.name, exact: false }).first()).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: proj!.name, exact: false }).first().click();
+  await expect(page.getByPlaceholder(/Describe a task/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Maestro Yui created an artifact")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("reports/summary.md").first()).toBeVisible();
+  await expect(page.getByText("Laporan selesai, tersimpan di reports/summary.md.")).toBeVisible({ timeout: 30_000 });
+  const dl2 = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download" }).first().click();
+  const d2 = await dl2;
+  expect(d2.suggestedFilename()).toBe("summary.md");
 });

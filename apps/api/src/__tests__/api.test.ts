@@ -41,7 +41,7 @@ const fake = {
   getMessagesWithSeq: () => [
     { seq: 1, msg: { role: "user", content: "hi" } },
     { seq: 2, msg: { role: "assistant", content: "hello" } },
-    { seq: 3, msg: { role: "tool", content: "x" } },
+    { seq: 3, msg: { role: "tool", content: '{"path":"reports/a.md","bytes":10}' } },
   ],
   getMessagesWindow: (_id: string, opts?: { beforeSeq?: number; limit?: number }) => {
     const limit = opts?.limit ?? 100;
@@ -49,7 +49,7 @@ const fake = {
     const rows = [
       { seq: 1, msg: { role: "user", content: "hi" } },
       { seq: 2, msg: { role: "assistant", content: "hello" } },
-      { seq: 3, msg: { role: "tool", content: "x" } },
+      { seq: 3, msg: { role: "tool", content: '{"path":"reports/a.md","bytes":10}' } },
     ].filter((r) => r.seq < before);
     const page = rows.slice(-limit);
     return { messages: page as Array<{ seq: number; msg: { role: string; content: string } }>, hasMore: rows.length > limit };
@@ -301,6 +301,15 @@ describe("apps/api REST contract", () => {
     // tanpa param → perilaku lama (semua)
     const all = await app.inject({ method: "GET", url: "/api/sessions/s1/messages" });
     expect(all.json().messages).toHaveLength(2);
+  });
+
+  it("D127 GET /messages → tools: baris tool berbentuk {path,bytes} (kartu artefak persist)", async () => {
+    const all = await app.inject({ method: "GET", url: "/api/sessions/s1/messages" });
+    const d = all.json() as { tools?: Array<{ seq: number; path: string; bytes: number }> };
+    // baris tool write_file lolos filter bentuk; seq asli ikut (posisi timeline).
+    expect(d.tools).toEqual([{ seq: 3, path: "reports/a.md", bytes: 10 }]);
+    const w = await app.inject({ method: "GET", url: "/api/sessions/s1/messages?beforeSeq=4&limit=10" });
+    expect((w.json() as { tools?: unknown[] }).tools).toEqual([{ seq: 3, path: "reports/a.md", bytes: 10 }]);
   });
 });
 

@@ -876,3 +876,53 @@ Test:
   baris terakhir terlihat.
 + Full: core 490, api 78, typecheck 6/6, web build hijau, e2e 16/18
   (2 gagal = workflow.spec pre-existing, bukan regresi D126).
+
+## D127 — design canvas auto-fit + alpha label (fix konten tak tampil) & kartu artefak persist
+
+Dua laporan user:
+
+1. Tab Design: banyak konten (khususnya label) tidak tampil, padahal di
+   mode prototype / "Try it" lengkap. Diagnosis eksperimen (seed design +
+   sampling pixel canvas vs DOM prototype): DUA akar masalah.
+   - `fitView()` TIDAK PERNAH dipanggil otomatis — hanya tombol toolbar;
+     view awal statis (zoom 0.5, ox/oy 60/40) → layar lebar (mis. 2400px)
+     terpotong off-canvas → konten "hilang", sementara prototype selalu
+     auto-fit → terlihat "lengkap". Fix: useEffect auto-fit saat
+     file/halaman dimuat / halaman diganti (guard key fileId:pageId agar
+     poll revn 12 dtk tidak re-fit dan mengganggu pan/zoom user).
+   - `drawShape` text: `globalAlpha = (opacity ?? 1) * (fills[0]?.opacity ??
+     1)` — persona yang mengirim `fillOpacity: 0` (natural untuk teks karena
+     warna teks = `color`) → alpha 0 → label TIDAK TERGAMBAR di canvas;
+     prototype hanya memakai `shape.opacity` → tampil normal. Fix: cabang
+     text set `globalAlpha = shape.opacity ?? 1` (paritas prototype).
+   - e2e baru `design-canvas.spec.ts`: seed 8 varian label (control,
+     fillOpacity 0, Google font, align center, rotation, dalam group, dalam
+     frame bersarang, opacity 0.6) → sampling pixel canvas (bbox frame
+     exact-run + kluster pixel terang) assert 8/8 label tergambar + layar
+     fit >= 80% lebar + paritas DOM "Try it". (Pelajaran metodologi: deteksi
+     warna tolerance menangkap dot-grid antialiasing; wajib run-based/
+     exact match.)
+
+2. Kartu artefak chat (D125) TIDAK persist: reload / ganti tab browser →
+   history chat termuat ulang tapi kartu hilang. Akar: kartu dibangun dari
+   replay event EKOR (tail 80) saja; tool result write_file yang lebih tua
+   dari jendela ekor tidak pernah direplay. Padahal messages table sudah
+   menyimpan row `role: "tool"` dengan konten JSON hasil write_file
+   ({path, bytes}) — sumber persist yang lengkap.
+   - API `GET /api/sessions/:id/messages` (windowed & full) kini mengembalikan
+     `tools: [{seq, path, bytes}]` — baris tool yang bentuknya hasil
+     penulisan file (filter bentuk, tanpa migrasi kolom; sesi lama pun
+     tertangkap). Additive — zod remote non-strict mengabaikannya.
+   - Web `messagesToBubbles(msgs, tools)`: baris artefak disisipkan pada
+     posisi seq ASLINYA (urutan timeline sama dengan live), dedupe per path
+     (rev naik saat file ditulis ulang). load-earlier juga melewati `tools`
+     → halaman lampau ikut membawa kartu.
+   - applyEvent tool.result: pembuatan kartu kini hanya event LIVE (bukan
+     replay) supaya rev tidak terbump ganda dengan kartu hasil hydration.
+
+Test: api +1 (tools route, fake tool row JSON write_file) = 79; e2e
+artifact-card.spec +tahap reload → buka ulang project → kartu tetap ada +
+download jalan; e2e design-canvas.spec (baru). Full: typecheck 6/6, core
+494, api 79, web build hijau, e2e 18/19 (1 gagal = workflow FLOW-5
+pre-existing; FLOW-6 flaky-pre-existing lulus kali ini; smoke §2 sekali
+flake toast-overlay force-click, lulus saat rerun).

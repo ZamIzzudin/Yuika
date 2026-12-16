@@ -58,7 +58,8 @@ and sandbox containers.
 - **Artifact download**: one click grabs a single file or the whole project
   as a `.zip` archive (Files tab → Download). When a persona writes a
   document or report, a card with a per-file download button appears right in
-  the chat.
+  the chat; the cards survive a browser reload (rebuilt from persisted tool
+  results, at their original timeline position).
 - **Files**: tree, editor, revisions with diff, search; `read_file`,
   `write_file`, `list_files`, `search_files` tools for personas. The tree is
   built level by level with a per-folder cap, so huge uploads (a full repo in
@@ -193,7 +194,9 @@ layers tree with rename and visibility.
 - **Font bank** (90+ Google Fonts) and **icon bank** (221 Phosphor SVG
 icons, 9 categories) in the properties panel.
 - **Prototype mode ("Try it")**: run the file as a live prototype with
-screen-to-screen wiring; edits sync live.
+screen-to-screen wiring; edits sync live. The canvas auto-fits the page
+when a file or page is opened, and text labels render identically to the
+prototype (text alpha no longer multiplies the fill opacity).
 - Export the current page as PNG or all pages as ZIP.
 - Personas read designs through staged fetches (large files answer an index
 of frames first, then windows or subtrees), so a 2704px design never

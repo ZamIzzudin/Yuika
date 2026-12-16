@@ -1895,3 +1895,18 @@ zod strip). Test: core 490 (starvation repro 3x700 file; cap 500; urutan
 dirs-dulu), e2e files-tree diperbarui (rowCount 400-600 + indikator +
 scroll penuh), api 78, typecheck 6/6, web build hijau, e2e 16/18 (2
 workflow gagal pre-existing).
+## D127 - design canvas auto-fit + alpha label & kartu artefak persist
+
+Laporan user: (1) tab Design banyak konten/label tidak tampil tapi Try it
+lengkap - akar: fitView tidak pernah otomatis (view awal zoom 0.5 statis,
+layar lebar terpotong off-canvas) + alpha text mengalikan fills[0].opacity
+(fillOpacity 0 dari persona = alpha 0). Fix: auto-fit useEffect (guard key
+fileId:pageId anti re-fit poll) + cabang text globalAlpha = shape.opacity
+saja (paritas prototype). (2) Kartu artefak chat hilang setelah reload -
+akar: kartu hanya dibangun dari replay event ekor tail-80. Fix: messages
+route mengembalikan tools [{seq,path,bytes}] (row role tool berbentuk
+hasil write_file, tanpa migrasi), messagesToBubbles menyisipkan kartu di
+posisi seq asli + dedupe rev, applyEvent buat kartu hanya untuk event
+live. Test: api 79 (+1 tools), e2e artifact-card reload persistence, e2e
+design-canvas.spec baru (8 varian label, sampling pixel exact-run +
+kluster), full e2e 18/19 (FLOW-5 pre-existing).
