@@ -1015,6 +1015,47 @@ Full e2e 19/20 (FLOW-5 pre-existing; FLOW-6 lulus di run ini). typecheck
 
 ## D135 — Lakar P4: design_analyze — analisis read-only desain
 
+## D136 — Lakar P5: eval harness lint + command demo design:demo
+
+Batch penutup adopsi Lakar (D133 P1+P2, D134 P3, D135 P4, ini P5).
+
+1) Eval harness (packages/core/src/design/eval.ts, deterministik):
+golden task set + runner. Struktur task: shapes (spec + parent by
+name), expect [{rule, shape}] = recall, reject [{rule, shape?}] =
+precision. Runner: createDesignFile per task (eval-<id>), addDesignShape
+berurutan (parent diselesaikan by name; NAMA ikut diteruskan - bug
+pertama harness: nama tidak diteruskan → semua layer dapat nama default
+→ task clean bocor default-name; ketahuan lewat debug run), lintPage,
+matching = rule + (shapeName atau shapeIds memuat id shape), skor per
+task = nol miss + nol false positive. 6 task: contrast (abu mid 4.02 <
+4.5 terdeteksi; putah & teks besar 24px lolos), typography (fs11
+error; 17 off-scale nearest 16; 16 bersih), slop (en "unlock your
+potential" + id "klik di sini" terdeteksi; "start free trial" dan
+layer Input lolos), overlap (74% overlap terdeteksi; rect terpisah
+bersih), hygiene (whitespace/emoji/nama default/overflow 4/4), clean
+(regresi: layar bersih, reject 10 rule, nol temuan). LLM-judge/runner
+Lakar tidak diadopsi - deterministik, ekspektasi golden = juri.
+
+2) Test design-eval.test.ts (3): score 100 + detail kegagalan per task
+(toEqual objek misses/falsePositives kosong), task clean punya reject
+>= 10 rule dan pass, nama file eval unik antar task.
+
+3) Command demo (scripts/design-demo.mts, npm run design:demo, tsx
+dari devDep api ter-hoist): skenario nyata lewat registry.dispatch
+dengan ctx seperti sesi persona: (a) frame bersih → respons TANPA
+field lint; (b) teks fs11 #777777 → lint [error] font-min + [warn]
+contrast muncul otomatis di respons add_shape; (c) "Unlock your team's
+potential" → [warn] slop; (d) rect overlap → [warn] overlap 74%; (e)
+design_lint counts 1 error/4 warn + daftar; (f) SATU pass
+design_update_shape × 3 → semua bersih; design_lint counts 0/0/0; (g)
+3 kartu identik → design_analyze: summary {screens 1, shapes 11,
+textLayers 5, mostUsedColor #FFFFFF, likelyAccent #2DD4BF}, colors x
+uses, typography grup, cluster komponen x3; (h) eval harness 6/6 PASS
+score 100. Workspace sementara dihapus di akhir.
+
+Verifikasi: core 518/518 PASS (515 → 518), typecheck 6/6 OK, web build
+hijau, npm run design:demo exit 0.
+
 Adaptasi modul analyze Lakar (packages/daemon/src/analyze.ts, MIT) ke
 Yuika. Lakar punya 3 route (colors/typography/clusters + sisi token
 bound/literal); Yuika satu tool design_analyze(fileId, pageId?,

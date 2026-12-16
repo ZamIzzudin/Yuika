@@ -1951,6 +1951,30 @@ chat-slash.spec; full e2e 19/20 (FLOW-5 pre-existing).
 
 ## D135 - P4 Lakar: tool design_analyze (analisis read-only file desain)
 
+## D136 - P5 Lakar: eval harness lint desain + command demo (npm run design:demo)
+
+Penutup adopsi Lakar. (1) Eval harness deterministik
+packages/core/src/design/eval.ts: DESIGN_LINT_TASKS = 6 golden task
+(contrast, typography, slop, overlap, hygiene, clean) - tiap task =
+daftar shape + ekspektasi temuan (recall: rule HARUS terpicu pada shape
+tertentu) + larangan (precision: rule TIDAK BOLEH terpicu); task clean
+= layar bersih nol temuan (jebakan false-positive, reject 10 rule).
+runDesignLintEval(dir) membangun file per task via store NYATA
+(addDesignShape, nama ikut diteruskan), lintPage, lalu skor: pass =
+nol miss + nol false-positive; report {tasks, passed, total, score}.
+Sisi LLM-judge/runner Claude Lakar TIDAK diadopsi (butuh infra
+eksternal; engine Yuika deterministik jadi jurinya ekspektasi golden).
+Test design-eval.test.ts (3) mengunci: score 100, task clean nol
+temuan, file unik antar task. (2) scripts/design-demo.mts +
+"npm run design:demo": menjalankan TOOL NYATA lewat registry (jalur
+persis persona) di workspace sementara - design_create_file, add frame
+bersih (respons tanpa lint), add teks bermasalah (font-min + contrast
+muncul di respons), add slop copy, add rect overlap, design_lint
+counts+findings, satu pass design_update_shape perbaikan semua,
+design_lint bersih, 3 kartu identik, design_analyze (summary
+mostUsedColor/likelyAccent + colors + typography + cluster x3), dan
+eval harness 6/6 score 100. Output tercetak rapi di terminal.
+
 Adaptasi modul analyze Lakar (daemon analyze.ts; MIT, lihat
 THIRD-PARTY-NOTICES.md) sebagai tool read-only packages/core/src/design/
 analyze.ts + design_analyze di design-tools.ts. Pure function
