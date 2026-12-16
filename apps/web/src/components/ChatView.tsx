@@ -38,6 +38,15 @@ import { Button, StateChip, STATE_LABEL } from "./ui";
 import { WorkflowRunBar } from "./WorkflowRunBar";
 import type { RunDetail, RunSummary } from "./useWorkflowRun";
 
+/** D130: slug kebab-case → judul manusiawi baris suggestion
+ * ("design-canvas-basics" → "Design Canvas Basics"). */
+function titleCaseSlug(slug: string): string {
+  return slug
+    .split("-")
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+}
+
 /** Satu composer, makna menurut konteks (keputusan user 2026-11-08 tahap 2):
  *  run hidup → steer · toggle Workflow Mode nyala → brief · selain itu chat biasa. */
 export interface WorkflowChatCtx {
@@ -423,6 +432,55 @@ export function ChatView({
   projectId?: string;
 }) {
   const [input, setInput] = useState("");
+  // ---- D130: suggestion skill "/<slug>" di composer. Popup saat token
+  // pertama dimulai "/" ("/" bisa juga karakter biasa — abaikan popup,
+  // kirim apa adanya; runtime core hanya meng-inject utk nama skill yang
+  // dikenal). Pilih (klik/Enter/Tab) → token jadi "/<slug> ". Escape
+  // menutup sampai token baru dimulai.
+  const [slashSkills, setSlashSkills] = useState<Array<{ name: string; description: string }>>([]);
+  const [slashDismissed, setSlashDismissed] = useState(false);
+  const [slashIdx, setSlashIdx] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const r = await authFetch(apiUrl("/api/skills/bindings"));
+        if (!r.ok) return;
+        const data = (await r.json()) as {
+          skills: Array<{ name: string; description: string; status: string; slug: string | null }>;
+          personas: Array<{ id: string; effective: string[] }>;
+        };
+        const p = data.personas.find((x) => x.id === personaId);
+        if (!p) return;
+        const ready = new Set(
+          data.skills.filter((s) => s.slug === null && s.status === "ready").map((s) => s.name),
+        );
+        const list = p.effective
+          .filter((nm) => ready.has(nm))
+          .map((nm) => data.skills.find((s) => s.name === nm))
+          .filter((s): s is { name: string; description: string; status: string; slug: string | null } => Boolean(s))
+          .map((s) => ({ name: s.name, description: s.description }));
+        if (alive) setSlashSkills(list);
+      } catch {
+        /* offline → tanpa suggestion, chat tetap jalan */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [personaId]);
+  const slashQuery =
+    /^\/[a-zA-Z0-9_-]*$/.test(input) ? input.slice(1).toLowerCase() : null;
+  const slashMatches =
+    slashQuery === null
+      ? []
+      : slashSkills.filter((s) => s.name.toLowerCase().startsWith(slashQuery));
+  const slashOpen = slashQuery !== null && !slashDismissed && slashMatches.length > 0;
+  const applySlash = (name: string) => {
+    setInput(`/${name} `);
+    setSlashIdx(0);
+    taRef.current?.focus();
+  };
  // kontrol delegasi aktif, steer input per kartu + cancel.
   const [steerOpenFor, setSteerOpenFor] = useState<string | null>(null);
   const [steerText, setSteerText] = useState("");
@@ -1237,24 +1295,53 @@ export function ChatView({
                 </div>
               );
             }
-            if (
-              it.kind === "noted" ||
-              it.kind === "compressed" ||
-              it.kind === "skill"
-            ) {
-              // Chip sistem: learn-nudge ✎ / kompresi konteks 🗜 / usulan skill 🛠
+            if (it.kind === "noted") {
+              // D130: kartu learn-nudge mengikuti struktur kartu artefak
+              // (D125): lebar penuh kolom pesan, judul + baris ikon/scope/
+              // isi note. Dulu chip dashed max-w-[560px] terpusat.
+              return (
+                <div
+                  key={`r${i}`}
+                  className="msg-in grid grid-cols-[36px_minmax(0,1fr)] gap-x-3"
+                >
+                  <div
+                    className="col-start-2 rounded-card border border-line bg-inset px-4 py-3"
+                    title="Learn nudge after a task, editable/removable on the Memory tab"
+                  >
+                    <b className="block text-body font-medium text-primary">
+                      Yui noted
+                    </b>
+                    <div className="mt-2 flex items-start gap-3">
+                      <PencilSimple
+                        size={22}
+                        aria-hidden
+                        className="shrink-0 text-[#7c5cff]"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <span className="block font-mono text-[13px] font-medium text-primary">
+                          {it.scope === "project"
+                            ? "project memory"
+                            : "about you"}
+                        </span>
+                        <p className="mt-0.5 break-words text-caption text-secondary">
+                          {it.text}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            }
+            if (it.kind === "compressed" || it.kind === "skill") {
+              // Chip sistem: kompresi konteks / usulan skill
               const Icon =
-                it.kind === "noted"
-                  ? PencilSimple
-                  : it.kind === "compressed"
-                    ? ArrowsInLineVertical
-                    : Wrench;
+                it.kind === "compressed"
+                  ? ArrowsInLineVertical
+                  : Wrench;
               const title =
-                it.kind === "noted"
-                  ? "Learn nudge after a task, editable/removable on the Memory tab"
-                  : it.kind === "compressed"
-                    ? ": old history is summarized into a checkpoint so long sessions still fit the model window, the original history stays fully stored"
-                    : "Skill proposed from experience, validate it on the Skill tab";
+                it.kind === "compressed"
+                  ? ": old history is summarized into a checkpoint so long sessions still fit the model window, the original history stays fully stored"
+                  : "Skill proposed from experience, validate it on the Skill tab";
               return (
                 <div
                   key={`r${i}`}
@@ -1267,16 +1354,6 @@ export function ChatView({
                     className="mt-0.5 shrink-0 text-accent"
                   />
                   <span>
-                    {it.kind === "noted" && (
-                      <>
-                        <b className="font-semibold text-primary">Yui noted</b>{" "}
-                        (
-                        {it.scope === "project"
-                          ? "project memory"
-                          : "about you"}
-                        ): {it.text}
-                      </>
-                    )}
                     {it.kind === "compressed" && (
                       <>
                         <b className="font-semibold text-primary">
@@ -1475,26 +1552,86 @@ export function ChatView({
             >
               <Paperclip size={15} aria-hidden />
             </button>
-            <textarea
-              ref={taRef}
-              rows={1}
-              className="min-h-10 max-h-40 flex-1 resize-none border-0 bg-transparent px-2 py-2 leading-relaxed text-body text-primary outline-none placeholder:text-dim"
-              value={input}
-              placeholder={
-                busy
-                  ? `${personaName} is working…`
+            <div className="relative min-w-0 flex-1">
+              {slashOpen && (
+                <div
+                  role="listbox"
+                  aria-label="Skill suggestions"
+                  className="absolute bottom-full left-0 z-30 mb-1 max-h-64 w-full overflow-auto rounded-lg2 border border-line bg-surface p-1 shadow-2xl"
+                >
+                  {slashMatches.map((s, idx) => (
+                    <button
+                      key={s.name}
+                      type="button"
+                      role="option"
+                      aria-selected={idx === slashIdx}
+                      ref={
+                        idx === slashIdx
+                          ? (el) => el?.scrollIntoView({ block: "nearest" })
+                          : undefined
+                      }
+                      className={`flex w-full cursor-pointer items-start gap-2 rounded-md2 px-2 py-1.5 text-left transition-colors ${idx === slashIdx ? "bg-inset" : ""}`}
+                      onMouseEnter={() => setSlashIdx(idx)}
+                      onClick={() => applySlash(s.name)}
+                    >
+                      <code className="shrink-0 pt-px font-mono text-[12px] text-accent">/{s.name}</code>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-caption font-medium text-primary">{titleCaseSlug(s.name)}</span>
+                        <span className="block truncate text-caption text-dim">{s.description}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <textarea
+                ref={taRef}
+                rows={1}
+                className="min-h-10 max-h-40 w-full resize-none border-0 bg-transparent px-2 py-2 leading-relaxed text-body text-primary outline-none placeholder:text-dim"
+                value={input}
+                placeholder={
+                  busy
+                    ? `${personaName} is working…`
                   : workflow?.activeRun
-                    ? "Steer the running workflow, e.g. keep scope minimal"
-                    : workflow?.armed
-                      ? "Describe the goal, this message starts a workflow run"
-                      : `Describe a task for ${personaName}…`
-              }
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey)
-                  submit(e as unknown as React.FormEvent);
-              }}
-            />
+                      ? "Steer the running workflow, e.g. keep scope minimal"
+                      : workflow?.armed
+                        ? "Describe the goal, this message starts a workflow run"
+                        : `Describe a task for ${personaName}… (type / to invoke a skill)`
+                }
+                onChange={(e) => {
+                  setInput(e.target.value);
+                  // Escape menutup popup; token BARU (bukan lanjutan token
+                  // sama) membuka lagi.
+                  if (!/^\/[a-zA-Z0-9_-]*$/.test(e.target.value)) setSlashDismissed(false);
+                  setSlashIdx(0);
+                }}
+                onKeyDown={(e) => {
+                  // D130: navigasi suggestion skill saat popup terbuka.
+                  if (slashOpen) {
+                    if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      setSlashIdx((i) => (i + 1) % slashMatches.length);
+                      return;
+                    }
+                    if (e.key === "ArrowUp") {
+                      e.preventDefault();
+                      setSlashIdx((i) => (i - 1 + slashMatches.length) % slashMatches.length);
+                      return;
+                    }
+                    if (e.key === "Enter" || e.key === "Tab") {
+                      e.preventDefault();
+                      applySlash(slashMatches[slashIdx]!.name);
+                      return;
+                    }
+                    if (e.key === "Escape") {
+                      setSlashDismissed(true);
+                      return;
+                    }
+                  }
+                  if (e.key === "Enter" && !e.shiftKey)
+                    submit(e as unknown as React.FormEvent);
+                }}
+              />
+            </div>
             <button
               className="flex size-[34px] shrink-0 cursor-pointer items-center justify-center rounded-md2 bg-accent text-white transition-colors ease-out duration-[var(--yui-dur-fast)] hover:bg-accent-hover disabled:cursor-default disabled:bg-control-active disabled:text-dim"
               type="submit"

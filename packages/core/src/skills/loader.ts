@@ -81,3 +81,17 @@ export function listSkills(skillsDir: string): Skill[] {
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/** D130: deteksi pemanggilan skill di awal teks user: "/<nama-skill> ...".
+ * Cocokkan token (case-insensitive) dengan skill siap pakai; tidak cocok →
+ * bukan pemanggilan ("/" bisa karakter biasa, mis. path/file). */
+export function parseSkillInvocation(
+  text: string,
+  skills: Skill[],
+): { skill?: { name: string; body: string } } {
+  const m = text.match(/^\/([a-zA-Z0-9][a-zA-Z0-9_-]*)/);
+  if (!m) return {};
+  const slug = m[1]!.toLowerCase();
+  const s = skills.find((x) => x.name.toLowerCase() === slug);
+  return s ? { skill: { name: s.name, body: s.body } } : {};
+}

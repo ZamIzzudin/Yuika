@@ -967,3 +967,41 @@ Test: e2e design-canvas.spec +shape t8 (kotak h80 vs teks 1 baris) - pixel
 terang band atas kotak = 0, band tengah > 30 (kode lama menggambar di band
 atas → gagal). Full: typecheck 6/6, web build hijau, e2e 17/19 (2 workflow
 FLOW-5/6 pre-existing).
+## D130 — kartu "Yui noted" ala kartu artefak + slash-suggestion skill di composer chat
+
+Dua permintaan user untuk tab Chat (pra-implementasi enhancement desain
+berbasis studi Lakar).
+
+1) Kartu "Yui noted" (event memory.noted, hasil learn nudge) tadinya
+chip kecil dashed terpusat max-w-[560px]. Struktur diubah mengikuti
+kartu artefak D125: grid kolom pesan penuh (msg-in + rounded-card
+bg-inset), judul "Yui noted", baris ikon pensil + scope mono (project
+memory / about you) + isi note (wrap). Chip dashed tetap untuk event
+sistem lain (context compressed, skill proposal).
+
+2) Composer chat: ketik "/" di awal teks → popup suggestion skill yang
+dimiliki persona (GET /api/skills/bindings: effective persona ∩ status
+ready). Tiap baris: slug "/<name>" (mono accent) + nama manusiawi (title
+case) + deskripsi singkat. Filter prefix saat mengetik; navigasi
+ArrowUp/Down, pilih Enter/Tab/klik (token jadi "/<slug> "), Escape
+menutup sampai token baru. "/" tanpa match = karakter biasa, dikirim
+apa adanya.
+
+Sisi core: parseSkillInvocation (skills/loader) mendeteksi "/<nama>" di
+awal teks (case-insensitive, token [a-z0-9_-]); runtime runTurnInternal
+meneruskan {name, body} ke loop; loop menyisipkan body SKILL.md sebagai
+pesan user berlabel TEPAT sebelum pesan user terakhir (pola steering,
+kompatibel semua provider) - hanya untuk turn itu, tidak ter-persist ke
+store/riwayat. Skill tak dikenal → teks diteruskan apa adanya. Placeholder
+composer kini menyebut "(type / to invoke a skill)".
+
+Test: core loop.test +2 (posisi injeksi sebelum pesan user + tidak
+persist; tanpa skill = konteks bersih 2 pesan), skills-manager.test +2
+(parser: match, case-insensitive, passthrough path/mid-string/kosong),
+e2e chat-slash.spec (popup 14 skill Picasso, filter design-canvas → 1,
+Enter memilih, bubble user "/design-canvas-basics buat tombol primary",
+turn mock selesai, "/zzz" tanpa popup). Kartu noted diverifikasi probe
+e2e sementara (YUI_LEARN=1 + script JSON aux learn): lebar kartu noted ==
+kartu artefak (919.5px), lalu probe dihapus dan config dikembalikan.
+Full e2e 19/20 (FLOW-5 pre-existing; FLOW-6 lulus di run ini). typecheck
+6/6, web build hijau, core 494.

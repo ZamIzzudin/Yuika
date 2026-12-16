@@ -1928,3 +1928,16 @@ top-aligned; export PNG salinan sama). Fix tiga renderer: DesignCanvas
 voff = max(0, (h - nBaris*lh)/2), designExport formula sama, prototype flex
 column + justifyContent center. e2e: t8 kotak h80 → band atas kosong + band
 tengah berisi teks. e2e full 17/19 (FLOW-5/6 pre-existing).
+## D130 - kartu noted ala artefak + slash-suggestion skill di composer
+
+Dua fix chat UX (permintaan user): (1) kartu "Yui noted" mengikuti
+struktur kartu artefak D125 - lebar penuh kolom pesan (dulu chip dashed
+max-w-560 terpusat): judul + ikon + scope mono + isi note; chip sistem
+lama tetap untuk compressed/skill. (2) Composer: ketik "/" di awal →
+popup suggestion skill persona (slug mono + nama + deskripsi, filter
+prefix, arrow/enter/tab/escape). Pilih → token "/<slug> ". Pesan
+berawalan "/<slug>" di-parse core (parseSkillInvocation): skill dikenal
+→ body SKILL.md di-inject loop sebelum pesan user utk turn itu saja
+(role user berlabel, pola steering; tidak ter-persist); tak dikenal →
+diteruskan apa adanya. Test: core loop.test + skills-manager.test + e2e
+chat-slash.spec; full e2e 19/20 (FLOW-5 pre-existing).

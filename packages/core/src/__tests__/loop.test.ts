@@ -385,4 +385,45 @@ describe(" aux routing: kompresi pakai model murah", () => {
     expect(provider.calls[0]!.model).toBe("fake-model");
     store.close();
   });
+
+  it("D130: pemanggilan skill '/<slug>' → body di-inject sebelum pesan user, tidak ter-persist", async () => {
+    resetRegistryForTests();
+    const provider = new FakeProvider([
+      { deltas: ["oke"], done: { type: "done", finishReason: "stop", text: "oke", toolCalls: [] } },
+    ]);
+    const { store, loop, sessionId } = makeHarness(provider);
+    await loop.runTurn(sessionId, "/design-canvas-basics buat tombol", {
+      skill: { name: "design-canvas-basics", body: "# Skill body\nDraw shapes as JSON." },
+    });
+
+    const msgs = provider.calls[0]!.messages;
+    const last = msgs[msgs.length - 1]!;
+    expect(last.role).toBe("user");
+    expect(last.content).toBe("/design-canvas-basics buat tombol");
+    const skillIdx = msgs.findIndex(
+      (m) => m.role === "user" && m.content.includes("[skill design-canvas-basics loaded for this turn"),
+    );
+    expect(skillIdx).toBeGreaterThanOrEqual(0);
+    expect(msgs[skillIdx]!.content).toContain("Draw shapes as JSON.");
+    // injeksi tepat SEBELUM pesan user terakhir (model baca skill → task)
+    expect(msgs[skillIdx + 1]).toBe(last);
+    // satu turn saja: tidak masuk store/riwayat
+    const persisted = store.getMessages(sessionId);
+    expect(persisted.map((m) => m.role)).toEqual(["user", "assistant"]);
+    expect(persisted.some((m) => m.content.includes("Skill body"))).toBe(false);
+    store.close();
+  });
+
+  it("D130: tanpa opts.skill → konteks provider bersih (tidak ada injeksi)", async () => {
+    resetRegistryForTests();
+    const provider = new FakeProvider([
+      { deltas: ["oke"], done: { type: "done", finishReason: "stop", text: "oke", toolCalls: [] } },
+    ]);
+    const { store, loop, sessionId } = makeHarness(provider);
+    await loop.runTurn(sessionId, "/bukan-skill teks biasa");
+    const msgs = provider.calls[0]!.messages;
+    expect(msgs).toHaveLength(2); // [system, user] saja
+    store.close();
+  });
+
 });

@@ -73,7 +73,11 @@ export interface LoopDeps {
 export class AgentLoop {
   constructor(private deps: LoopDeps) {}
 
-  async runTurn(sessionId: string, userText: string, opts?: { signal?: AbortSignal }): Promise<void> {
+  async runTurn(
+    sessionId: string,
+    userText: string,
+    opts?: { signal?: AbortSignal; skill?: { name: string; body: string } },
+  ): Promise<void> {
     const t0 = Date.now();
     const signal = opts?.signal;
     const { store, provider, emit } = this.deps;
@@ -139,6 +143,19 @@ export class AgentLoop {
       { role: "system", content: session.systemPrompt },
       ...ctx.messages,
     ];
+    // D130: pemanggilan skill "/<nama>" dari composer (suggestion) → isi
+    // SKILL.md di-sisip SEBELUM pesan user terakhir, role "user" berlabel
+    // (pola steering: kompatibel semua provider). Hanya utk turn ini —
+    // tidak masuk store/riwayat, turn berikutnya bersih lagi.
+    if (opts?.skill) {
+      const skillMsg: InternalMessage = {
+        role: "user",
+        content: `[skill ${opts.skill.name} loaded for this turn - apply it for the task below]\n\n${opts.skill.body}`,
+      };
+      const last = messages[messages.length - 1];
+      if (last?.role === "user") messages.splice(messages.length - 1, 0, skillMsg);
+      else messages.push(skillMsg);
+    }
  // tool MCP hanya muncul bila persona DI-BIND di roster project.
     const tools = applyMcpBinding(registry.toolSchemas(session.toolsets), this.deps.mcpAllowlistFor?.(session) ?? null);
 

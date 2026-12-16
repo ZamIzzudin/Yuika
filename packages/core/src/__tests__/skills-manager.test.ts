@@ -5,7 +5,7 @@ import path from "node:path";
 import { resetRegistryForTests } from "../registry.js";
 import { registerSkillTools } from "../tools/skill-tools.js";
 import { acceptDraft, listDrafts, proposeSkill, rejectDraft, slugify, updateDraft } from "../skills/manager.js";
-import { listSkills } from "../skills/loader.js";
+import { listSkills, parseSkillInvocation, type Skill } from "../skills/loader.js";
 
 let dir: string;
 
@@ -94,5 +94,35 @@ describe("skill usage tracking ()", () => {
     const u = readUsage(path.join(dir, "usage-flow"));
     expect(u.views).toBe(1); // dari skill_view setelah aktif
     expect(u.patches).toBe(2); // updateDraft + accept
+  });
+});
+
+const skillOf = (name: string, body: string): Skill => ({
+  name,
+  description: "d",
+  frontmatter: { name, description: "d" },
+  body,
+  dir: "",
+  status: "ready",
+  personas: [],
+  category: "general",
+});
+
+describe("D130: parseSkillInvocation (slash command)", () => {
+  it("match persis dan case-insensitive", () => {
+    const skills = [skillOf("design-canvas-basics", "BODY-DCB")];
+    expect(parseSkillInvocation("/design-canvas-basics buat", skills)).toEqual({
+      skill: { name: "design-canvas-basics", body: "BODY-DCB" },
+    });
+    expect(parseSkillInvocation("/Design-Canvas-Basics", skills).skill).toBeDefined();
+  });
+
+  it("bukan skill → passthrough (slash = karakter biasa)", () => {
+    const skills = [skillOf("design-canvas-basics", "BODY")];
+    expect(parseSkillInvocation("/tidak-ada skill", skills).skill).toBeUndefined();
+    expect(parseSkillInvocation("/etc/hosts path", skills).skill).toBeUndefined();
+    expect(parseSkillInvocation("biasa /slash tengah", skills).skill).toBeUndefined();
+    expect(parseSkillInvocation("", skills).skill).toBeUndefined();
+    expect(parseSkillInvocation("tanpa slash", skills).skill).toBeUndefined();
   });
 });

@@ -83,7 +83,7 @@ import { buildFileTree, buildFileTreeEx, readProjectFile, safeProjectPath } from
 import { buildZip, collectZipEntries } from "./project/zip.js";
 import { readBrowserPolicy, readBrowserPage, writeBrowserPolicy } from "./browser/reader.js";
 import { FileRevisionStore } from "./project/revisions.js";
-import { listSkills } from "./skills/loader.js";
+import { listSkills, parseSkillInvocation } from "./skills/loader.js";
 import { ProjectStore } from "./project/store.js";
 import { loadRoster, saveRoster } from "./project/roster.js";
 import { computeReadiness } from "./project/readiness.js";
@@ -848,8 +848,12 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
     }
     const ac = new AbortController();
     turnAborts.set(sessionId, ac);
+ // D130: teks berawalan "/<nama-skill>" = pemanggilan skill (suggestion
+ // composer chat). Skill dikenal → body SKILL.md di-inject utk turn itu
+ // (loop.ts); tak dikenal → diteruskan apa adanya ("/" bisa karakter biasa).
+    const inv = parseSkillInvocation(text, listSkills(paths.skillsDir));
     return makeLoopFor(sessionId)
-      .runTurn(sessionId, text, { signal: ac.signal })
+      .runTurn(sessionId, text, { signal: ac.signal, skill: inv.skill })
       .finally(() => {
         turnAborts.delete(sessionId);
         admission.settleTurn(sessionId); // CRED-2: hold dilepas (actual sudah di ledger)
