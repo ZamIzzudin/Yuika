@@ -18,6 +18,7 @@ import {
   updateDesignShape,
 } from "../design/store.js";
 import { findingsFor, formatFindings, lintPage } from "../design/lint.js";
+import { analyzeDesign } from "../design/analyze.js";
 
 const shapeFields = z
   .object({
@@ -528,6 +529,24 @@ export function registerDesignTools(workspacePath: string): void {
           })),
         },
       };
+    },
+  });
+
+  registry.register({
+    name: "design_analyze",
+    description:
+      "Analisis read-only file desain (tanpa mutasi): inventaris layar per halaman, frekuensi warna (fill/stroke/teks + kandidat warna aksen), gaya teks (family/size/weight + off-scale + ukuran terdekat), dan struktur berulang sebagai kandidat komponen (default minimal 3 pengulangan). Gunakan untuk MEMBACA dulu desain yang sudah ada (buatan user atau sesi sebelumnya) sebelum menambah/mengubah, menjawab 'analisa desain saya', atau menyelaraskan gaya saat menambah layar baru.",
+    parameters: z.object({
+      fileId: z.string().min(1),
+      pageId: z.string().min(1).optional().describe("batasi ke satu halaman; default: seluruh file"),
+      minCluster: z.number().int().min(2).max(50).optional().describe("minimal pengulangan struktur untuk kandidat komponen (default 3)"),
+    }),
+    handler: async (args) => {
+      const f = mustGetDesignFile(workspacePath, args.fileId);
+      if (args.pageId && !f.pages.some((p) => p.id === args.pageId)) {
+        return { result: { error: `page not found: ${args.pageId}` }, isError: true };
+      }
+      return { result: analyzeDesign(f, args.pageId, args.minCluster ?? 3) };
     },
   });
 

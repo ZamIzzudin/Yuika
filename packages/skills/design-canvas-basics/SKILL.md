@@ -29,6 +29,10 @@ terbaca kembali lewat `design_get_file`.
 5. Iterasi kecil-kecil (5-10 shape per panggilan), lalu laporkan fileId +
    halaman; user memantau di tab Design (refresh otomatis).
 6. Baca balik (termasuk hasil edit user): `design_get_file {fileId}`.
+7. Sebelum menyentuh file yang sudah ada (buatan user / sesi lalu):
+   `design_analyze {fileId}` dulu — inventaris layar, warna dominan +
+   kandidat aksen, gaya teks, struktur berulang. Samakan gaya saat
+   menambah layar baru (pakai warna/font/ukuran yang sudah dipakai).
 
 ## Bentuk shape
 
@@ -121,6 +125,10 @@ design_update_shape { fileId, pageId: p1, id: c1,
 
 ## Disiplin kualitas
 
+- Respons `design_add_shape`/`design_update_shape` menyertakan field `lint`
+  bila ada temuan (kontras, font < 12, slop copy, overflow, overlap, dll.):
+  perbaiki di giliran yang sama. `design_lint {fileId}` untuk re-check
+  halaman penuh; `design_analyze {fileId}` untuk ringkasan gaya.
 - **Kontras**: teks di atas fill gelap pakai `#f4f4f5`; di atas fill terang
   pakai `#18181b`. Uji mental: masih terbaca di layar kecil.
 - **Spacing scale konsisten**: 4/8/12/16/24/32/48. Padding kartu min 24.

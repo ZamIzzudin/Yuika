@@ -1949,6 +1949,35 @@ chat-slash.spec; full e2e 19/20 (FLOW-5 pre-existing).
 
 ## D134 - P3 Lakar: konten (slop copy lint + skill design-content / design-review)
 
+## D135 - P4 Lakar: tool design_analyze (analisis read-only file desain)
+
+Adaptasi modul analyze Lakar (daemon analyze.ts; MIT, lihat
+THIRD-PARTY-NOTICES.md) sebagai tool read-only packages/core/src/design/
+analyze.ts + design_analyze di design-tools.ts. Pure function
+analyzeDesign(file, pageId?, minCluster=3): (a) inventaris layar per
+halaman (root frame isScreen !== false, paritas DesignPrototype - loose
+shape bukan layar); (b) frekuensi warna fill/stroke/teks (uppercase,
+sorted count desc, uses shapeId+name+prop, cap 12 + 8 uses) + summary
+mostUsedColor + likelyAccent (HSL saturation, netral/terlalu gelap/terang
+dibuang, skor s * log2(count+1)); (c) gaya teks per grup
+family/size/weight/lineHeight (cap 12) + offScale + suggestedSize dari
+TYPE_SCALE_SIZES; (d) struktur berulang = kandidat komponen: signature
+type + prop primitif (id/name/x/y/w/h/children/text/parentId/interaction
+diabaikan; DEVIASI KECIL dari Lakar: nilai fills[0] IKUT di signature
+supaya kartu gelap vs terang tidak dianggap struktur sama) + signature
+anak rekursif; hanya frame container non-root visible ber-anak; cluster
+>= minCluster (default 3), cap 6. Sisi token Lakar (bound/literal/
+candidate token) tidak diadopsi - Yuika tanpa sistem token. Skill
+design-canvas-basics di-update: langkah alur "design_analyze dulu
+sebelum menyentuh file yang sudah ada" + seksi disiplin menyebut field
+lint di respons add/update + design_lint/design_analyze. Test
+design-analyze.test.ts (6): frekuensi warna (fill/stroke/text, hidden
+tidak dihitung), mostUsedColor + likelyAccent, grup tipografi + offScale
++ teks kosong skip, klaster struktur (4 kartu identik isi beda = 1
+klaster; min 5 = 0), inventaris layar + filter pageId, integrasi tool +
+pageId salah = isError. Core 515/515 PASS, typecheck 6/6, web build
+hijau.
+
 Sisi konten dari adopsi Lakar. (1) Rule lint baru "slop" (warn): frasa
 terlarang en+id dari Lakar content-rules (daftar disalin substansial,
 MIT, atribusi di THIRD-PARTY-NOTICES.md) - kata utuh tanpa beda huruf,

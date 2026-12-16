@@ -1013,6 +1013,51 @@ Full e2e 19/20 (FLOW-5 pre-existing; FLOW-6 lulus di run ini). typecheck
 
 ## D134 — Lakar P3: konten desain — rule slop + skill content/review
 
+## D135 — Lakar P4: design_analyze — analisis read-only desain
+
+Adaptasi modul analyze Lakar (packages/daemon/src/analyze.ts, MIT) ke
+Yuika. Lakar punya 3 route (colors/typography/clusters + sisi token
+bound/literal); Yuika satu tool design_analyze(fileId, pageId?,
+minCluster?) tanpa sisi token (model Yuika literal semua), plus
+tambahan Yuika: inventaris layar + kandidat warna aksen.
+
+1) analyze.ts (pure, read-only): colors = frekuensi #RRGGBB dari
+fills[0] (non-image, non-text), stroke.color, text color; uppercase,
+sorted count desc lalu value; uses {shapeId, shapeName, prop} cap 8 +
+truncated; hidden/opacity <= 0.05 tidak dihitung. typography = grup
+(family ?? "(system)", size, weight ?? 400, lineHeight ?? 1.4), count
++ shapeIds cap 8, offScale + suggestedSize (nearest dari
+TYPE_SCALE_SIZES tokens), teks kosong di-skip. clusters = kandidat
+komponen: signature shape = type + prop primitif terurut + fills[0]
+(diserialisasi; deviasi sadar dari Lakar yang hanya memakai keberadaan
+key fills) + signature anak rekursif; diabaikan: id/name/x/y/width/
+height/children/text/parentId/interaction; hanya frame ber-anak
+non-root visible; grup >= minCluster (default 3) sorted count desc,
+cap 6, example = entri pertama. pages = inventaris layar: root frame
+dengan isScreen !== false (paritas filter DesignPrototype).
+
+2) summary: pages, screens, shapes, textLayers, mostUsedColor (warna
+teratas), likelyAccent = warna dengan HSL s >= 0.25, 0.15 < l < 0.9,
+skor tertinggi s * log2(count+1) (tie: skor).
+
+3) Tool design_analyze di design-tools.ts (validasi pageId → isError
+kalau tidak ada). Deskripsi: gunakan untuk MEMBACA dulu desain yang
+sudah ada (buatan user/sesi sebelumnya) sebelum menambah/mengubah,
+menjawab "analisa desain saya", atau menyelaraskan gaya layar baru.
+
+4) Skill design-canvas-basics: langkah alur baru no. 7 (design_analyze
+sebelum menyentuh file existing; samakan warna/font/ukuran yang sudah
+dipakai) + poin disiplin kualitas pertama: field lint di respons
+add/update shape, design_lint untuk re-check, design_analyze untuk
+ringkasan gaya.
+
+Test: design-analyze.test.ts 6 test (colors freq + hidden + stroke/text
+prop; summary mostUsed/accent; typography grup + offScale 17 → 16 +
+teks kosong; cluster 4 kartu identik isi beda = 1 + minCluster 5 = 0;
+inventaris layar loose shape bukan layar + filter pageId; integrasi
+registry + pageId salah isError). Core 515/515 PASS (494 → 509 → 515),
+typecheck 6/6 OK, web build hijau.
+
  Lanjutan adopsi Lakar (D133 = P1+P2). P3 = sisi konten: deteksi frasa
 "slop copy" di engine lint + dua skill baru untuk persona Designer.
 
