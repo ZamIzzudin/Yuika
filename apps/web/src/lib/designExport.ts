@@ -156,7 +156,9 @@ function drawShapeExport(
     ctx.textAlign =
       shape.align === "center" ? "center" : shape.align === "right" ? "right" : "left";
     const tx = shape.align === "center" ? x + w / 2 : shape.align === "right" ? x + w : x;
-    wrapped.forEach((t, i) => ctx.fillText(t, tx, y + i * lh));
+    // D129: center vertikal (paritas DesignCanvas).
+    const voff = Math.max(0, (h - wrapped.length * lh) / 2);
+    wrapped.forEach((t, i) => ctx.fillText(t, tx, y + voff + i * lh));
   } else if (shape.type === "icon") {
     drawIconOrPlaceholder(ctx, shape, x, y, w, h, fill);
   } else if (shape.type === "image") {

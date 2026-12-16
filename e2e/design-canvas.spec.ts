@@ -19,7 +19,7 @@ const COLW = 150;
 const SCREEN_W = COLW * 8;
 const TEXT_W = 100;
 
-function textShape(id: string, label: string, x: number, y: number, extra: Record<string, unknown> = {}, parentId: string): object {
+function textShape(id: string, label: string, x: number, y: number, extra: Record<string, unknown> = {}, parentId: string, height = 40): object {
   return {
     id,
     name: id,
@@ -27,7 +27,7 @@ function textShape(id: string, label: string, x: number, y: number, extra: Recor
     x,
     y,
     width: TEXT_W,
-    height: 40,
+    height,
     fills: [{ color: "#2c2c34", opacity: 1 }],
     parentId,
     text: label,
@@ -68,6 +68,9 @@ function buildFile(id: string): object {
   attach("scr1", textShape("t3", "DDD", 3 * COLW + 10, 100, { align: "center" }));
   attach("scr1", textShape("t4", "EEE", 4 * COLW + 10, 100, { rotation: 30 }));
   attach("scr1", textShape("t7", "HHH", 7 * COLW + 10, 100, { opacity: 0.6 }));
+  // D129: verifikasi center vertikal — kotak JAUH lebih tinggi dari teks
+  // (label button: h80 vs teks 1 baris) → teks harus di tengah, bukan atas.
+  attach("scr1", textShape("t8", "VVV", 10, 300, {}, "scr1", 80));
   // kolom 5: teks dalam GROUP (group fill transparan by design).
   kid({
     id: "g5",
@@ -190,7 +193,24 @@ test("D127: semua label text tampak di canvas Design (auto-fit + alpha), paritas
     for (let i = 0; i < img.length; i += 4) {
       if (img[i] === 113 && img[i + 1] === 113 && img[i + 2] === 122) gray++;
     }
-    return { W, H, frame: { fx0, fy0, fx1, fy1 }, labels, gray };
+    // D129: teks VVV (kotak world y300-380, h80 vs teks 1 baris) → pixel
+    // terang hanya di band TENGAH vertikal, band ATAS kosong (dulu menempel
+    // atas). Canvas x: kolom 0 = 40..100; y: (300+oy)*z .. (380+oy)*z.
+    let vTop = 0;
+    let vMid = 0;
+    for (let y = 0; y < H; y++) {
+      for (let x = 40; x <= 100; x++) {
+        const i = (y * W + x) * 4;
+        const bright = img[i]! > 110 && img[i + 1]! > 110 && img[i + 2]! > 110;
+        if (!bright) continue;
+        // t0 "AAA" world y100-140 → canvas ~186-210; band VVV: 300-347.
+        if (y >= 300 && y < 347) {
+          if (y < 312) vTop++;
+          if (y >= 312 && y <= 335) vMid++;
+        }
+      }
+    }
+    return { W, H, frame: { fx0, fy0, fx1, fy1 }, labels, gray, vTop, vMid };
   });
   expect(stats.error).toBeUndefined();
   const s = stats as {
@@ -199,6 +219,8 @@ test("D127: semua label text tampak di canvas Design (auto-fit + alpha), paritas
     frame: { fx0: number; fy0: number; fx1: number; fy1: number };
     labels: Array<{ x0: number; x1: number; n: number }>;
     gray: number;
+    vTop: number;
+    vMid: number;
   };
   console.log("FRAME:", JSON.stringify(s.frame), "LABELS:", JSON.stringify(s.labels));
   // fit: layar 1200 world termuat penuh (run bbox >= 80% lebar canvas).
@@ -209,6 +231,11 @@ test("D127: semua label text tampak di canvas Design (auto-fit + alpha), paritas
   expect(s.labels.length, JSON.stringify(s.labels)).toBe(8);
   // D128: tanpa seleksi, TIDAK ada pixel label nama frame abu-abu.
   expect(s.gray).toBe(0);
+  // D129: VVV center vertikal — band atas kotak (y<312) kosong, band tengah
+  // (312-335) berisi teks. Kode lama (menempel atas) menggambar di y 300-317
+  // → vTop > 0 dan gagal di sini.
+  expect(s.vTop).toBe(0);
+  expect(s.vMid).toBeGreaterThan(30);
 
   // D128: klik area kosong frame bersarang (f6) → frame terpilih → nama
   // frame muncul di ATAS border (band y150-172) dengan warna aksen seleksi

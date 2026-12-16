@@ -1920,3 +1920,11 @@ UI chrome yang menempel seleksi). Identifikasi nama: layers tree, panel
 properties, dan label saat terpilih. e2e design-canvas.spec: exact abu
 #71717a = 0 tanpa seleksi; klik frame bersarang → label biru di band atas
 border (deteksi kebiruan utk teks antialias 11*zoom px).
+## D129 - teks center vertikal di kotaknya (canvas + export + prototype)
+
+Laporan user: text selalu menempel atas kotak - label button tidak pernah
+center vertikal. Akar: textBaseline top tanpa offset (prototype juga
+top-aligned; export PNG salinan sama). Fix tiga renderer: DesignCanvas
+voff = max(0, (h - nBaris*lh)/2), designExport formula sama, prototype flex
+column + justifyContent center. e2e: t8 kotak h80 → band atas kosong + band
+tengah berisi teks. e2e full 17/19 (FLOW-5/6 pre-existing).

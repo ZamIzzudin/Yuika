@@ -200,7 +200,7 @@ Selesai (2):
       target otomatis membersihkan wiring.
 
 SELESAI (D86, run nyata):
-- [x] **Canvas render paritas prototype (D127)**: view auto-fit saat file/halaman dimuat (layar lebar tidak lagi terpotong off-canvas - dulu hanya tombol toolbar) + alpha label text = shape.opacity (fillOpacity 0 dari persona tidak lagi membuat label tak tergambar). ✅ D128: nama frame on-canvas hanya saat terpilih (aksen seleksi) - label nama semua komponen tidak lagi menumpuk konten canvas.
+- [x] **Canvas render paritas prototype (D127)**: view auto-fit saat file/halaman dimuat (layar lebar tidak lagi terpotong off-canvas - dulu hanya tombol toolbar) + alpha label text = shape.opacity (fillOpacity 0 dari persona tidak lagi membuat label tak tergambar). ✅ D128: nama frame on-canvas hanya saat terpilih (aksen seleksi) - label nama semua komponen tidak lagi menumpuk konten canvas. ✅ D129: teks di-center vertikal di kotaknya di ketiga renderer (canvas, export PNG/ZIP, prototype) - label button presisi di tengah, dulu selalu menempel atas.
 - [x] **Persona draw loop hidup**: Picasso (sesi nyata) membaca skill
 design-canvas-basics lalu design_create_file + 4x design_add_shape;
 artboard otomatis isScreen=true; user edit via route canvas (PUT guard

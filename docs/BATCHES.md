@@ -945,3 +945,25 @@ Test: e2e design-canvas.spec +tahap D128 - tanpa seleksi, pixel exact abu
 seleksi muncul + label nama terdeteksi di band atas border (deteksi
 "kebiruan" karena label 11*zoom px ter-antialias, exact match tidak)
 tembus). typecheck 6/6, web build hijau.
+
+## D129 — teks di-center vertikal di kotaknya (canvas + export + prototype)
+
+Laporan user: komponen text di canvas selalu menempel ke ATAS kotaknya -
+dipakai sebagai label button (tinggi disamakan button) teks tidak pernah di
+tengah secara vertikal (leading).
+
+Akar: drawShape memakai textBaseline="top" dan menggambar baris pertama di
+y + 0 — tidak ada offset vertikal sama sekali; prototype juga div biasa
+(top-aligned). Export PNG/ZIP (designExport) salinan kode yang sama.
+
+Fix di TIGA renderer sekaligus (paritas penuh):
+- DesignCanvas: voff = max(0, (h - nBaris*lh)/2); baris pertama di y+voff.
+- designExport (PNG/ZIP 2x): formula sama.
+- DesignPrototype: div teks jadi flex column + justifyContent center.
+Teks lebih tinggi dari kotak tetap mulai dari atas (paritas clip). Kotak
+regang tetap terlihat sama seperti dulu hanya jika tinggi ≈ lineHeight*n.
+
+Test: e2e design-canvas.spec +shape t8 (kotak h80 vs teks 1 baris) - pixel
+terang band atas kotak = 0, band tengah > 30 (kode lama menggambar di band
+atas → gagal). Full: typecheck 6/6, web build hijau, e2e 17/19 (2 workflow
+FLOW-5/6 pre-existing).

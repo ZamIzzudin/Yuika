@@ -129,6 +129,11 @@ function ShapeNode({
           textAlign: shape.align ?? "left",
           whiteSpace: "pre-wrap",
           overflow: "hidden",
+          // D129: center vertikal — paritas DesignCanvas (label button rapih,
+          // dulu selalu menempel atas kotak).
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "center",
           cursor: clickable ? "pointer" : undefined,
         }}
         className={clickable ? "transition hover:brightness-125 active:brightness-90" : undefined}

@@ -246,7 +246,12 @@ function drawShape(
         : shape.align === "right"
           ? "right"
           : "left";
-    wrapped.forEach((t, i) => ctx.fillText(t, tx, y + i * lh));
+    // D129: center vertikal — teks duduk di tengah kotaknya (mis. label
+    // button: tinggi disamakan dengan button → teks tepat di tengah; dulu
+    // selalu menempel atas). Teks lebih tinggi dari kotak tetap mulai dari
+    // atas (paritas prototype: overflow ter-clip).
+    const voff = Math.max(0, (h - wrapped.length * lh) / 2);
+    wrapped.forEach((t, i) => ctx.fillText(t, tx, y + voff + i * lh));
   } else if (shape.type === "icon") {
     // D103: ikon SVG bank — image pre-warna (data URL), contain di kotak shape
     const img = getIconImage(shape.icon, fill);
