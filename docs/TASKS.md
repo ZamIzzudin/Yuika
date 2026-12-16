@@ -2077,3 +2077,7 @@ button 294x48) di kode lokal - canvas delta 2.5px, Try it delta 0.8px
 dari center (keduanya rapih); akar keluhan = staging masih D127 (chunk
 7595-e3c233e3e503fe68, fix D129 belum pernah live). Test paritas
 permanen ditambahkan ke design-canvas.spec (canvas + Try it, delta <4px).
+## D137 - Fix radius canvas: clamp world-unit (kotak saat zoom-out) + clip children frame paritas Try it
+
+Laporan user: ubah border radius lewat toolbar tidak mengubah visual canvas saat zoom-out jauh (kotak), normal saat zoom-in; prototype (Try it) benar. Akar: DesignCanvas clamp radius campur unit — Math.min(shape.radius, w/2, h/2) * zoom dengan w/h SUDAH x zoom, lalu dikali zoom lagi -> radius ~zoom^2 -> subpixel -> kotak. Fix: clamp di unit world (shape.width/2, shape.height/2) baru x zoom sekali (3 situs di DesignCanvas: image r0, rect/frame r, clip children). Bonus paritas: children frame di-clip ke bentuk rounded (canvas + designExport) — paritas prototype overflow:hidden + borderRadius; ubah radius frame dengan child full-bleed kini terlihat di canvas. e2e design-radius.spec.ts 3 test (rect, zoom-out survival, frame child full-bleed); regresi design-canvas + dbg-design 3/3; typecheck 6/6; web build hijau.
+

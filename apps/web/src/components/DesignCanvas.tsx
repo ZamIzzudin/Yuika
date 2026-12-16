@@ -280,7 +280,11 @@ function drawShape(
     }
   } else if (shape.type === "image") {
     const img = getAssetImage(shape.src);
-    const r0 = Math.min(shape.radius ?? 0, w / 2, h / 2) * view.zoom;
+    // D137: clamp radius di unit WORLD (shape.*), baru diskalakan zoom —
+    // sebelumnya min(radius, w/2, h/2) campur unit (w/h sudah ×zoom) lalu
+    // dikali zoom LAGI: saat zoom-out radius menyusut ~zoom² → subpixel →
+    // sudut tampak kotak, padahal zoom-in normal (laporan user D137).
+    const r0 = Math.min(shape.radius ?? 0, shape.width / 2, shape.height / 2) * view.zoom;
     if (img) {
       ctx.save();
       ctx.beginPath();
@@ -323,7 +327,7 @@ function drawShape(
   } else if (shape.type === "group") {
     // group = wadah logis tanpa visual sendiri (hanya children + selection)
   } else {
-    const r = Math.min(shape.radius ?? 0, w / 2, h / 2) * view.zoom;
+    const r = Math.min(shape.radius ?? 0, shape.width / 2, shape.height / 2) * view.zoom;
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, r);
     ctx.fill();
@@ -381,9 +385,26 @@ function drawShape(
     ctx.restore();
   }
   if (hasChildren(shape)) {
-    for (const c of shape.children) {
-      const ch = page.shapes[c];
-      if (ch) drawShape(ctx, ch, page, selIds, view, depth + 1, singleSel);
+    // D137: paritas prototype — frame = overflow:hidden + borderRadius,
+    // jadi children DI-CLIP ke bentuk frame (termasuk sudut rounded).
+    // Tanpa ini, ubah radius frame yang punya child full-bleed tidak
+    // terlihat di canvas (sudut child tetap kotak) padahal di "Try it"
+    // sudah rounded — laporan user D137.
+    if (shape.type === "frame") {
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, Math.min(shape.radius ?? 0, shape.width / 2, shape.height / 2) * view.zoom);
+      ctx.clip();
+      for (const c of shape.children) {
+        const ch = page.shapes[c];
+        if (ch) drawShape(ctx, ch, page, selIds, view, depth + 1, singleSel);
+      }
+      ctx.restore();
+    } else {
+      for (const c of shape.children) {
+        const ch = page.shapes[c];
+        if (ch) drawShape(ctx, ch, page, selIds, view, depth + 1, singleSel);
+      }
     }
   }
 }

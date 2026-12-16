@@ -1246,3 +1246,20 @@ delta < 4px, jadi regresi user-scenario ini terkunci.
 Test: design-canvas.spec +D131 (canvas delta 2.5, proto 0.8, PASS),
 chat-slash.spec PASS dengan layout baru (screenshot manual verifikasi).
 typecheck web OK, web build hijau. Cleanup probe dbg-vc2/dbg-row.
+
+## Batch D137 — fix radius canvas zoom-out + clip children frame (paritas Try it)
+
+Laporan user: mengubah border radius lewat toolbar tidak mengubah visual canvas saat zoom-out jauh (kotak), normal saat zoom-in; prototype (Try it) selalu benar.
+
+Investigasi: e2e reproduksi + probe runtime (console.log drawShape, monkey-patch roundRect, dump piksel sudut, grid RGB). Akar dua masalah berbeda:
+
+1. Clamp campur unit: `Math.min(shape.radius ?? 0, w/2, h/2) * view.zoom` di DesignCanvas dengan `w = shape.width * zoom` (unit screen) — clamp membandingkan radius (world) vs sisi screen, hasil dikali zoom LAGI. Saat zoom-out: r ~ zoom^2 -> subpixel -> kotak; zoom-in: clamp tak terpicu -> normal. Export aman (w = shape.width world).
+2. Paritas clipping: prototype frame = `overflow:hidden` + `borderRadius` (children ter-clip ke bentuk rounded); canvas & export menggambar children TANPA clip. Ubah radius frame dengan child full-bleed: sudut child tetap kotak di canvas, rounded di Try it.
+
+Fix (DesignCanvas.tsx + designExport.ts):
+- Radius: `Math.min(shape.radius ?? 0, shape.width/2, shape.height/2) * view.zoom` (clamp world, kali zoom sekali) — 3 situs di canvas; export sudah world, tidak berubah.
+- Children frame: `ctx.save(); ctx.beginPath(); ctx.roundRect(...radius...); ctx.clip(); <draw children>; ctx.restore()` — hanya type frame (paritas prototype: hanya frame yang overflow:hidden).
+
+e2e baru `e2e/design-radius.spec.ts` (3 test): (1) radius rect terlihat di canvas; (2) radius bertahan saat canvas di-zoom-out via Ctrl+wheel — anchor zoom di tengah shape supaya shape tetap on-canvas, ukur 4 sudut bbox warna (kotak 3x3, mayoritas bukan warna = terpotong); (3) radius frame dengan child full-bleed terlihat (paritas Try it).
+
+Verifikasi: e2e design-radius 3/3, design-canvas + dbg-design regresi 3/3, typecheck 6/6, web build hijau. Catatan metode: pengukuran piksel harus menunggu render settle (350ms/wheel + 900ms) — ukur terlalu cepat menangkap frame transisi.

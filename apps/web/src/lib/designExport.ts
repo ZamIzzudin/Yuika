@@ -230,9 +230,23 @@ function drawShapeExport(
   }
   ctx.restore();
   if (hasKids(shape)) {
-    for (const c of shape.children) {
-      const ch = page.shapes[c];
-      if (ch) drawShapeExport(ctx, ch, page);
+    // D137: paritas prototype + DesignCanvas — children frame di-clip ke
+    // bentuk frame (overflow:hidden + borderRadius), termasuk sudut rounded.
+    if (shape.type === "frame") {
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, Math.min(shape.radius ?? 0, w / 2, h / 2));
+      ctx.clip();
+      for (const c of shape.children) {
+        const ch = page.shapes[c];
+        if (ch) drawShapeExport(ctx, ch, page);
+      }
+      ctx.restore();
+    } else {
+      for (const c of shape.children) {
+        const ch = page.shapes[c];
+        if (ch) drawShapeExport(ctx, ch, page);
+      }
     }
   }
 }
