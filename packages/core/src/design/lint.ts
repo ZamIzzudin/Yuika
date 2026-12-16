@@ -13,11 +13,13 @@ import {
   CHAR_WIDTH_FACTOR,
   CONTRAST_MIN,
   DEFAULT_LAYER_NAME,
+  FORBIDDEN_PHRASES,
   LARGE_TEXT,
   MAX_FINDINGS,
   MAX_FONT_FAMILIES,
   MIN_TEXT_SIZE,
   OVERLAP_AREA_RATIO,
+  PLACEHOLDER_LAYER_NAME,
   TYPE_SCALE_SIZES,
 } from "./tokens.js";
 
@@ -168,6 +170,29 @@ const clipText = (s: string, n = 40): string => (s.length > n ? `${s.slice(0, n 
 
 const EMOJI_RE = /\p{Extended_Pictographic}/u;
 
+// slop copy: frasa terlarang kata-utuh tanpa beda huruf; spasi frasa = 1+ whitespace,
+// hyphen = ASCII / U+2010 / U+2011 (pola Lakar content-rules).
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const phrasePattern = (p: string): RegExp => {
+  const body = escapeRe(p).replace(/ /g, "\\s+").replace(/-/g, "[-\u2010\u2011]");
+  return new RegExp(`(?<![\\p{L}\\p{N}_])${body}(?![\\p{L}\\p{N}_])`, "iu");
+};
+const SLOP_MATCHERS: { phrase: string; lang: string; re: RegExp }[] = (["en", "id"] as const).flatMap((lang) =>
+  FORBIDDEN_PHRASES[lang].map((phrase) => ({ phrase, lang, re: phrasePattern(phrase) })),
+);
+
+function slopFindings(s: DesignTextShape): LintFinding[] {
+  // placeholder/isian contoh (nama layer Input/Placeholder) dikecualikan
+  if (PLACEHOLDER_LAYER_NAME.test(s.name)) return [];
+  return SLOP_MATCHERS.filter((m) => m.re.test(s.text)).map((m) => ({
+    rule: "slop",
+    level: "warn" as const,
+    shapeIds: [s.id],
+    shapeName: s.name,
+    message: `"${s.name}": slop copy "${m.phrase}" (${m.lang}) - rewrite with a concrete claim`,
+  }));
+}
+
 /** Rule per teks. */
 function textFindings(page: DesignPage, s: DesignTextShape): LintFinding[] {
   const out: LintFinding[] = [];
@@ -202,6 +227,8 @@ function textFindings(page: DesignPage, s: DesignTextShape): LintFinding[] {
   if (EMOJI_RE.test(s.text)) {
     out.push({ rule: "emoji", level: "warn", shapeIds: [s.id], shapeName: s.name, message: `${name}: emoji in text "${clipText(s.text)}"` });
   }
+  // slop copy (frasa terlarang)
+  out.push(...slopFindings(s));
   // overflow (estimasi tanpa pengukuran render): lebar baris terpanjang dan tinggi block
   const lines: string[] = [];
   for (const ln of s.text.split("\n")) {

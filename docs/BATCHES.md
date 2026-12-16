@@ -1011,6 +1011,56 @@ Full e2e 19/20 (FLOW-5 pre-existing; FLOW-6 lulus di run ini). typecheck
 
 ## D133 — Lakar P1+P2: check engine desain subset + design tokens
 
+## D134 — Lakar P3: konten desain — rule slop + skill content/review
+
+ Lanjutan adopsi Lakar (D133 = P1+P2). P3 = sisi konten: deteksi frasa
+"slop copy" di engine lint + dua skill baru untuk persona Designer.
+
+1) Rule "slop" (warn) di lint.ts, data di tokens.ts: FORBIDDEN_PHRASES
+en (learn more, click here, unlock, seamless, next-level, game changer,
+empower your) + id (solusi terbaik, revolusioner, tingkatkan
+produktivitas, pelajari lebih lanjut, klik di sini, lorem ipsum, judul
+fitur) - daftar Lakar content-rules disalin substansial (MIT, atribusi
+di THIRD-PARTY-NOTICES.md). Matching ala Lakar: kata utuh (lookaround
+\p{L}\p{N}_), case-insensitive, spasi frasa = 1+ whitespace, hyphen =
+ASCII/U+2010/U+2011. Eksemsi: nama layer Input/Placeholder (isian
+contoh). Temuan: '"X": slop copy "unlock" (en) - rewrite with a
+concrete claim' - otomatis di respons design_add_shape /
+design_update_shape (field lint) + design_lint. Deskripsi tool
+di-update menyebut slop copy.
+
+2) Skill design-content (packages/skills/design-content/SKILL.md,
+bundled yui-designer): konten ditulis SEBELUM layout; tiap kalimat
+menyebut objek/angka/hasil produk ini (kalimat yang cocok untuk produk
+lain = generik, tulis ulang); satu klaim konkret per kartu/headline;
+angka demo non-bulat dan konsisten lintas elemen (total = jumlah baris,
+badge/tab = butir tampil, persen = bagian / total, tanggal cocok
+hari, nilai sama ditulis sama); format Rp 79.000 / 48,2 jt / 12,4%;
+nama demo beragam (Sinta Maharani, Ketut Arsana; Medan, Makassar);
+label tombol verba+objek; pola slop yang butuh judgment ("not X but
+Y", kata kebajikan, fragmen punchy, statistik bulat bombastis);
+daftar frasa terlarang sinkron dengan lint + eksemsi placeholder.
+
+3) Skill design-review (design-review/SKILL.md, bundled): review
+adalah langkah terpisah - alur: design_lint → jawab enam pertanyaan
+dari geometri/teks aktual via design_get_file (utuh: potong/luber/
+tumpuk + nama 2x lebih panjang; rapi: tepi sejajar, grup, proporsi;
+terbaca: < 12px, kontras, fill ramai; angka: konsisten; blur: satu
+fokus + struktur bercerita; tukar: terlihat seperti template?) → satu
+pass perbaikan design_update_shape (bukan rebuild) → laporan singkat
+(fixed / sisa + alasan / satu perubahan swap test). Checklist slop
+visual: gradien ungu/mesh tanpa alasan brand, tiga kartu kempan
+berikon bulat, headline tanpa klaim hasil, statistik bulat bombastis,
+kotak abu pengganti konten, glow/blur/kaca di mana-mana, label
+01/02/03 bukan urutan, overline tiap seksi, semua kartu sama tinggi.
+
+Tidak diadopsi dari P3: arketipe Jernih/Malam/Padat - sudah terwakili
+skill design-style-library Yuika (67 packs + pemetaan jenis produk →
+pack). Test: +2 di design-lint.test.ts (slop en+id, word-boundary,
+eksemsi placeholder; integrasi respons add_shape); skills-manager +
+skill-bindings tetap hijau. Core 509/509 PASS, typecheck 6/6, web
+build hijau.
+
 Adopsi selektif dua rekomendasi pertama dari analisis repo Lakar
 (D:/projects/lakar, MIT). Yang TIDAK diadopsi (sesuai keputusan lama):
 model flex/DOM Lakar, MCP eksternal, sidecar daemon.

@@ -196,3 +196,31 @@ it("integrasi tool: design_lint mengembalikan counts + findings", async () => {
   expect(res.counts).toMatchObject({ error: 1 });
   expect((res.findings as Array<{ rule: string; shapeName?: string }>)[0]!.rule).toBe("font-min");
 });
+
+it("slop: frasa terlarang en + id terdeteksi; kata utuh (bukan substring); placeholder layer dikecualikan", async () => {
+  const s = await setup();
+  const frame = addShape(s, { type: "frame", name: "Screen", x: 0, y: 0, width: 390, height: 844, fill: "#16161c" });
+  addShape(s, { type: "text", name: "Headline", x: 0, y: 0, width: 340, height: 24, text: "Unlock your team's potential today", fontSize: 24, color: "#ffffff" }, frame.id);
+  addShape(s, { type: "text", name: "Body", x: 0, y: 40, width: 340, height: 24, text: "Klik di sini untuk solusi terbaik", fontSize: 16, color: "#ffffff" }, frame.id);
+  addShape(s, { type: "text", name: "Ok", x: 0, y: 80, width: 340, height: 24, text: "Unlocked features, seamlessly", fontSize: 16, color: "#ffffff" }, frame.id);
+  addShape(s, { type: "text", name: "Input", x: 0, y: 120, width: 340, height: 24, text: "Learn more", fontSize: 16, color: "#ffffff" }, frame.id);
+  const slop = rules(s, "slop");
+  // Headline: "Unlock" + "empower your"? teksnya: unlock + your... "unlock" match; Body: "klik di sini" + "solusi terbaik" = 2 match;
+  // Ok: "Unlocked"/"seamlessly" = kata utuh TIDAK match; Input: layer placeholder = dikecualikan.
+  expect(slop).toHaveLength(3);
+  expect(slop[0]).toContain('slop copy "unlock" (en)');
+  expect(slop[1]).toContain('slop copy "solusi terbaik" (id)');
+  expect(slop[2]).toContain('slop copy "klik di sini" (id)');
+});
+
+it("slop: muncul di respons design_add_shape", async () => {
+  const s = await setup();
+  const frame = addShape(s, { type: "frame", name: "Screen", x: 0, y: 0, width: 390, height: 844, fill: "#16161c" });
+  const res = await run("design_add_shape", {
+    fileId: s.fileId,
+    pageId: s.pageId,
+    parentId: frame.id,
+    shape: { type: "text", name: "CTA", x: 0, y: 0, width: 300, height: 24, text: "Learn more", fontSize: 16, color: "#ffffff" },
+  });
+  expect(res.lint).toEqual([expect.stringContaining('[warn] slop: "CTA": slop copy "learn more" (en)')]);
+});

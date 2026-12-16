@@ -436,7 +436,7 @@ export function registerDesignTools(workspacePath: string): void {
   registry.register({
     name: "design_add_shape",
     description:
-      "Tambah shape ke halaman. Alur khas: frame (artboard layar, mis. 390x844) → anak-anaknya (rect/circle/text dengan parentId=frame, koordinat RELATIF frame). Koordinat root halaman = relatif kanvas.",
+      "Tambah shape ke halaman. Alur khas: frame (artboard layar, mis. 390x844) → anak-anaknya (rect/circle/text dengan parentId=frame, koordinat RELATIF frame). Koordinat root halaman = relatif kanvas. Respons menyertakan field lint (temuan desain relevan: kontras, font < 12, slop copy, overflow, dll.) kalau ada.",
     parameters: z.object({
       fileId: z.string().min(1),
       pageId: z.string().min(1),
@@ -502,7 +502,7 @@ export function registerDesignTools(workspacePath: string): void {
   registry.register({
     name: "design_lint",
     description:
-      "Lint halaman file desain: kontras WCAG, font < 12, off type scale, > 2 font family, nama layer default, overflow teks (estimasi), tumpang-tindih shape solid, grid genap, whitespace, emoji. Panggil untuk re-check setelah edit user atau setelah menyelesaikan sebuah layar; design_add_shape/design_update_shape juga otomatis menyertakan temuan relevan di responsnya.",
+      "Lint halaman file desain: kontras WCAG, font < 12, off type scale, > 2 font family, nama layer default, slop copy (frasa terlarang), overflow teks (estimasi), tumpang-tindih shape solid, grid genap, whitespace, emoji. Panggil untuk re-check setelah edit user atau setelah menyelesaikan sebuah layar; design_add_shape/design_update_shape juga otomatis menyertakan temuan relevan di responsnya.",
     parameters: z.object({
       fileId: z.string().min(1),
       pageId: z.string().min(1).optional().describe("default: halaman pertama"),

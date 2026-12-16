@@ -55,3 +55,24 @@ export const MAX_FINDINGS = 8;
 
 /** Nama layer default editor (opsional diikuti angka). Sumber: Lakar DEFAULT_LAYER_NAME. */
 export const DEFAULT_LAYER_NAME = /^(rectangle|ellipse|path|group|board|image|svg|frame|rect|circle|text|icon|vector)\s*\d*$/i;
+
+/**
+ * Frasa terlarang "slop copy" per bahasa (kata utuh, tanpa beda huruf).
+ * Sumber: Lakar content-rules (MIT) - daftar disalin substansial, atribusi di
+ * THIRD-PARTY-NOTICES.md. Di-match oleh rule lint "slop" (lint.ts).
+ */
+export const FORBIDDEN_PHRASES: { id: readonly string[]; en: readonly string[] } = {
+  id: [
+    "solusi terbaik",
+    "revolusioner",
+    "tingkatkan produktivitas",
+    "pelajari lebih lanjut",
+    "klik di sini",
+    "lorem ipsum",
+    "judul fitur",
+  ],
+  en: ["learn more", "click here", "unlock", "seamless", "next-level", "game changer", "empower your"],
+};
+
+/** Nama layer yang isinya contoh/placeholder (tidak di-lint slop): Input / Placeholder. */
+export const PLACEHOLDER_LAYER_NAME = /^(input|placeholder)\b/i;

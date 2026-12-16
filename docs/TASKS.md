@@ -1947,6 +1947,33 @@ chat-slash.spec; full e2e 19/20 (FLOW-5 pre-existing).
 
 ## D133 - P1+P2 Lakar: lint desain (subset LC) + token desain di core
 
+## D134 - P3 Lakar: konten (slop copy lint + skill design-content / design-review)
+
+Sisi konten dari adopsi Lakar. (1) Rule lint baru "slop" (warn): frasa
+terlarang en+id dari Lakar content-rules (daftar disalin substansial,
+MIT, atribusi di THIRD-PARTY-NOTICES.md) - kata utuh tanpa beda huruf,
+spasi frasa = 1+ whitespace, hyphen = ASCII/U+2010/U+2011; nama layer
+Input/Placeholder dikecualikan (isian contoh); muncul otomatis di
+respons design_add_shape/design_update_shape + design_lint. (2) Skill
+baru design-content (packages/skills/design-content/SKILL.md, bundled
+ke yui-designer): konten nyata (kalimat menyebut objek/angka/hasil
+produk ini), angka non-bulat konsisten lintas elemen (total = jumlah
+baris, badge = butir tampil, persen = bagian/total, tanggal cocok
+hari), format Rp lokal, nama demo beragam, pola slop copy yang perlu
+ditulis ulang ("not X but Y", kata kebajikan, fragmen satu kata,
+superlatif tanpa bukti) + daftar frasa terlarang sinkron dengan lint.
+(3) Skill baru design-review (design-review/SKILL.md, bundled): alur
+review layar selesai - design_lint dulu, jawab enam pertanyaan dari
+geometri/teks aktual (utuh/rapi/terbaca/angka/blur/tukar), satu pass
+perbaikan via design_update_shape, laporan singkat; plus checklist
+slop visual (gradien ungu tanpa brand, tiga kartu kembar berikon
+bulat, kotak abu pengganti konten, label 01/02/03 bukan urutan, dll).
+Sisi arketipe Lakar (Jernih/Malam/Padat) sengaja TIDAK diadopsi - sudah
+terwakili design-style-library (67 packs + pemetaan jenis produk).
+Test: slop di design-lint.test.ts (+2: deteksi en/id + word-boundary +
+eksemsi placeholder; integrasi respons add_shape). Core 509/509 PASS,
+typecheck 6/6, web build hijau.
+
 Implementasi adopsi selektif hasil analisis repo Lakar (P1 check engine
 + P2 design tokens). P2: packages/core/src/design/tokens.ts - grid
 spacing, skala tipe (12..64), MIN_TEXT_SIZE 12, MAX_FONT_FAMILIES 2,
