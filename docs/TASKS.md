@@ -1943,6 +1943,28 @@ diteruskan apa adanya. Test: core loop.test + skills-manager.test + e2e
 chat-slash.spec; full e2e 19/20 (FLOW-5 pre-existing).
 ## D131 - layout row suggestion skill + test paritas label button
 
+## D132 - fix center vertikal teks canvas: paritas penuh DOM (half-leading + clip)
+
+Bug nyata (brief user): teks layer Text di canvas tidak center vertikal,
+menempel atas dengan ruang kosong menumpuk di bawah (kasus Wordmark W140
+H28 "lumina"). Akar: D129 meng-anchor baris dengan textBaseline "top"
+(em box), sedangkan prototype DOM menempatkan baseline di top +
+half-leading + ascent, sehingga ink canvas selalu ~half-leading lebih
+tinggi daripada "Try it"; clamp Math.max(0,...) membuat teks menempel
+atas saat teks lebih tinggi dari kotak (DOM flex-center + overflow hidden
+tetap center, ter-clip simetris). Fix: baseline per baris = y + blockTop
++ i*lh + half + asc (half = (lh - (asc+desc))/2, metrik font via
+measureText fontBoundingBox, fallback 0.8/0.2), blockTop tanpa clamp,
+fillText di-clip ke kotak shape (ctx.save/rect/clip). Formula sama
+diterapkan di designExport. Koreksi diagnosis D131: "staging masih D127"
+SALAH (chunk 7595 bukan kode design; kode design ada di page chunk yang
+berisi D129), laporan user adalah bug nyata, kini ter-fix. Test
+design-canvas.spec +D132: 6 varian (Wordmark fs16/14/10, H60, paragraf
+2 baris, overflow fs40) semua delta ink-vs-box <= 1px; overflow ter-clip
+simetris. Tanpa offset hardcoded (metrik font per font), center tetap
+saat H berubah, tidak ada inline edit di canvas (edit via panel
+properti) jadi teks tidak melompat saat edit.
+
 Feedback user dua hal. (1) Row suggestion skill diubah: nama skill + pill
 kecil slug (mono, border bg-inset) sejajar di baris atas, deskripsi
 singkat di baris bawah (dulu slug di kiri, nama+deskripsi di kanan).

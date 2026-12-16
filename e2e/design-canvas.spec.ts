@@ -437,3 +437,198 @@ test("D131: label button full-height center (canvas + Try it paritas)", async ({
   expect(proto.txtCenter, "proto: label ketemu").toBeDefined();
   expect(Math.abs(proto.txtCenter - proto.btnCenter), "proto: label center di button").toBeLessThan(4);
 });
+
+const VC_VARS = [
+  { key: "wm16", text: "lumina", fs: 16, fw: 500, w: 140, h: 28, x: 40, y: 40 },
+  { key: "wm14", text: "lumina", fs: 14, fw: 500, w: 140, h: 28, x: 40, y: 110 },
+  { key: "wm10", text: "lumina", fs: 10, fw: 500, w: 140, h: 28, x: 40, y: 180 },
+  { key: "wm16h60", text: "lumina", fs: 16, fw: 500, w: 140, h: 60, x: 40, y: 250 },
+  { key: "para", text: "Save your work and sync across all devices", fs: 14, fw: 400, w: 240, h: 60, x: 40, y: 330 },
+  { key: "over", text: "lumina", fs: 40, fw: 500, w: 140, h: 28, x: 40, y: 410 },
+];
+
+function vcTextBuild(id: string): object {
+  const shapes: Record<string, object> = {};
+  const kids: string[] = [];
+  shapes.vcref = {
+    id: "vcref",
+    name: "Ref",
+    type: "rect",
+    x: 300,
+    y: 860,
+    width: 50,
+    height: 30,
+    fills: [{ color: "#26262e", opacity: 1 }],
+    parentId: "scr",
+  };
+  kids.push("vcref");
+  for (const v of VC_VARS) {
+    const rid = `r_${v.key}`;
+    shapes[rid] = {
+      id: rid,
+      name: "Backing",
+      type: "rect",
+      x: v.x,
+      y: v.y,
+      width: v.w,
+      height: v.h,
+      fills: [{ color: "#26262e", opacity: 1 }],
+      parentId: "scr",
+    };
+    const tid = `t_${v.key}`;
+    shapes[tid] = {
+      id: tid,
+      name: v.key === "wm16" ? "Wordmark" : "Text",
+      type: "text",
+      x: v.x,
+      y: v.y,
+      width: v.w,
+      height: v.h,
+      fills: [{ color: "#26262e", opacity: 1 }],
+      parentId: "scr",
+      text: v.text,
+      fontSize: v.fs,
+      fontWeight: v.fw,
+      color: "#f4f4f5",
+      align: "left",
+    };
+    kids.push(rid, tid);
+  }
+  shapes.scr = {
+    id: "scr",
+    name: "Screen",
+    type: "frame",
+    x: 0,
+    y: 0,
+    width: 375,
+    height: 940,
+    fills: [{ color: "#16161c", opacity: 1 }],
+    children: kids,
+    isScreen: true,
+    parentId: null,
+  };
+  return {
+    id,
+    name: "VCText",
+    projectId: null,
+    revn: 1,
+    updatedAt: Date.now(),
+    pages: [{ id: "p1", name: "Page 1", background: "#0a0a0e", roots: ["scr"], shapes }],
+  };
+}
+
+test("D132: teks standalone center vertikal (Wordmark, variasi fs/H, overflow ter-clip)", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).click();
+  const nm = `VCText ${Date.now()}`;
+  await page.getByPlaceholder("Project Name").fill(nm);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+
+  fs.mkdirSync(path.join(WS, "design"), { recursive: true });
+  fs.writeFileSync(path.join(WS, "design", "vctext1.json"), JSON.stringify(vcTextBuild("vctext1")));
+
+  await page.getByRole("button", { name: "Picasso Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByPlaceholder(/Describe a task/)).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("tab", { name: "Design" }).click();
+  await expect(page.locator("canvas").last()).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(2500);
+
+  // CANVAS: rect referensi #26262e (300,860,50,30 — tanpa teks) untuk solve
+  // zoom/offset; box tiap varian dihitung dari geometri seed, band ink =
+  // pixel terang dalam box (±6px). Run-based per varian tidak bisa dipakai
+  // karena ink fs40 memotong run fill rect menjadi dua.
+  const boxes = await page.evaluate((variants) => {
+    const cvs = document.querySelectorAll("canvas");
+    const el = cvs[cvs.length - 1] as HTMLCanvasElement | undefined;
+    if (!el) return { error: "no canvas" };
+    const ctx = el.getContext("2d")!;
+    const W = el.width;
+    const H = el.height;
+    const img = ctx.getImageData(0, 0, W, H).data;
+    const rows: Array<{ y: number; x0: number; x1: number }> = [];
+    for (let y = 0; y < H; y++) {
+      let run = 0;
+      let runStart = 0;
+      let bestX0 = -1;
+      let bestX1 = -1;
+      for (let x = 0; x <= W; x++) {
+        const i = (y * W + x) * 4;
+        const is = x < W && img[i] === 38 && img[i + 1]! === 38 && img[i + 2]! === 46;
+        if (is) {
+          if (run === 0) runStart = x;
+          run++;
+        } else {
+          if (run >= 20) {
+            bestX0 = runStart;
+            bestX1 = x - 1;
+          }
+          run = 0;
+        }
+      }
+      if (bestX0 >= 0) rows.push({ y, x0: bestX0, x1: bestX1 });
+    }
+    const clusters: Array<{ y0: number; y1: number; x0: number; x1: number }> = [];
+    let cur: { y0: number; y1: number; x0: number; x1: number } | null = null;
+    for (const r of rows) {
+      if (cur && r.y - cur.y1 <= 2) {
+        cur.y1 = r.y;
+        cur.x0 = Math.min(cur.x0, r.x0);
+        cur.x1 = Math.max(cur.x1, r.x1);
+      } else {
+        if (cur) clusters.push(cur);
+        cur = { y0: r.y, y1: r.y, x0: r.x0, x1: r.x1 };
+      }
+    }
+    if (cur) clusters.push(cur);
+    // referensi = cluster paling bawah (rect 300,860,50,30)
+    const ref = clusters
+      .filter((c) => Math.abs((c.y1 - c.y0 + 1) / 30 - (c.x1 - c.x0 + 1) / 50) < 0.3)
+      .sort((a, b) => b.y1 - a.y1)[0];
+    if (!ref) return { error: "ref rect tidak ketemu", n: clusters.length };
+    const zoom = (ref.y1 - ref.y0 + 1) / 30;
+    const ox = ref.x0 / zoom - 300;
+    const oy = ref.y0 / zoom - 860;
+    const out: Array<{ key: string; by0: number; by1: number; ty0: number; ty1: number }> = [];
+    for (const v of variants) {
+      const bx0 = Math.round((v.x + ox) * zoom);
+      const bx1 = Math.round((v.x + v.w + ox) * zoom);
+      const by0 = Math.round((v.y + oy) * zoom);
+      const by1 = Math.round((v.y + v.h + oy) * zoom);
+      let ty0 = -1;
+      let ty1 = -1;
+      for (let y = Math.max(0, by0 - 6); y <= Math.min(H - 1, by1 + 6); y++) {
+        for (let x = Math.max(0, bx0); x <= Math.min(W - 1, bx1); x++) {
+          const i = (y * W + x) * 4;
+          if (img[i]! > 180 && img[i + 1]! > 180 && img[i + 2]! > 180) {
+            if (ty0 < 0) ty0 = y;
+            ty1 = y;
+            break;
+          }
+        }
+      }
+      out.push({ key: v.key, by0, by1, ty0, ty1 });
+    }
+    return { zoom: +zoom.toFixed(3), out };
+  }, VC_VARS);
+
+  const KEYS = ["wm16", "wm14", "wm10", "wm16h60", "para", "over"];
+  const TOL = [2.5, 2.5, 3, 2.5, 4, 3];
+  expect(boxes.error, "canvas terbaca").toBeFalsy();
+  expect((boxes.out ?? []).length, "jumlah varian terukur").toBe(6);
+  console.log("D132 zoom:", boxes.zoom);
+  (boxes.out ?? []).forEach((b, i) => {
+    const key = KEYS[i]!;
+    expect(b.ty1, `${key}: ink teks ketemu`).toBeGreaterThan(0);
+    const boxC = (b.by0 + b.by1) / 2;
+    const inkC = (b.ty0 + b.ty1) / 2;
+    console.log(`D132 ${key}: box ${b.by0}-${b.by1} ink ${b.ty0}-${b.ty1} delta ${(inkC - boxC).toFixed(1)}`);
+    expect(Math.abs(inkC - boxC), `${key}: ink center di box`).toBeLessThan(TOL[i]!);
+    if (key === "over") {
+      expect(b.ty0, "over: ink ter-clip atas (paritas overflow hidden)").toBeGreaterThanOrEqual(b.by0 - 1);
+      expect(b.ty1, "over: ink ter-clip bawah (paritas overflow hidden)").toBeLessThanOrEqual(b.by1 + 1);
+    }
+  });
+});

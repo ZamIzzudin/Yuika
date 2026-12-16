@@ -1007,6 +1007,41 @@ Full e2e 19/20 (FLOW-5 pre-existing; FLOW-6 lulus di run ini). typecheck
 6/6, web build hijau, core 494.
 ## D131 — layout row suggestion skill + test paritas label button full-height
 
+## D132 — teks canvas center vertikal: paritas DOM penuh (half-leading + clip)
+
+Brief user: teks layer Text menempel atas bounding box (Wordmark W140 H28
+"lumina", atas ±3px bawah ±19px); harus center vertikal tanpa menggeser
+Y/H layer, tanpa offset hardcoded, center di semua font dan ukuran,
+tetap center saat H diubah, tanpa lompatan saat edit.
+
+1) Akar masalah (2 divergensi canvas vs prototype DOM): (a) textBaseline
+"top" (D129) meng-anchor em box, bukan baseline DOM. DOM (flex center +
+line-height) menempatkan baseline tiap baris di top + half-leading +
+ascent, dengan half-leading = (lh - (asc+desc))/2 (distribusi leading
+CSS), jadi ink canvas selalu ~half-leading lebih tinggi daripada "Try
+it". (b) voff = Math.max(0,...) menempel-atas saat block teks lebih
+tinggi dari kotak dan tanpa clip meluber ke bawah; DOM flex-center tetap
+center dan ter-clip simetris (overflow hidden).
+
+2) Fix DesignCanvas + designExport (formula identik): baseline_i = y +
+blockTop + i*lh + half + asc; blockTop = (h - n*lh)/2 TANPA clamp
+(semantik flex-center, teks lebih tinggi dari kotak tetap center);
+ctx.clip ke rect kotak shape sebelum fillText (paritas overflow hidden).
+Metrik via measureText("Mg").fontBoundingBoxAscent/Descent (fallback
+fs*0.8/0.2 untuk browser tanpa API). textBaseline "alphabetic".
+Word-wrap, align, dan alpha teks D127 tidak berubah.
+
+3) Koreksi diagnosis D131: kesimpulan "staging masih build D127" TIDAK
+VALID. Chunk 7595-* bukan kode design (komponen design ada di page chunk
+yang terbukti berisi kode D129+), jadi laporan user adalah bug nyata dari
+divergensi half-leading + clamp di atas. Kasus D131 (delta 2.5px) lolos
+toleransi 4px, kasus Wordmark user terlihat jelas.
+
+Test: design-canvas.spec +D132 (Wordmark fs16/14/10, H60, para 2 baris,
+overflow fs40 h28): delta ink terhadap center box <= 1px semua varian,
+overflow ter-clip dalam box; run penuh 3/3 PASS (D127 + D131 + D132).
+typecheck 6/6 OK, web build hijau.
+
 Feedback user pasca-D130.
 
 1) Row suggestion skill: dulu slug mono di kolom kiri, nama+deskripsi

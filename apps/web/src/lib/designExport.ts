@@ -139,7 +139,7 @@ function drawShapeExport(
     ctx.fillStyle = shape.color;
     const fs = shape.fontSize;
     ctx.font = `${shape.fontWeight ?? 400} ${fs}px ${shape.fontFamily ? `"${shape.fontFamily}", ` : ""}ui-sans-serif, system-ui, sans-serif`;
-    ctx.textBaseline = "top";
+    ctx.textBaseline = "alphabetic";
     const lh = fs * (shape.lineHeight ?? 1.35);
     const wrapped: string[] = [];
     for (const ln of shape.text.split("\n")) {
@@ -156,9 +156,20 @@ function drawShapeExport(
     ctx.textAlign =
       shape.align === "center" ? "center" : shape.align === "right" ? "right" : "left";
     const tx = shape.align === "center" ? x + w / 2 : shape.align === "right" ? x + w : x;
-    // D129: center vertikal (paritas DesignCanvas).
-    const voff = Math.max(0, (h - wrapped.length * lh) / 2);
-    wrapped.forEach((t, i) => ctx.fillText(t, tx, y + voff + i * lh));
+    // D132: paritas penuh dengan prototype (DOM flex center + overflow hidden) —
+    // baseline per baris = top + half-leading + ascent; block di-center tanpa
+    // clamp; clip ke kotak shape. Lihat DesignCanvas.tsx untuk penjelasan.
+    const met = ctx.measureText("Mg");
+    const asc = (met as TextMetrics).fontBoundingBoxAscent ?? fs * 0.8;
+    const desc = (met as TextMetrics).fontBoundingBoxDescent ?? fs * 0.2;
+    const half = (lh - (asc + desc)) / 2;
+    const blockTop = (h - wrapped.length * lh) / 2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    wrapped.forEach((t, i) => ctx.fillText(t, tx, y + blockTop + i * lh + half + asc));
+    ctx.restore();
   } else if (shape.type === "icon") {
     drawIconOrPlaceholder(ctx, shape, x, y, w, h, fill);
   } else if (shape.type === "image") {

@@ -218,7 +218,7 @@ function drawShape(
     ctx.fillStyle = shape.color;
     const fs = shape.fontSize * view.zoom;
     ctx.font = `${shape.fontWeight ?? 400} ${fs}px ${shape.fontFamily ? `"${shape.fontFamily}", ` : ""}ui-sans-serif, system-ui, sans-serif`;
-    ctx.textBaseline = "top";
+    ctx.textBaseline = "alphabetic";
     const lh = fs * (shape.lineHeight ?? 1.35);
     const lines = shape.text.split("\n");
     // word wrap sederhana
@@ -246,12 +246,25 @@ function drawShape(
         : shape.align === "right"
           ? "right"
           : "left";
-    // D129: center vertikal — teks duduk di tengah kotaknya (mis. label
-    // button: tinggi disamakan dengan button → teks tepat di tengah; dulu
-    // selalu menempel atas). Teks lebih tinggi dari kotak tetap mulai dari
-    // atas (paritas prototype: overflow ter-clip).
-    const voff = Math.max(0, (h - wrapped.length * lh) / 2);
-    wrapped.forEach((t, i) => ctx.fillText(t, tx, y + voff + i * lh));
+    // D132: paritas penuh dengan prototype (DOM flex center + overflow hidden).
+    // DOM menempatkan baseline tiap baris di top + half-leading + ascent, dengan
+    // half-leading = (lineHeight - (ascent + descent)) / 2 (distribusi leading
+    // CSS). Block teks di-center TANPA clamp (flex center juga saat teks lebih
+    // tinggi dari kotak) lalu di-clip ke kotak shape (overflow: hidden).
+    // textBaseline "top" (D129) meng-anchor em box, bukan baseline DOM, sehingga
+    // ink teks selalu ~half-leading lebih tinggi daripada "Try it"; clamp
+    // Math.max membuat teks menempel atas saat overflow (DOM tetap center).
+    const met = ctx.measureText("Mg");
+    const asc = (met as TextMetrics).fontBoundingBoxAscent ?? fs * 0.8;
+    const desc = (met as TextMetrics).fontBoundingBoxDescent ?? fs * 0.2;
+    const half = (lh - (asc + desc)) / 2;
+    const blockTop = (h - wrapped.length * lh) / 2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    wrapped.forEach((t, i) => ctx.fillText(t, tx, y + blockTop + i * lh + half + asc));
+    ctx.restore();
   } else if (shape.type === "icon") {
     // D103: ikon SVG bank — image pre-warna (data URL), contain di kotak shape
     const img = getIconImage(shape.icon, fill);
