@@ -17,6 +17,7 @@ import {
   mustGetDesignFile,
   updateDesignShape,
 } from "../design/store.js";
+import { findingsFor, formatFindings, lintPage } from "../design/lint.js";
 
 const shapeFields = z
   .object({
@@ -444,12 +445,16 @@ export function registerDesignTools(workspacePath: string): void {
     }),
     handler: async (args) => {
       const s = addDesignShape(workspacePath, args.fileId, args.pageId, args.shape, args.parentId ?? null);
+      // P1: lint halaman setelah mutasi; hanya temuan milik shape baru + page-level.
+      const page = mustGetDesignFile(workspacePath, args.fileId).pages.find((p) => p.id === args.pageId);
+      const findings = page ? findingsFor(lintPage(page), s.id) : [];
       return {
         result: {
           id: s.id,
           name: s.name,
           type: s.type,
           hint: "User melihat hasilnya di tab Design (refresh otomatis); koordinat anak = relatif frame induk",
+          ...(findings.length ? { lint: formatFindings(findings) } : {}),
         },
       };
     },
@@ -473,7 +478,17 @@ export function registerDesignTools(workspacePath: string): void {
     }),
     handler: async (args) => {
       const s = updateDesignShape(workspacePath, args.fileId, args.pageId, args.id, args.patch);
-      return { result: { id: s.id, name: s.name, type: s.type } };
+      // P1: lint halaman setelah mutasi; hanya temuan milik shape ter-ubah + page-level.
+      const page = mustGetDesignFile(workspacePath, args.fileId).pages.find((p) => p.id === args.pageId);
+      const findings = page ? findingsFor(lintPage(page), s.id) : [];
+      return {
+        result: {
+          id: s.id,
+          name: s.name,
+          type: s.type,
+          ...(findings.length ? { lint: formatFindings(findings) } : {}),
+        },
+      };
     },
   });
 
@@ -482,6 +497,38 @@ export function registerDesignTools(workspacePath: string): void {
     description: "Hapus shape beserta seluruh anak-anaknya (kalau frame).",
     parameters: z.object({ fileId: z.string().min(1), pageId: z.string().min(1), id: z.string().min(1) }),
     handler: async (args) => ({ result: deleteDesignShape(workspacePath, args.fileId, args.pageId, args.id) }),
+  });
+
+  registry.register({
+    name: "design_lint",
+    description:
+      "Lint halaman file desain: kontras WCAG, font < 12, off type scale, > 2 font family, nama layer default, overflow teks (estimasi), tumpang-tindih shape solid, grid genap, whitespace, emoji. Panggil untuk re-check setelah edit user atau setelah menyelesaikan sebuah layar; design_add_shape/design_update_shape juga otomatis menyertakan temuan relevan di responsnya.",
+    parameters: z.object({
+      fileId: z.string().min(1),
+      pageId: z.string().min(1).optional().describe("default: halaman pertama"),
+    }),
+    handler: async (args) => {
+      const f = mustGetDesignFile(workspacePath, args.fileId);
+      const page = f.pages.find((p) => p.id === (args.pageId ?? f.pages[0]!.id));
+      if (!page) return { result: { error: `page not found: ${args.pageId}` }, isError: true };
+      const findings = lintPage(page);
+      return {
+        result: {
+          pageId: page.id,
+          counts: {
+            error: findings.filter((x) => x.level === "error").length,
+            warn: findings.filter((x) => x.level === "warn").length,
+            info: findings.filter((x) => x.level === "info").length,
+          },
+          findings: findings.map((x) => ({
+            rule: x.rule,
+            level: x.level,
+            ...(x.shapeIds ? { shapeId: x.shapeIds[0]!, shapeName: x.shapeName } : {}),
+            message: x.message,
+          })),
+        },
+      };
+    },
   });
 
   registry.register({

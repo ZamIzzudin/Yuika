@@ -291,3 +291,11 @@ Generated: 2026-11-16 - 268 packages
   (BSD-2-Clause) are used by the research reader; their notices apply as
   declared in the table above.
 
+
+- Design lint rules and tokens in packages/core/src/design/lint.ts and
+  tokens.ts are adapted (selectively, rewritten for Yuika's simpler
+  shape model) from Lakar (https://github.com/ZamIzzudin/lakar), MIT
+  license. Adapted elements include the WCAG 2 contrast ratio formula
+  and thresholds (4.5 / 3, large-text 18pt bold), MIN_TEXT_SIZE = 12,
+  MAX_FONT_FAMILIES = 2, the type scale sizes, the spacing grid, and
+  the default layer name pattern. See docs/BATCHES.md (D133) for scope.

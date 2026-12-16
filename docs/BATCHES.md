@@ -1009,6 +1009,50 @@ Full e2e 19/20 (FLOW-5 pre-existing; FLOW-6 lulus di run ini). typecheck
 
 ## D132 — teks canvas center vertikal: paritas DOM penuh (half-leading + clip)
 
+## D133 — Lakar P1+P2: check engine desain subset + design tokens
+
+Adopsi selektif dua rekomendasi pertama dari analisis repo Lakar
+(D:/projects/lakar, MIT). Yang TIDAK diadopsi (sesuai keputusan lama):
+model flex/DOM Lakar, MCP eksternal, sidecar daemon.
+
+1) P2 tokens (packages/core/src/design/tokens.ts): grid spacing (2/4/6
+sampai 128), skala tipe 12/14/16/18/20/24/28/32/40/48/64 (+lineHeight
+multiplier referensi), MIN_TEXT_SIZE 12, MAX_FONT_FAMILIES 2, CONTRAST
+4.5/3 + LARGE_TEXT (24px, atau 18.66px bold 700), CHAR_WIDTH_FACTOR
+0.6 (estimasi lebar tanpa render), OVERLAP_AREA_RATIO 0.25,
+MAX_FINDINGS 8, pola nama layer default. Angka disalin substansial dari
+Lakar schema (design-tokens.ts + contrast-rules.ts) → atribusi
+ditambahkan ke THIRD-PARTY-NOTICES.md.
+
+2) P1 lint (packages/core/src/design/lint.ts): lintPage(page) pure,
+tanpa IO, tanpa pengukuran render. Rule: contrast (rumus rasio WCAG 2
+Lakar; latar efektif = rantai fill leluhur di-composit urutan lukis
+luar-ke-dalam TANPA berhenti di fill opak, plus fallback satu sibling
+di belakang teks yang memuat penuh kotaknya untuk pola label di atas
+rect; fill image → tak tentu → skip), font-min (error), type-scale
+(info, nearest token), fonts > 2 (warn, page-level), default-name
+(info, regex Lakar), text-overflow (warn, estimasi: wrap per kata
+CHAR_WIDTH_FACTOR, lebar baris terpanjang vs width, jumlah baris x lh
+vs height), overlap (warn, shape solid se-parent, koordinat absolut,
+> 25% luas shape lebih kecil, temuan diatribusi ke kedua shape), grid
+ganjil (info, non-text), whitespace (info), emoji (warn,
+\p{Extended_Pictographic}).
+
+3) Integrasi: design_add_shape / design_update_shape menjalankan
+lintPage setelah mutasi lalu menyertakan temuan relevan (shapeIds
+match + page-level, maks 8) sebagai field "lint" di respons tool
+(string "[level] rule: message"). Tool baru design_lint(fileId,
+pageId?) mengembalikan counts {error,warn,info} + findings untuk re-
+check setelah edit user / layar selesai. Deskripsi tool di-update agar
+persona tahu lint otomatis ada di respons.
+
+Test: design-lint.test.ts (13): rasio kontras angka, kontras
+normal/large/backdrop-ancestor/sibling-fallback, font-min +
+type-scale, fonts 3 vs 2, default-name + whitespace + emoji,
+text-overflow lebar + tinggi, overlap + atribusi dua shape, grid,
+integrasi respons add/update + tool design_lint. Core 507/507 PASS,
+typecheck 6/6 OK, web build hijau.
+
 Brief user: teks layer Text menempel atas bounding box (Wordmark W140 H28
 "lumina", atas ±3px bawah ±19px); harus center vertikal tanpa menggeser
 Y/H layer, tanpa offset hardcoded, center di semua font dan ukuran,

@@ -1945,6 +1945,29 @@ chat-slash.spec; full e2e 19/20 (FLOW-5 pre-existing).
 
 ## D132 - fix center vertikal teks canvas: paritas penuh DOM (half-leading + clip)
 
+## D133 - P1+P2 Lakar: lint desain (subset LC) + token desain di core
+
+Implementasi adopsi selektif hasil analisis repo Lakar (P1 check engine
++ P2 design tokens). P2: packages/core/src/design/tokens.ts - grid
+spacing, skala tipe (12..64), MIN_TEXT_SIZE 12, MAX_FONT_FAMILIES 2,
+ambang kontras WCAG (4.5/3, large text 24px atau 18.66 bold), ambang
+overlap dan estimasi lebar karakter; rule mengimpor angka dari sini,
+tidak menyalin. P1: packages/core/src/design/lint.ts - lintPage(page)
+pure function tanpa IO: kontras WCAG (latar efektif = fill leluhur
+di-composit urutan lukis + fallback sibling di belakang teks; image
+fill = tak tentu, rule dilewati), font < 12 (error), off type scale
+(info), > 2 keluarga font per halaman (warn), nama layer default
+(info), overflow teks estimasi lebar+tinggi (warn), tumpang-tindih
+shape solid se-parent > 25% shape kecil (warn, atribusi ke kedua
+shape), grid genap koordinat/ukuran non-text (info), whitespace (info),
+emoji (warn). Temuan di-inject ke respons design_add_shape /
+design_update_shape (hanya temuan milik shape tersentuh + page-level,
+maks 8, field "lint" string array) + tool baru design_lint (counts +
+findings per halaman). Atribusi Lakar (MIT) ditambah ke
+THIRD-PARTY-NOTICES.md. Test: design-lint.test.ts 13 test (unit rule +
+integrasi respons tool) - core 507/507 PASS, typecheck 6/6, web build
+hijau.
+
 Bug nyata (brief user): teks layer Text di canvas tidak center vertikal,
 menempel atas dengan ruang kosong menumpuk di bawah (kasus Wordmark W140
 H28 "lumina"). Akar: D129 meng-anchor baris dengan textBaseline "top"
