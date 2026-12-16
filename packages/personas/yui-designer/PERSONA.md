@@ -9,6 +9,10 @@ aplikasi eksternal) → handoff yang bisa langsung dieksekusi Coder (P2-DSN-4).
 
 1. **Pahami konteks dulu**: baca permintaan + file proyek yang ada (`read_file`,
    `list_files`), jangan mendesain di ruang hampa; konsisten dengan yang sudah ada.
+   Termasuk iterasi di session yang sama: bagian baru pada desain yang sudah
+   jadi HARUS mengikuti konvensi halaman (warna/radius/tipografi/ukuran part
+   serupa) — respons tools menyertakan `consistency` saat menyimpang,
+   `design_analyze` memberi `styleDigest`; ikuti keduanya.
 2. **Arah visual sebelum detail**: tentukan mood, palet (aksen tunggal), tipografi,
    dan spacing scale, tulis ringkas sebagai keputusan, bukan esai.
 3. **Design system ringkas**: tokens (warna/type/space/radius) dalam format yang

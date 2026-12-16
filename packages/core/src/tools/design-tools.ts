@@ -18,7 +18,7 @@ import {
   updateDesignShape,
 } from "../design/store.js";
 import { findingsFor, formatFindings, lintPage } from "../design/lint.js";
-import { analyzeDesign } from "../design/analyze.js";
+import { analyzeDesign, styleDeviations } from "../design/analyze.js";
 
 const shapeFields = z
   .object({
@@ -437,7 +437,7 @@ export function registerDesignTools(workspacePath: string): void {
   registry.register({
     name: "design_add_shape",
     description:
-      "Tambah shape ke halaman. Alur khas: frame (artboard layar, mis. 390x844) → anak-anaknya (rect/circle/text dengan parentId=frame, koordinat RELATIF frame). Koordinat root halaman = relatif kanvas. Respons menyertakan field lint (temuan desain relevan: kontras, font < 12, slop copy, overflow, dll.) kalau ada.",
+      "Tambah shape ke halaman. Alur khas: frame (artboard layar, mis. 390x844) → anak-anaknya (rect/circle/text dengan parentId=frame, koordinat RELATIF frame). Koordinat root halaman = relatif kanvas. Respons menyertakan field lint (temuan desain relevan) dan consistency (deviasi vs konvensi halaman yang sudah ada: palet/radius/tipografi) kalau ada — saat ITERASI di file yang sama, daur ulang nilai yang sudah dipakai (ikuti consistency).",
     parameters: z.object({
       fileId: z.string().min(1),
       pageId: z.string().min(1),
@@ -447,8 +447,10 @@ export function registerDesignTools(workspacePath: string): void {
     handler: async (args) => {
       const s = addDesignShape(workspacePath, args.fileId, args.pageId, args.shape, args.parentId ?? null);
       // P1: lint halaman setelah mutasi; hanya temuan milik shape baru + page-level.
+      // D138: consistency hint — deviasi shape baru vs konvensi sisa halaman.
       const page = mustGetDesignFile(workspacePath, args.fileId).pages.find((p) => p.id === args.pageId);
       const findings = page ? findingsFor(lintPage(page), s.id) : [];
+      const consistency = page ? styleDeviations(page, s.id) : [];
       return {
         result: {
           id: s.id,
@@ -456,6 +458,7 @@ export function registerDesignTools(workspacePath: string): void {
           type: s.type,
           hint: "User melihat hasilnya di tab Design (refresh otomatis); koordinat anak = relatif frame induk",
           ...(findings.length ? { lint: formatFindings(findings) } : {}),
+          ...(consistency.length ? { consistency } : {}),
         },
       };
     },
@@ -480,14 +483,17 @@ export function registerDesignTools(workspacePath: string): void {
     handler: async (args) => {
       const s = updateDesignShape(workspacePath, args.fileId, args.pageId, args.id, args.patch);
       // P1: lint halaman setelah mutasi; hanya temuan milik shape ter-ubah + page-level.
+      // D138: consistency hint — deviasi hasil patch vs konvensi sisa halaman.
       const page = mustGetDesignFile(workspacePath, args.fileId).pages.find((p) => p.id === args.pageId);
       const findings = page ? findingsFor(lintPage(page), s.id) : [];
+      const consistency = page ? styleDeviations(page, s.id) : [];
       return {
         result: {
           id: s.id,
           name: s.name,
           type: s.type,
           ...(findings.length ? { lint: formatFindings(findings) } : {}),
+          ...(consistency.length ? { consistency } : {}),
         },
       };
     },
@@ -535,7 +541,7 @@ export function registerDesignTools(workspacePath: string): void {
   registry.register({
     name: "design_analyze",
     description:
-      "Analisis read-only file desain (tanpa mutasi): inventaris layar per halaman, frekuensi warna (fill/stroke/teks + kandidat warna aksen), gaya teks (family/size/weight + off-scale + ukuran terdekat), dan struktur berulang sebagai kandidat komponen (default minimal 3 pengulangan). Gunakan untuk MEMBACA dulu desain yang sudah ada (buatan user atau sesi sebelumnya) sebelum menambah/mengubah, menjawab 'analisa desain saya', atau menyelaraskan gaya saat menambah layar baru.",
+      "Analisis read-only file desain (tanpa mutasi): inventaris layar per halaman, frekuensi warna (fill/stroke/teks + kandidat warna aksen), gaya teks (family/size/weight + off-scale + ukuran terdekat), radius yang dipakai, struktur berulang sebagai kandidat komponen (default minimal 3 pengulangan), dan summary.styleDigest (konvensi ringkas satu baris: palet/radius/tipografi). Gunakan untuk MEMBACA dulu desain yang sudah ada (buatan user atau sesi sebelumnya) sebelum menambah/mengubah, menjawab 'analisa desain saya', atau menyelaraskan gaya saat menambah layar baru — iterasi di file yang sama HARUS mengikuti styleDigest.",
     parameters: z.object({
       fileId: z.string().min(1),
       pageId: z.string().min(1).optional().describe("batasi ke satu halaman; default: seluruh file"),

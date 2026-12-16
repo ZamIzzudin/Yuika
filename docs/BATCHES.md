@@ -1263,3 +1263,17 @@ Fix (DesignCanvas.tsx + designExport.ts):
 e2e baru `e2e/design-radius.spec.ts` (3 test): (1) radius rect terlihat di canvas; (2) radius bertahan saat canvas di-zoom-out via Ctrl+wheel — anchor zoom di tengah shape supaya shape tetap on-canvas, ukur 4 sudut bbox warna (kotak 3x3, mayoritas bukan warna = terpotong); (3) radius frame dengan child full-bleed terlihat (paritas Try it).
 
 Verifikasi: e2e design-radius 3/3, design-canvas + dbg-design regresi 3/3, typecheck 6/6, web build hijau. Catatan metode: pengukuran piksel harus menunggu render settle (350ms/wheel + 900ms) — ukur terlalu cepat menangkap frame transisi.
+
+## Batch D138 - Konsistensi iterasi desain in-session
+
+Masalah user: iterasi lanjut di session yang sama menghasilkan gaya berbeda (warna/radius/tipografi baru), user harus minta disamakan manual.
+
+Diagnosis: konvensi desain tersimpan di file JSON tapi hanya terlihat kalau model proaktif memanggil design_analyze; saat menambah shape model bebas mencipta nilai baru. Radius juga tidak dianalisis sama sekali.
+
+Solusi - deterministik dulu, prompt kedua:
+
+1. analyze.ts: conventionsFrom (palet/radii/textSizes/textFamilies/weights yang dipakai >= 2x), styleDigestFrom (ringkasan satu baris), styleDeviations (hint deviasi satu shape vs sisa halaman, shape dikecualikan supaya cocok untuk add dan update; toleransi nearHex total channel <= 36 supaya shade serupa tidak dianggap warna baru; gate >= 8 shape lain). radiusStats: frekuensi radius rect/frame/image.
+2. design-tools.ts: design_add_shape + design_update_shape menyertakan consistency: string[] (English, max 3) di respons kalau ada deviasi; deskripsi tool menyebut iterasi harus daur ulang nilai. design_analyze kini return radii + summary.styleDigest.
+3. skill design-canvas-basics: seksi 'Konsistensi iterasi (WAJIB)' - ikuti consistency hint di giliran yang sama, part baru pakai nilai yang sudah dipakai, part serupa ikut dimensi part serupa; disiplin kualitas ditambah baris konsistensi. PERSONA.md yui-designer: poin 1 diperluas.
+
+Verifikasi: unit design-analyze 9/9 (radii+styleDigest; deviasi fill/radius/fontSize/family; konsisten tanpa hint; halaman < 8 bebas; update_shape dapat hint), suite core 521 passed / 19 skipped, typecheck 6/6, web build hijau.

@@ -34,6 +34,24 @@ terbaca kembali lewat `design_get_file`.
    kandidat aksen, gaya teks, struktur berulang. Samakan gaya saat
    menambah layar baru (pakai warna/font/ukuran yang sudah dipakai).
 
+## Konsistensi iterasi (WAJIB saat menambah/mengubah di file yang sudah ada)
+
+Iterasi berikutnya di file yang sama harus terasa seperti SATU desain, bukan
+kolase dua gaya. Sebelum menambah bagian baru di halaman yang sudah terisi:
+
+1. Respons `design_add_shape`/`design_update_shape` menyertakan field
+   `consistency` bila shape menyimpang dari konvensi halaman: warna di luar
+   palet yang terpakai, radius di luar set radius, fontSize/fontFamily di
+   luar tipografi. IKUTI hint itu di giliran yang sama (patch nilai shape)
+   kecuali user memang minta deviasi sadar.
+2. Ragu? `design_analyze {fileId}` — `summary.styleDigest` = konvensi
+   satu baris (palette/radii/text/weights). Nilai baru = pengingat untuk
+   MENGGUNAKA nilai itu, bukan mencipta nilai baru.
+3. Aturan praktis: part baru memakai warna/radius/ukuran font yang SUDAH
+   dipakai di halaman; ukuran/padding part serupa mengikuti part serupa
+   yang sudah ada (kartu baru = dimensi kartu lama). Struktur berulang →
+   salin struktur kandidat komponen dari `design_analyze` (clusters).
+
 ## Bentuk shape
 
 - `frame`: artboard/container. Anak-anak di-anchor via `parentId`. Labelnya
@@ -132,6 +150,9 @@ design_update_shape { fileId, pageId: p1, id: c1,
 - **Kontras**: teks di atas fill gelap pakai `#f4f4f5`; di atas fill terang
   pakai `#18181b`. Uji mental: masih terbaca di layar kecil.
 - **Spacing scale konsisten**: 4/8/12/16/24/32/48. Padding kartu min 24.
+- **Konsistensi iterasi** (seksi terpisah): respons add/update menyertakan
+  `consistency` saat nilai menyimpang dari konvensi halaman — ikuti; part
+  baru memakai warna/radius/tipografi yang sudah dipakai halaman.
 - **Satu aksen** untuk tombol/CTA; sisanya monokrom.
 - **Penamaan jelas** semua shape (name = komponen, bukan default); ini yang
   dibaca Coder saat generate komponen.

@@ -137,3 +137,86 @@ it("integrasi tool: design_analyze lewat registry", async () => {
   const bad = await registry.dispatch("design_analyze", { fileId, pageId: "nope" }, ctx);
   expect(bad.isError).toBe(true);
 });
+
+// ---- D138: konsistensi iterasi in-session (konvensi + deviasi) ----
+
+it("D138 radii + styleDigest: konvensi ringkas satu baris", async () => {
+  const { fileId, pageId } = await setup();
+  const frame = add(fileId, pageId, { type: "frame", name: "Screen", x: 0, y: 0, width: 390, height: 844, fill: "#16161c" });
+  for (let i = 0; i < 4; i++) add(fileId, pageId, { type: "rect", name: `C${i}`, x: 0, y: i * 60, width: 100, height: 40, fill: "#2c2c34", radius: 12 }, frame.id);
+  add(fileId, pageId, { type: "text", name: "T", x: 0, y: 300, width: 200, height: 20, text: "hi", fontSize: 16, color: "#f4f4f5", fontFamily: "Inter" }, frame.id);
+  add(fileId, pageId, { type: "text", name: "T2", x: 0, y: 320, width: 200, height: 20, text: "hi", fontSize: 16, color: "#f4f4f5", fontFamily: "Inter" }, frame.id);
+  const res = analyzeDesign(getDesignFile(dir, fileId)!);
+  expect(res.radii[0]).toMatchObject({ value: 12, count: 4 });
+  expect(res.summary.styleDigest).toContain("radii 12");
+  expect(res.summary.styleDigest).toContain("palette #2C2C34 #F4F4F5");
+  expect(res.summary.styleDigest).toContain("text 16 Inter");
+});
+
+it("D138 styleDeviations: hint English saat shape baru menyimpang (warna/radius/fontSize); konsisten = kosong", async () => {
+  const { fileId, pageId } = await setup();
+  const frame = add(fileId, pageId, { type: "frame", name: "Screen", x: 0, y: 0, width: 390, height: 844, fill: "#16161c" });
+  // 8+ shape lain dgn konvensi: fill #2c2c34, radius 12, teks 16 Inter
+  for (let i = 0; i < 6; i++) add(fileId, pageId, { type: "rect", name: `C${i}`, x: 0, y: i * 60, width: 100, height: 40, fill: "#2c2c34", radius: 12 }, frame.id);
+  add(fileId, pageId, { type: "text", name: "T1", x: 0, y: 400, width: 200, height: 20, text: "hi", fontSize: 16, color: "#f4f4f5", fontFamily: "Inter" }, frame.id);
+  add(fileId, pageId, { type: "text", name: "T2", x: 0, y: 430, width: 200, height: 20, text: "hi", fontSize: 16, color: "#f4f4f5", fontFamily: "Inter" }, frame.id);
+
+  // shape menyimpang: warna baru + radius beda + fontSize beda
+  const deviant = await run("design_add_shape", {
+    fileId,
+    pageId,
+    parentId: frame.id,
+    shape: { type: "rect", name: "Odd", x: 0, y: 500, width: 100, height: 40, fill: "#ff0055", radius: 20 },
+  });
+  expect(deviant.consistency).toEqual([
+    "fill #FF0055 is new to this page; palette in use: #2C2C34 #F4F4F5 - reuse an existing color unless the deviation is intended",
+    "radius 20 differs from established radii (12)",
+  ]);
+
+  // teks menyimpang: fontSize + family
+  const devText = await run("design_add_shape", {
+    fileId,
+    pageId,
+    parentId: frame.id,
+    shape: { type: "text", name: "OddT", x: 0, y: 560, width: 200, height: 20, text: "odd", fontSize: 17, color: "#f4f4f5" },
+  });
+  expect(devText.consistency).toEqual([
+    "fontSize 17 differs from established text sizes (16); nearest 16",
+    "text fontFamily (default) differs from page's Inter",
+  ]);
+
+  // konsisten (pakai nilai yang sudah ada) → tanpa field consistency
+  const ok = await run("design_add_shape", {
+    fileId,
+    pageId,
+    parentId: frame.id,
+    shape: { type: "rect", name: "Match", x: 0, y: 620, width: 100, height: 40, fill: "#2c2c34", radius: 12 },
+  });
+  expect(ok.consistency).toBeUndefined();
+});
+
+it("D138 styleDeviations: halaman < 8 shape lain → bebas (tanpa hint); update_shape juga dapat hint", async () => {
+  const { fileId, pageId } = await setup();
+  const frame = add(fileId, pageId, { type: "frame", name: "Screen", x: 0, y: 0, width: 390, height: 844, fill: "#16161c" });
+  add(fileId, pageId, { type: "rect", name: "A", x: 0, y: 0, width: 100, height: 40, fill: "#2c2c34", radius: 12 }, frame.id);
+  const early = await run("design_add_shape", {
+    fileId,
+    pageId,
+    parentId: frame.id,
+    shape: { type: "rect", name: "B", x: 0, y: 60, width: 100, height: 40, fill: "#ff0055", radius: 99 },
+  });
+  expect(early.consistency).toBeUndefined(); // belum ada konvensi: bebas berkarya
+
+  // isi sampai 8+ lain, lalu UPDATE shape A menyimpang radius
+  for (let i = 0; i < 7; i++) add(fileId, pageId, { type: "rect", name: `C${i}`, x: 0, y: 120 + i * 60, width: 100, height: 40, fill: "#2c2c34", radius: 12 }, frame.id);
+  const upd = await run("design_update_shape", {
+    fileId,
+    pageId,
+    id: (early as { id: string }).id,
+    patch: { radius: 30 },
+  });
+  expect(upd.consistency).toEqual([
+    "fill #FF0055 is new to this page; palette in use: #2C2C34 - reuse an existing color unless the deviation is intended",
+    "radius 30 differs from established radii (12)",
+  ]);
+});
