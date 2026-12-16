@@ -57,7 +57,7 @@ Selesai (9):
 tab Files di-walk BFS per level dengan cap per-direktori (500 anak) +
 indikator eksplisit per-folder - upload repo raksasa di code/ tidak lagi
 menyembunyikan folder root lain (design/, docs/, reports/) seperti kasus
-staging p_4ce99609. ✅ D127: kartu artefak kini persist - dibangun ulang dari row tool messages table (path+bytes) pada posisi seq asli, jadi reload browser tidak lagi menghilangkan kartu download. ✅ D130: kartu "Yui noted" (memory learn) memakai struktur kartu artefak (lebar penuh kolom pesan, bukan chip kecil terpusat) + composer chat slash-suggestion: ketik "/" → popup skill persona (slug + nama + deskripsi), pilih = pemanggilan "/<slug>" (core meng-inject body SKILL.md utk satu turn, tak ter-persist).
+staging p_4ce99609. ✅ D127: kartu artefak kini persist - dibangun ulang dari row tool messages table (path+bytes) pada posisi seq asli, jadi reload browser tidak lagi menghilangkan kartu download. ✅ D130: kartu "Yui noted" (memory learn) memakai struktur kartu artefak (lebar penuh kolom pesan, bukan chip kecil terpusat) + composer chat slash-suggestion: ketik "/" → popup skill persona (slug + nama + deskripsi), pilih = pemanggilan "/<slug>" (core meng-inject body SKILL.md utk satu turn, tak ter-persist). ✅ D131: row suggestion = nama skill + pill slug sejajar di atas, deskripsi di bawah; test paritas canvas/Try-it utk label full-height (regresi terkunci).
 - [x] Approvals remote (B8; approve/reject dari HP).
 - [x] Remote control UI + bukti e2e fake-relay 13/13.
 - [x] Pipeline build APK: GitHub Actions hijau + codemagic.yaml

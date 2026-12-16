@@ -292,3 +292,148 @@ test("D127: semua label text tampak di canvas Design (auto-fit + alpha), paritas
     await expect(page.getByText(t).first()).toBeVisible();
   }
 });
+
+// D131: reproduksi laporan user — label text dengan kotak disamakan PENUH
+// dengan button (x0 y0 w294 h48, sejajar button) harus center vertikal,
+// paritas canvas vs "Try it". (D129 fix t8; kasus ini tombol+label nyata.)
+function vcBuild(id: string): object {
+  const shapes: Record<string, object> = {};
+  shapes.scr1 = {
+    id: "scr1",
+    name: "Screen",
+    type: "frame",
+    x: 0,
+    y: 0,
+    width: 375,
+    height: 812,
+    fills: [{ color: "#16161c", opacity: 1 }],
+    children: [],
+    isScreen: true,
+    parentId: null,
+  };
+  shapes.btn1 = {
+    id: "btn1",
+    name: "Button Sign in",
+    type: "frame",
+    isScreen: false,
+    x: 40,
+    y: 100,
+    width: 294,
+    height: 48,
+    fills: [{ color: "#2c2c34", opacity: 1 }],
+    parentId: "scr1",
+    children: ["lbl1"],
+  };
+  shapes.lbl1 = {
+    id: "lbl1",
+    name: "Label",
+    type: "text",
+    x: 0,
+    y: 0,
+    width: 294,
+    height: 48,
+    fills: [{ color: "#2c2c34", opacity: 1 }],
+    parentId: "btn1",
+    text: "Sign in",
+    fontSize: 16,
+    fontWeight: 500,
+    color: "#f4f4f5",
+    align: "center",
+  };
+  (shapes.scr1 as { children: string[] }).children = ["btn1"];
+  return {
+    id,
+    name: "VCLabel",
+    projectId: null,
+    revn: 1,
+    updatedAt: Date.now(),
+    pages: [{ id: "p1", name: "Page 1", background: "#0a0a0e", roots: ["scr1"], shapes }],
+  };
+}
+
+test("D131: label button full-height center (canvas + Try it paritas)", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).click();
+  const nm = `VCLabel ${Date.now()}`;
+  await page.getByPlaceholder("Project Name").fill(nm);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+
+  fs.mkdirSync(path.join(WS, "design"), { recursive: true });
+  fs.writeFileSync(path.join(WS, "design", "vclabel1.json"), JSON.stringify(vcBuild("vclabel1")));
+
+  await page.getByRole("button", { name: "Picasso Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByPlaceholder(/Describe a task/)).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("tab", { name: "Design" }).click();
+  await expect(page.locator("canvas").last()).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(2500);
+
+  // CANVAS: bbox button (run exact #2c2c34) + pita teks (pixel terang).
+  const cv = await page.evaluate(() => {
+    const cvs = document.querySelectorAll("canvas");
+    const el = cvs[cvs.length - 1] as HTMLCanvasElement | undefined;
+    if (!el) return { error: "no canvas" };
+    const ctx = el.getContext("2d")!;
+    const W = el.width;
+    const H = el.height;
+    const img = ctx.getImageData(0, 0, W, H).data;
+    let bx0 = W,
+      by0 = H,
+      bx1 = 0,
+      by1 = 0;
+    for (let y = 0; y < H; y++) {
+      let run = 0;
+      for (let x = 0; x <= W; x++) {
+        const i = (y * W + x) * 4;
+        const is = x < W && img[i] === 44 && img[i + 1]! === 44 && img[i + 2]! === 52;
+        if (is) run++;
+        else {
+          if (run >= 40) {
+            if (x - run < bx0) bx0 = x - run;
+            if (x > bx1) bx1 = x;
+            if (y < by0) by0 = y;
+            if (y > by1) by1 = y;
+          }
+          run = 0;
+        }
+      }
+    }
+    let ty0 = H,
+      ty1 = 0;
+    for (let y = by0; y <= by1; y++) {
+      for (let x = bx0; x <= bx1; x++) {
+        const i = (y * W + x) * 4;
+        if (img[i]! > 180 && img[i + 1]! > 180 && img[i + 2]! > 180) {
+          if (y < ty0) ty0 = y;
+          if (y > ty1) ty1 = y;
+          break;
+        }
+      }
+    }
+    return { by0, by1, ty0, ty1 };
+  });
+  expect(cv.ty1, "canvas: label ketemu").toBeGreaterThan(0);
+  const cvDelta = Math.abs((cv.ty0 + cv.ty1) / 2 - (cv.by0 + cv.by1) / 2);
+  expect(cvDelta, "canvas: label center di button").toBeLessThan(4);
+
+  // PROTOTYPE "Try it": posisi visual teks via Range vs rect button.
+  await page.getByRole("button", { name: "Try it" }).click();
+  await page.waitForTimeout(1200);
+  const proto = await page.evaluate(() => {
+    const btn = [...document.querySelectorAll("div")].find(
+      (d) => d.style.backgroundColor === "rgb(44, 44, 52)",
+    );
+    if (!btn) return { error: "button div tidak ketemu" };
+    const br = btn.getBoundingClientRect();
+    const lbl = [...btn.children].find((c) => (c.textContent ?? "").includes("Sign in"));
+    if (!lbl) return { error: "label div tidak ketemu" };
+    const rng = document.createRange();
+    rng.selectNodeContents(lbl);
+    const tr = rng.getBoundingClientRect();
+    return { btnCenter: br.y + br.height / 2, txtCenter: tr.y + tr.height / 2 };
+  });
+  expect(proto.txtCenter, "proto: label ketemu").toBeDefined();
+  expect(Math.abs(proto.txtCenter - proto.btnCenter), "proto: label center di button").toBeLessThan(4);
+});

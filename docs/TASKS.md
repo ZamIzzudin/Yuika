@@ -1941,3 +1941,14 @@ berawalan "/<slug>" di-parse core (parseSkillInvocation): skill dikenal
 (role user berlabel, pola steering; tidak ter-persist); tak dikenal →
 diteruskan apa adanya. Test: core loop.test + skills-manager.test + e2e
 chat-slash.spec; full e2e 19/20 (FLOW-5 pre-existing).
+## D131 - layout row suggestion skill + test paritas label button
+
+Feedback user dua hal. (1) Row suggestion skill diubah: nama skill + pill
+kecil slug (mono, border bg-inset) sejajar di baris atas, deskripsi
+singkat di baris bawah (dulu slug di kiri, nama+deskripsi di kanan).
+(2) Laporan "teks belum center vertikal di canvas": diverifikasi dengan
+reproduksi persis kasus user (label text box disamakan penuh dengan
+button 294x48) di kode lokal - canvas delta 2.5px, Try it delta 0.8px
+dari center (keduanya rapih); akar keluhan = staging masih D127 (chunk
+7595-e3c233e3e503fe68, fix D129 belum pernah live). Test paritas
+permanen ditambahkan ke design-canvas.spec (canvas + Try it, delta <4px).

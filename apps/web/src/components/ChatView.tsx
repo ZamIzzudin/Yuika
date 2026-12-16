@@ -1574,10 +1574,12 @@ export function ChatView({
                       onMouseEnter={() => setSlashIdx(idx)}
                       onClick={() => applySlash(s.name)}
                     >
-                      <code className="shrink-0 pt-px font-mono text-[12px] text-accent">/{s.name}</code>
                       <span className="min-w-0 flex-1">
-                        <span className="block text-caption font-medium text-primary">{titleCaseSlug(s.name)}</span>
-                        <span className="block truncate text-caption text-dim">{s.description}</span>
+                        <span className="flex items-center gap-2">
+                          <span className="truncate text-caption font-medium text-primary">{titleCaseSlug(s.name)}</span>
+                          <code className="shrink-0 rounded-md2 border border-line bg-inset px-1.5 py-px font-mono text-[11px] leading-4 text-accent">/{s.name}</code>
+                        </span>
+                        <span className="mt-0.5 block truncate text-caption text-dim">{s.description}</span>
                       </span>
                     </button>
                   ))}

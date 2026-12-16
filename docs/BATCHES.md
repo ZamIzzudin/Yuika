@@ -1005,3 +1005,29 @@ e2e sementara (YUI_LEARN=1 + script JSON aux learn): lebar kartu noted ==
 kartu artefak (919.5px), lalu probe dihapus dan config dikembalikan.
 Full e2e 19/20 (FLOW-5 pre-existing; FLOW-6 lulus di run ini). typecheck
 6/6, web build hijau, core 494.
+## D131 — layout row suggestion skill + test paritas label button full-height
+
+Feedback user pasca-D130.
+
+1) Row suggestion skill: dulu slug mono di kolom kiri, nama+deskripsi
+menumpuk di kanan. Diubah: baris atas = nama skill (title case, primary)
+sejajar dengan pill kecil berisi slug "/<name>" (mono accent, border
+bg-inset rounded-md2); baris bawah = deskripsi singkat (truncate).
+Keyboard nav, filter, dan pemanggilan tidak berubah.
+
+2) "Teks belum center vertikal di canvas": dibuat reproduksi persis
+kasus user - frame button 294x48 fill #2c2c34 berisi label text dengan
+kotak disamakan PENUH dengan button (x0 y0 294x48, fontSize 16, align
+center). Diukur di build lokal terbaru: pita teks canvas center-nya
+delta 2.5px dari center button; "Try it" (Range DOM) delta 0.8px -
+keduanya center, fix D129 bekerja. Kesimpulan: staging masih build D127
+(chunk 7595-e3c233e3e503fe68.js sejak D127, redeploy belum dilakukan) -
+user melihat build lama (D127: teks menempel atas + label nama komponen
+selalu tampil; D128+D129 adalah fix-nya). Test e2e paritas permanen
+ditambahkan ke design-canvas.spec: label full-height harus center di
+canvas (pixel run #2c2c34 + band teks) DAN di prototype (Range rect),
+delta < 4px, jadi regresi user-scenario ini terkunci.
+
+Test: design-canvas.spec +D131 (canvas delta 2.5, proto 0.8, PASS),
+chat-slash.spec PASS dengan layout baru (screenshot manual verifikasi).
+typecheck web OK, web build hijau. Cleanup probe dbg-vc2/dbg-row.
