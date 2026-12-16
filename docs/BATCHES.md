@@ -926,3 +926,22 @@ download jalan; e2e design-canvas.spec (baru). Full: typecheck 6/6, core
 494, api 79, web build hijau, e2e 18/19 (1 gagal = workflow FLOW-5
 pre-existing; FLOW-6 flaky-pre-existing lulus kali ini; smoke §2 sekali
 flake toast-overlay force-click, lulus saat rerun).
+
+## D128 — nama frame on-canvas hanya saat terpilih (fix label nama menumpuk)
+
+Laporan user: setiap komponen (frame) menampilkan NAMA komponennya di canvas
+(mis. "Input Username") - pada komponen bersarang nama-nama itu menumpuk
+dengan komponen lain dan membingungkan: tulisan itu komponen teks sungguhan
+atau sekadar label nama? Sebelumnya drawShape menggambar shape.name untuk
+SEMUA frame (abu #71717a, 11*zoom px, di atas border).
+
+Fix gaya Figma: nama frame hanya digambar saat frame TERPILIH, dengan warna
+aksen seleksi #38bdf8 (menempel secara visual dengan outline seleksi = jelas
+UI chrome, bukan konten). Kanvas jadi bersih dari tumpukan nama; identifikasi
+nama tetap tersedia via layers tree + panel properties + saat terpilih.
+
+Test: e2e design-canvas.spec +tahap D128 - tanpa seleksi, pixel exact abu
+#71717a = 0 (label nama hilang); klik area kosong frame bersarang → biru
+seleksi muncul + label nama terdeteksi di band atas border (deteksi
+"kebiruan" karena label 11*zoom px ter-antialias, exact match tidak)
+tembus). typecheck 6/6, web build hijau.

@@ -184,7 +184,13 @@ test("D127: semua label text tampak di canvas Design (auto-fit + alpha), paritas
       }
     }
     const labels = clusters.filter((c) => c.n >= 30);
-    return { W, H, frame: { fx0, fy0, fx1, fy1 }, labels };
+    // D128: label nama frame (dulu abu #71717a utk SEMUA frame) harus hilang
+    // dari render default - count pixel exact abu = 0.
+    let gray = 0;
+    for (let i = 0; i < img.length; i += 4) {
+      if (img[i] === 113 && img[i + 1] === 113 && img[i + 2] === 122) gray++;
+    }
+    return { W, H, frame: { fx0, fy0, fx1, fy1 }, labels, gray };
   });
   expect(stats.error).toBeUndefined();
   const s = stats as {
@@ -192,6 +198,7 @@ test("D127: semua label text tampak di canvas Design (auto-fit + alpha), paritas
     H: number;
     frame: { fx0: number; fy0: number; fx1: number; fy1: number };
     labels: Array<{ x0: number; x1: number; n: number }>;
+    gray: number;
   };
   console.log("FRAME:", JSON.stringify(s.frame), "LABELS:", JSON.stringify(s.labels));
   // fit: layar 1200 world termuat penuh (run bbox >= 80% lebar canvas).
@@ -200,6 +207,55 @@ test("D127: semua label text tampak di canvas Design (auto-fit + alpha), paritas
   // SEMUA 8 label tergambar: control, fillOpacity 0, Inter, align center,
   // rotation, group, nested frame, opacity 0.6.
   expect(s.labels.length, JSON.stringify(s.labels)).toBe(8);
+  // D128: tanpa seleksi, TIDAK ada pixel label nama frame abu-abu.
+  expect(s.gray).toBe(0);
+
+  // D128: klik area kosong frame bersarang (f6) → frame terpilih → nama
+  // frame muncul di ATAS border (band y150-172) dengan warna aksen seleksi
+  // #38bdf8 (outline + handle juga biru, tapi band atas hanya label).
+  const pt = await page.evaluate(() => {
+    const all = document.querySelectorAll("canvas");
+    const cv = all[all.length - 1] as HTMLCanvasElement;
+    const r = cv.getBoundingClientRect();
+    return {
+      x: r.left + 620 * (r.width / cv.width),
+      y: r.top + 250 * (r.height / cv.height),
+    };
+  });
+  await page.mouse.click(pt.x, pt.y);
+  await page.waitForTimeout(400);
+  const post = await page.evaluate(() => {
+    const all = document.querySelectorAll("canvas");
+    const cv = all[all.length - 1] as HTMLCanvasElement;
+    const ctx = cv.getContext("2d")!;
+    const W = cv.width;
+    const img = ctx.getImageData(0, 0, W, cv.height).data;
+    let blue = 0;
+    let labelBand = 0;
+    for (let y = 0; y < cv.height; y++) {
+      for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4;
+        const b = img[i] === 56 && img[i + 1] === 189 && img[i + 2] === 248;
+        if (b) blue++;
+        // label 11*zoom px ter-antialias: deteksi "kebiruan" di band di atas
+        // border f6 (y150-172, x550-660) - bg band gelap polos, satu-satunya
+        // biru di situ = label nama frame terpilih.
+        if (
+          y >= 150 &&
+          y <= 172 &&
+          x >= 550 &&
+          x <= 660 &&
+          img[i]! < 160 &&
+          img[i + 1]! > 100 &&
+          img[i + 2]! > 160
+        )
+          labelBand++;
+      }
+    }
+    return { blue, labelBand };
+  });
+  expect(post.blue).toBeGreaterThan(40);
+  expect(post.labelBand).toBeGreaterThan(8);
 
   // paritas prototype: "Try it" menampilkan semua 8 label di DOM.
   await page.getByRole("button", { name: "Try it" }).click();

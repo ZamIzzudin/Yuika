@@ -1910,3 +1910,13 @@ posisi seq asli + dedupe rev, applyEvent buat kartu hanya untuk event
 live. Test: api 79 (+1 tools), e2e artifact-card reload persistence, e2e
 design-canvas.spec baru (8 varian label, sampling pixel exact-run +
 kluster), full e2e 18/19 (FLOW-5 pre-existing).
+## D128 - nama frame on-canvas hanya saat terpilih
+
+Laporan user: nama komponen (mis. "Input Username") ditampilkan di canvas
+untuk semua frame dan menumpuk dengan komponen lain - membingungkan mana
+teks konten vs label nama. Fix: drawShape menggambar shape.name hanya saat
+selIds punya shape.id, warna aksen seleksi #38bdf8 (gaya Figma: label nama =
+UI chrome yang menempel seleksi). Identifikasi nama: layers tree, panel
+properties, dan label saat terpilih. e2e design-canvas.spec: exact abu
+#71717a = 0 tanpa seleksi; klik frame bersarang → label biru di band atas
+border (deteksi kebiruan utk teks antialias 11*zoom px).

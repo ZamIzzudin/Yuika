@@ -329,10 +329,14 @@ function drawShape(
       ctx.lineWidth = shape.stroke.width * view.zoom;
       ctx.stroke();
     }
-    if (shape.type === "frame") {
-      // label frame di atas (gaya artboard)
+    if (shape.type === "frame" && selIds.has(shape.id)) {
+      // D128: nama frame hanya saat TERPILIH (gaya Figma) + warna aksen
+      // seleksi. Sebelumnya setiap frame menggambar namanya abu-abu — di
+      // komponen bersarang nama menumpuk dengan konten komponen lain dan
+      // sulit dibedakan dari teks sungguhan. Identifikasi nama tetap ada di
+      // layers tree + panel properties; label on-canvas muncul saat terpilih.
       ctx.globalAlpha = 1;
-      ctx.fillStyle = "#71717a";
+      ctx.fillStyle = "#38bdf8";
       ctx.font = `${11 * view.zoom}px ui-sans-serif, system-ui`;
       ctx.textAlign = "left";
       ctx.fillText(shape.name, x, y - 6 * view.zoom);
