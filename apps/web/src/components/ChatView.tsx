@@ -30,6 +30,7 @@ import {
   DownloadSimple,
   FileDoc,
   FileMd,
+  FileZip,
 } from "@phosphor-icons/react";
 import { PersonaFace } from "./PersonaPicker";
 import { toastErr } from "./ui/toast";
@@ -1280,7 +1281,8 @@ export function ChatView({
               const path = it.artifactPath ?? "";
               const name = path.split("/").pop() ?? "artifact";
               const ext = name.toLowerCase().split(".").pop() ?? "";
-              const Icon = ext === "md" || ext === "markdown" || ext === "mdx" ? FileMd : FileDoc;
+              const isArchive = ["apk", "aab", "ipa", "zip", "tar", "gz", "7z", "exe"].includes(ext);
+              const Icon = isArchive ? FileZip : ext === "md" || ext === "markdown" || ext === "mdx" ? FileMd : FileDoc;
               const bytes =
                 typeof it.artifactBytes === "number" && it.artifactBytes > 0
                   ? it.artifactBytes < 1024

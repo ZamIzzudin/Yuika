@@ -73,3 +73,53 @@ test("D125: write_file reports/*.md → kartu artefak di chat + download", async
   const d2 = await dl2;
   expect(d2.suggestedFilename()).toBe("summary.md");
 });
+
+test("D145: attach_artifact hasil build (APK) → kartu artefak + download", async ({ page, request }) => {
+  test.setTimeout(120_000);
+
+  // Simulasi loop build: turn 1 → terminal/build menulis APK (via write_file
+  // ke reports/, bebas approval), turn 2 → persona attach_artifact menandai
+  // file build sebagai artefak, turn 3 → teks final.
+  await request.post(`${MOCK}/__script`, {
+    data: [
+      {
+        toolCalls: [
+          {
+            id: "call_b1",
+            name: "write_file",
+            args: { path: "reports/app-debug.apk", content: "PK-fake-android-binary-0123456789" },
+          },
+        ],
+      },
+      {
+        toolCalls: [
+          {
+            id: "call_b2",
+            name: "attach_artifact",
+            args: { path: "reports/app-debug.apk", note: "debug build" },
+          },
+        ],
+      },
+      { text: "Build selesai. APK tersedia sebagai artefak." },
+    ],
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).click();
+  await page.getByPlaceholder("Project Name").fill(`ArtBuild ${Date.now()}`);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "Maestro Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByPlaceholder(/Describe a task/)).toBeVisible({ timeout: 30_000 });
+
+  await page.getByPlaceholder(/Describe a task/).fill("Build APK dan lampirkan artefaknya");
+  await page.keyboard.press("Enter");
+
+  // Kartu artefak APK (dedupe path sama dari write_file + attach) + download.
+  await expect(page.getByText("Maestro Yui created an artifact")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("app-debug.apk").first()).toBeVisible();
+  await expect(page.getByText("Build selesai. APK tersedia sebagai artefak.")).toBeVisible({ timeout: 60_000 });
+  const dl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download" }).first().click();
+  expect((await dl).suggestedFilename()).toBe("app-debug.apk");
+});

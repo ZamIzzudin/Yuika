@@ -17,6 +17,7 @@ tools:
   - doc_read
   - search_files
   - write_file
+  - attach_artifact
   - list_files
   - run_command
   - run_in_workshop # P2-WKS-4: container persist (home hangat lintas sleep/wake)

@@ -10,6 +10,7 @@ tools:
   - doc_read
   - search_files
   - write_file
+  - attach_artifact
   - list_files
   - web_fetch
   - web_search

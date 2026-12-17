@@ -106,10 +106,12 @@ function messagesToBubbles(
 /** D125: artefak yang tergolong dokumentasi/report → kartu download di chat.
  *  Markdown/teks di mana pun, atau file apa pun di bawah docs/ | reports/.
  *  (File kode dari reports/ sudah di-redirect ke code/ oleh write_file.) */
-const DOC_ARTIFACT_EXTS = new Set(["md", "markdown", "mdx", "txt"]);
+// D145: hasil build (APK/AAB/IPA/zip) + output build flutter juga artefak.
+const DOC_ARTIFACT_EXTS = new Set(["md", "markdown", "mdx", "txt", "apk", "aab", "ipa", "zip", "tar", "gz", "7z", "exe"]);
 function isDocArtifact(relPath: string): boolean {
   const norm = relPath.replace(/\\/g, "/").toLowerCase();
   if (norm.startsWith("docs/") || norm.startsWith("reports/")) return true;
+  if (norm.startsWith("build/app/outputs/") || norm.startsWith("build/ios/") || norm.startsWith("build/web/")) return true;
   return DOC_ARTIFACT_EXTS.has(norm.split(".").pop() ?? "");
 }
 
@@ -389,7 +391,7 @@ export default function Home() {
         // D125/D127: catat write_file (result tak membawa nama tool) utk kartu
         // artefak. Hanya event LIVE - hydration membangun kartu dari tool rows
         // messages table (persist), replay ekor tidak (hindari kartu ganda).
-        if (!opts?.replay && e.name === "write_file" && typeof e.args?.path === "string") {
+        if (!opts?.replay && (e.name === "write_file" || e.name === "attach_artifact") && typeof e.args?.path === "string") {
           writeCalls.current.set(e.callId, e.args.path);
         }
         break;

@@ -27,6 +27,11 @@ const searchSchema = z.object({
   glob: z.string().default("*"),
 });
 const writeSchema = z.object({ path: z.string().min(1), content: z.string() });
+const attachSchema = z.object({
+  path: z.string().min(1),
+  /** Catatan singkat opsional utk kartu (mis. "release build signed CI"). */
+  note: z.string().max(200).optional(),
+});
 
 /** Ekstensi artefak KODE, wajib mendarat di code/, bukan reports/ (routing otomatis). */
 const CODE_EXT = new Set([
@@ -149,6 +154,30 @@ export function registerFileTools(revisions?: import("../project/revisions.js").
         },
       };
     },
+  });
+
+  registry.register({
+    name: "attach_artifact",
+    description:
+      "Tandai file hasil build sebagai artefak (muncul sebagai kartu di chat, bisa di-download user). Untuk file yang DIBUAT build/terminal (APK/AAB/IPA, zip, export), bukan file yang kamu tulis sendiri (tulis langsung pakai write_file). Path relatif workspace; file harus sudah ada.",
+    parameters: attachSchema,
+    handler: async (args: z.infer<typeof attachSchema>, ctx) => {
+      const rel = args.path.replace(/\\/g, "/");
+      const p = safeResolve(ctx.workspacePath, rel);
+      const st = await fs.stat(p).catch(() => null);
+      if (!st?.isFile()) {
+        return { isError: true, result: { error: `file tidak ditemukan di workspace: ${rel}` } };
+      }
+      return {
+        result: {
+          path: rel,
+          bytes: st.size,
+          ...(args.note ? { note: args.note } : {}),
+        },
+      };
+    },
+    // Read-only (stat saja) - tanpa approval.
+    approvalPolicy: () => null,
   });
 
   registry.register({

@@ -1380,3 +1380,14 @@ Request: setup otomatis ala tapflow; card Emulator di MCP & Tools; pemakaian sep
 - fixture fake-emulator.mjs (list-avds) + env e2e; Watson PERSONA hint setup; docs/EMULATOR.md section setup satu-klik.
 
 Verifikasi: core vitest 557 (setup 8 baru), turbo typecheck, web build, e2e emulator 2/2 (D143 window + D144 card).
+
+## Batch D145 - Flutter build loop (artefak hasil build)
+
+Request: bagaimana konsep terbaik build APK project Flutter (local vs server vs external CI) dan hasilnya jadi artefak.
+
+- Jawaban arsitektur: dev loop lokal + QA emulator; release signed via CI; web host serving saja.
+- Tool attach_artifact: file hasil build jadi kartu artefak download (read-only, tanpa approval, 9 toolset persona).
+- Web: tracker event attach_artifact; isDocArtifact ext apk/aab/ipa/zip + output build flutter; ikon FileZip.
+- Skill flutter-build (Hiro): loop dev, prasyarat license, release via CI (codemagic), aturan signing.
+
+Verifikasi: core 562 (5 baru), e2e artifact 3/3 + smoke + emulator, typecheck, web build.

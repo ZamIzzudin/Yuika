@@ -5,6 +5,7 @@ tools:
   - search_files
   - doc_read
   - write_file
+  - attach_artifact
   - list_files
   - todo_list
   - todo_update
