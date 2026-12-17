@@ -21,17 +21,34 @@ interface GhCache {
 }
 let cache: GhCache | null = null;
 
-/** Kandidat path absolut gh per-OS (winget → Program Files; brew). */
-export function ghCandidates(): string[] {
+/** Home untuk state gh — override test YUI_GH_HOME; default os.homedir(). */
+function ghHome(): string {
+  return process.env.YUI_GH_HOME ?? os.homedir();
+}
+
+/** Kandidat path absolut gh per-OS (winget → Program Files; brew) +
+ *  managed D150: tarball self-hosted di ~/.yuika/gh/<versi>/bin (root-free). */
+export function ghCandidates(home: string = ghHome()): string[] {
+  const out: string[] = [];
+  const managed = path.join(home, ".yuika", "gh");
+  if (fs.existsSync(managed)) {
+    for (const d of fs.readdirSync(managed)) {
+      // gh.exe (win) + gh (unix — tarball linux, juga di windows untuk test).
+      for (const name of process.platform === "win32" ? ["gh.exe", "gh"] : ["gh"]) {
+        const cand = path.join(managed, d, "bin", name);
+        if (fs.existsSync(cand) && !out.includes(cand)) out.push(cand);
+      }
+    }
+  }
   if (process.platform === "win32") {
     const programFiles = process.env.ProgramFiles ?? "C:\\Program Files";
     const localAppData = process.env.LOCALAPPDATA;
-    return [
-      path.join(programFiles, "GitHub CLI", "gh.exe"),
-      localAppData ? path.join(localAppData, "Programs", "GitHub CLI", "gh.exe") : "",
-    ].filter(Boolean);
+    out.push(path.join(programFiles, "GitHub CLI", "gh.exe"));
+    if (localAppData) out.push(path.join(localAppData, "Programs", "GitHub CLI", "gh.exe"));
+    return out;
   }
-  return ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"];
+  out.push("/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh");
+  return out;
 }
 
 /** Override utk test/CI (fixture .mjs di-spawn via node). */
@@ -41,7 +58,19 @@ function ghPathForRun(): string {
 }
 
 function isNodeScript(p: string): boolean {
-  return /\.(mjs|cjs|js|mts|cts)$/.test(p);
+  if (/\.(mjs|cjs|js|mts|cts)$/.test(p)) return true;
+  // Script shebang (fixture test di-copy tanpa ekstensi) → jalankan via node.
+  try {
+    const fd = fs.openSync(p, "r");
+    try {
+      const b = Buffer.alloc(2);
+      return fs.readSync(fd, b, 0, 2, 0) === 2 && b.toString("utf8") === "#!";
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return false;
+  }
 }
 
 function runGh(bin: string, args: string[], timeoutMs = 10_000, input?: string): Promise<{ code: number | null; out: string }> {
@@ -119,25 +148,92 @@ export function invalidateGhCache() {
 
 /**
  * Install gh. Windows: `winget install GitHub.cli` silent; macOS: brew install
- * gh; Linux: instruksi manual (apt membutuhkan sudo, tidak dijalankan diam-diam).
+ * gh; Linux: download tarball resmi ke ~/.yuika/gh — root-free, jalan di
+ * desktop lokal maupun self-hosted container (repo CI loop ada di workspace
+ * server, login via sync PAT MCP — tanpa gh auth login interaktif).
  */
-export async function installGh(): Promise<{ ok: boolean; reason?: "manual-hosted" | "not-detected"; log: string }> {
+export interface GhInstallDeps {
+  /** Resolve tag rilis terbaru (default: GitHub API). Dipakai test. */
+  latestTag?: () => Promise<string>;
+  /** Download tarball (default: fetch). Dipakai test. */
+  fetchTarball?: (url: string) => Promise<Buffer>;
+}
+
+async function runPlain(cmd: string, args: string[], timeoutMs: number, cwd?: string): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    execFile(cmd, args, { timeout: timeoutMs, windowsHide: true, cwd }, (err) => {
+      if (err) reject(err);
+      else resolve();
+    });
+  });
+}
+
+/** Install gh linux via tarball resmi (root-free, ~20 MB). Dipakai installGh
+ *  di linux — dipisah agar bisa dites dengan deps ter-inject tanpa network. */
+export async function installGhLinux(deps: GhInstallDeps = {}): Promise<{ ok: boolean; reason?: "not-detected"; log: string }> {
+  const latestTag =
+    deps.latestTag ??
+    (async () => {
+      const res = await fetch("https://api.github.com/repos/cli/cli/releases/latest", {
+        headers: { "user-agent": "yuika" },
+        redirect: "follow",
+      });
+      if (!res.ok) throw new Error(`gh release api failed: ${res.status}`);
+      const j = (await res.json()) as { tag_name?: string };
+      if (!j.tag_name) throw new Error("gh release api: no tag_name");
+      return j.tag_name;
+    });
+  const fetchTarball =
+    deps.fetchTarball ??
+    (async (url: string) => {
+      const res = await fetch(url, { headers: { "user-agent": "yuika" }, redirect: "follow" });
+      if (!res.ok) throw new Error(`download failed: ${res.status} ${url}`);
+      return Buffer.from(await res.arrayBuffer());
+    });
+
+  const tag = (await latestTag()).replace(/^v/, "");
+  const arch = process.arch === "arm64" ? "arm64" : "amd64";
+  const url = `https://github.com/cli/cli/releases/download/v${tag}/gh_${tag}_linux_${arch}.tar.gz`;
+  const buf = await fetchTarball(url);
+
+  const tmp = path.join(ghHome(), ".yuika", "tmp");
+  fs.mkdirSync(tmp, { recursive: true });
+  const tgz = path.join(tmp, "gh-linux.tar.gz");
+  fs.writeFileSync(tgz, buf);
+  const dest = path.join(ghHome(), ".yuika", "gh");
+  fs.mkdirSync(dest, { recursive: true });
+  // GNU tar di windows membaca "C:" sebagai remote host — ekstrak pakai nama
+  // relatif dengan cwd tmp, lalu pindahkan folder hasil ekstrak ke dest.
+  await runPlain("tar", ["-xf", "gh-linux.tar.gz"], 5 * 60_000, tmp);
+  fs.rmSync(tgz, { force: true });
+  const dirName = `gh_${tag}_linux_${arch}`;
+  const extracted = path.join(tmp, dirName);
+  if (!fs.existsSync(extracted)) {
+    return { ok: false, reason: "not-detected", log: `archive layout unexpected (no ${dirName}/ folder)` };
+  }
+  fs.rmSync(path.join(dest, dirName), { recursive: true, force: true });
+  fs.renameSync(extracted, path.join(dest, dirName));
+  // Biner managed: pastikan executable (ekstraksi fs bisa menurunkan mode).
+  const managed = path.join(dest, dirName, "bin", "gh");
+  if (fs.existsSync(managed)) {
+    try {
+      fs.chmodSync(managed, 0o755);
+    } catch {
+      /* best effort */
+    }
+  }
+  invalidateGhCache();
+  const st = await ghStatus();
+  if (st.installed) return { ok: true, log: `gh ${tag} installed at ${st.path}` };
+  return { ok: false, reason: "not-detected", log: `tarball extracted to ${dest} but gh was not detected` };
+}
+export async function installGh(): Promise<{ ok: boolean; reason?: "not-detected"; log: string }> {
   const isWin = process.platform === "win32";
-  // Linux (server/container): gh menggerakkan loop build Actions yang jalan
-  // di MESIN USER (tempat repo + Studio lokal), bukan di web host — install
-  // di container tidak berguna dan ephemeral. Beri langkah manual, jangan spawn.
+  // Linux (desktop lokal ATAU self-hosted container): tarball root-free ke
+  // ~/.yuika/gh — konsep tapflow (D150): setup self-hosted memasang sendiri,
+  // bukan minta user sudo apt-get.
   if (!isWin && process.platform !== "darwin") {
-    return {
-      ok: false,
-      reason: "manual-hosted",
-      log: [
-        "This host runs Linux; automatic install (winget/brew) is for Windows and macOS machines.",
-        "The Actions build loop runs on YOUR machine, not on a hosted web server — install gh there:",
-        "  Windows: winget install GitHub.cli",
-        "  macOS:   brew install gh",
-        "  Linux:   sudo apt install gh (add the GitHub apt repo first — cli.github.com)",
-      ].join("\n"),
-    };
+    return await installGhLinux();
   }
   const { cmd, args } = isWin
     ? {

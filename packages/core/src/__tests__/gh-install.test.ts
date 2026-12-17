@@ -124,3 +124,60 @@ describe("gh CLI detection (D148)", () => {
     process.env.YUI_GH = FAKE_GH;
   });
 });
+
+// D150: install gh linux via tarball root-free (self-hosted container).
+describe("gh install linux tarball (D150)", () => {
+  it("installGhLinux: deps injected → ekstrak, kandidat managed terdeteksi ghStatus", async () => {
+    const { execFileSync } = await import("node:child_process");
+    const m = await fresh();
+    const staging = fs.mkdtempSync(path.join(os.tmpdir(), "gh-tgz-"));
+    // Bungkus biner palsu sebagai tarball gh_<tag>_linux_amd64/bin/gh — layout
+    // resmi rilis GitHub, supaya jalur ekstrak-chmod-detect nyata.
+    const pkgDir = path.join(staging, "gh_2.0.0_linux_amd64");
+    fs.mkdirSync(path.join(pkgDir, "bin"), { recursive: true });
+    fs.copyFileSync(FAKE_GH, path.join(pkgDir, "bin", "gh"));
+    const tgz = path.join(staging, "gh.tgz");
+    // GNU tar windows: "C:" di path absolut dianggap remote host → relative + cwd.
+    execFileSync("tar", ["-czf", "gh.tgz", "gh_2.0.0_linux_amd64"], { cwd: staging });
+    const buf = fs.readFileSync(tgz);
+
+    // Home state gh → temp via env override (namespace node:os beku).
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "gh-d150-"));
+    const prevGhHome = process.env.YUI_GH_HOME;
+    process.env.YUI_GH_HOME = home;
+    try {
+      process.env.YUI_GH = path.join(home, ".yuika", "gh", "gh_2.0.0_linux_amd64", "bin", "gh");
+      process.env.FAKE_GH_AUTH = "ok";
+      m.invalidateGhCache();
+      const before = await m.ghStatus();
+      expect(before.installed).toBe(false);
+      const r = await m.installGhLinux({
+        latestTag: async () => "v2.0.0",
+        fetchTarball: async () => buf,
+      });
+      expect(r.ok).toBe(true);
+      const st = await m.ghStatus();
+      expect(st.installed).toBe(true);
+      expect(st.path).toContain(path.join(".yuika", "gh"));
+      expect(m.ghCandidates(home).some((p) => p.includes("gh_2.0.0_linux_amd64"))).toBe(true);
+    } finally {
+      process.env.YUI_GH_HOME = prevGhHome;
+      process.env.YUI_GH = FAKE_GH;
+      m.invalidateGhCache();
+      fs.rmSync(home, { recursive: true, force: true });
+      fs.rmSync(staging, { recursive: true, force: true });
+    }
+  });
+
+  it("installGhLinux: fetch gagal → throw (diteruskan API jadi 500 + log)", async () => {
+    const m = await fresh();
+    await expect(
+      m.installGhLinux({
+        latestTag: async () => "v2.0.0",
+        fetchTarball: async () => {
+          throw new Error("download failed: 403");
+        },
+      }),
+    ).rejects.toThrow(/download failed/);
+  });
+});

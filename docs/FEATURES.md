@@ -72,6 +72,7 @@ staging p_4ce99609. ✅ D127: kartu artefak kini persist - dibangun ulang dari r
 - [x] D148: GitHub CLI add-on card - install one-click + sync PAT server MCP GitHub ke gh auth (langsung terpakai) - `packages/core/src/mcp/gh.ts`, `e2e/emulator.spec.ts`
 - [x] D148-fix: card add-on (gh CLI, Android setup) di-gate hosted deployment - info mesin-lokal, tanpa tombol install di web host - `packages/core/src/hosted.ts`
 - [x] D149: Android QA self-hosted ala tapflow - JDK Temurin tarball root-free + deteksi KVM + boot swiftshader di container - `packages/core/src/emulator/setup.ts`, `packages/core/src/emulator/adb.ts`
+- [x] D150: gh CLI self-hosted - install tarball root-free (~/.yuika/gh), card un-gate hosted, CI loop jalan di workspace server - `packages/core/src/mcp/gh.ts`
 - [x] Approvals remote (B8; approve/reject dari HP).
 - [x] Remote control UI + bukti e2e fake-relay 13/13.
 - [x] Pipeline build APK: GitHub Actions hijau + codemagic.yaml

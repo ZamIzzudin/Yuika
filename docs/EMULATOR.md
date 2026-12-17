@@ -105,3 +105,30 @@ Tanpa SDK, tombol Emulator tetap aman: daftar kosong, tanpa error.
   terkunci + CSS, mengikuti desain tapflow).
 - Remote device (emulator di mesin lain) belum — infra sekarang lokal
   per-mesin (konsep relay lintas mesin tapflow bisa dipor v2 bila perlu).
+
+## Self-hosted Android QA (D149, ala tapflow)
+
+Studio yang di-host sendiri (Dokploy/Traefik/Caddy) bisa menjalankan QA emulator
+DI SERVER itu — setup card memasang JDK Temurin (tarball, tanpa root) + SDK +
+AVD ke `~/.yuika`, mirror + input jalan dari browser mana pun.
+
+Prasyarat:
+
+1. `/dev/kvm` di host (emulator x86_64 wajib KVM). Cek: `ls -l /dev/kvm`.
+   Kalau CPU punya flag vmx/svm tapi node tidak ada: `sudo modprobe kvm kvm_intel`
+   (Intel) atau `kvm kvm_amd` (AMD). VPS LXC/OpenVZ tanpa nested virt: tidak bisa.
+2. Pasok ke container service `api`:
+
+   ```yaml
+   environment:
+     HOME: /data        # ~/.yuika (JDK+SDK+AVD+gh) ikut volume, selamat lintas redeploy
+   devices:
+     - /dev/kvm:/dev/kvm
+   ```
+
+3. RAM: emulator + swiftshader butuh sekitar 2.5-3 GB.
+
+Tanpa KVM, card menampilkan pesan mount `/dev/kvm` (boot di-guard fail-fast
+dengan pesan yang sama). gh CLI (D150) tidak butuh KVM — tarball root-free ke
+`~/.yuika/gh`, login via sync PAT server MCP GitHub (card "Sign in via MCP
+token"), loop CI Actions jalan di workspace server.

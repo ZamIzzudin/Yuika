@@ -1443,3 +1443,14 @@ Arahan user: tapflow self-hosted menjalankan emulator di mesin yang di-host — 
 - Status +kvm; card hosted: KVM ada → Set Up di server; tanpa KVM → pesan mount.
 
 Verifikasi: core 577 (3 baru), typecheck, web build, e2e emulator 2/2.
+
+## Batch D150 - gh CLI self-hosted tarball
+
+Card gh masih gate-hosted padahal workspace server = repo ada di server; loop CI bisa jalan server-side + login via sync PAT MCP.
+
+- installGhLinux: GitHub API latest tag → tarball resmi → ~/.yuika/gh (root-free); deps injectable.
+- ghCandidates managed scan + YUI_GH_HOME override; isNodeScript deteksi shebang.
+- Card: un-gate hosted; konfirmasi winget/brew/tarball; fallback login arahkan MCP PAT.
+- Compose referensi: HOME=/data + devices /dev/kvm (commented); EMULATOR.md self-hosted section.
+
+Verifikasi: gh-install 11/11, core 579, typecheck, web build, e2e emulator 2/2.

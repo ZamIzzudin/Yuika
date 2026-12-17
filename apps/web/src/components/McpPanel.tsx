@@ -90,8 +90,6 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
     authenticated: boolean | null;
     /** PAT server MCP GitHub ter-deklarasi → tombol sign-in sinkron tersedia. */
     mcpToken?: boolean;
-    /** Deployment hosted → install gh tidak ditawarkan dari sini. */
-    hosted?: boolean;
   }
   const [gh, setGh] = useState<GhStatus | null>(null);
   const [ghConfirm, setGhConfirm] = useState(false);
@@ -166,9 +164,6 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
         if (j.synced) toastOk("GitHub CLI installed and signed in with the GitHub MCP token. Release builds are ready.");
         else toastOk("GitHub CLI installed. Run gh auth login in a terminal to sign in.");
         if (j.status) setGh(j.status);
-      } else if (j.reason === "manual-hosted") {
-        toastErr("This server can't auto-install gh — see the card for manual steps");
-        setGhLog(j.log ?? null);
       } else {
         toastErr("gh was not detected after the installer; see the card log");
         setGhLog(j.log ?? null);
@@ -605,29 +600,22 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
                       </Button>
                     ) : (
                       <small className="text-caption text-dim">
-                        run <code className="font-mono">gh auth login</code> in a terminal
+                        connect the GitHub MCP server above (PAT), or run
+                        <code className="font-mono"> gh auth login</code> in a terminal
                       </small>
                     )
                   )}
                 </>
-              ) : gh.hosted ? (
-                <small className="flex-1 text-caption leading-5 text-dim">
-                  Hosted web server: the Actions build loop runs on your
-                  machine, not here. Install gh locally
-                  (<code className="font-mono">winget install GitHub.cli</code> /
-                  <code className="font-mono"> brew install gh</code>) and use
-                  Studio locally for release builds.
-                </small>
               ) : ghInstalling ? (
                 <small className="text-caption text-muted">
-                  installing via winget/brew… (up to a few minutes)
+                  installing (winget/brew/tarball)… up to a few minutes
                 </small>
               ) : ghConfirm ? (
                 <>
                   <small className="flex-1 text-caption leading-5 text-secondary">
-                    <b>Install GitHub CLI?</b> Runs <code className="font-mono">winget</code>
-                    (Windows) or <code className="font-mono">brew</code> (macOS) to install
-                    <code className="font-mono"> gh</code> on this machine. Pairs with the
+                    <b>Install GitHub CLI?</b> Installs <code className="font-mono">gh</code>
+                    on this machine — winget (Windows), brew (macOS), or the
+                    official tarball (Linux, root-free). Pairs with the
                     GitHub MCP server above: MCP tools drive issues/PRs from chat,
                     the CLI runs the Actions build loop with your own gh login.
                   </small>
