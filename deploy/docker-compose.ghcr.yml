@@ -33,7 +33,9 @@ services:
       # YUI_OPENAI_API_KEY: sk-xxx
       # YUI_MODEL: gpt-4o
       # YUI_MAX_ITER: "48"
-      {}
+      # D151: Android QA via redroid (service di bawah) — butuh binder host.
+      YUI_EMULATOR_REMOTE: redroid:5555
+      HOME: /data
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3211/api/auth/me').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
@@ -50,5 +52,23 @@ services:
       api:
         condition: service_healthy
 
+  # D151: Android QA self-hosted TANPA KVM — redroid (Android asli di
+  # container, share kernel host). Prasyarat host: binder linux module:
+  #   sudo apt install -y linux-modules-extra-$(uname -r) && sudo modprobe binder_linux
+  #   (permanen: echo binder_linux | sudo tee /etc/modules-load.d/binder.conf)
+  # Tanpa binder, container ini akan restart-loop — hentikan/hapus bila
+  # server dipakai tanpa QA Android. Akan dipakai api via YUI_EMULATOR_REMOTE.
+  redroid:
+    image: redroid/redroid:14.0.0-latest
+    restart: unless-stopped
+    privileged: true
+    volumes:
+      - redroid-data:/data
+    command:
+      - androidboot.redroid_width=720
+      - androidboot.redroid_height=1280
+
 volumes:
   yuika-data:
+  redroid-data:
+

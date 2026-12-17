@@ -39,6 +39,10 @@ services:
       YUI_WORKSPACE_DIR: /data/workspace
       # container = "production": JSON-lines (grep per field, agregator log)
       YUI_LOG_PRETTY: "0"
+      # D151: Android QA via redroid — aktifkan service-nya dengan profile:
+      #   COMPOSE_PROFILES=android docker compose up -d (atau --profile android)
+      YUI_EMULATOR_REMOTE: redroid:5555
+      HOME: /data
     ports:
       - "3211:3211"
     volumes:
@@ -128,6 +132,22 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # D151: Android QA via redroid — profile android (mesin dev win/mac tidak
+  # punya binder linux). Prasyarat host linux: modprobe binder_linux.
+  #   COMPOSE_PROFILES=android docker compose up -d
+  redroid:
+    image: redroid/redroid:14.0.0-latest
+    restart: unless-stopped
+    privileged: true
+    profiles:
+      - android
+    volumes:
+      - redroid-data:/data
+    command:
+      - androidboot.redroid_width=720
+      - androidboot.redroid_height=1280
+
 volumes:
   yui-data:
+  redroid-data:
   yui-pgdata:
