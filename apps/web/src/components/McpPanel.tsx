@@ -82,6 +82,20 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
     logTail: string;
     error: string | null;
   }
+  // D154: Flutter SDK — build chain server-side (flutter + JDK + build-tools).
+  interface FlStatus {
+    installed: boolean;
+    path: string | null;
+    version: string | null;
+    hosted?: boolean;
+    job?: FlJob | null;
+  }
+  interface FlJob {
+    running: boolean;
+    steps: EmuStep[];
+    logTail: string;
+    error: string | null;
+  }
   const [emuStatus, setEmuStatus] = useState<EmuStatus | null>(null);
   const [emuJob, setEmuJob] = useState<EmuJob | null>(null);
   const [emuConfirm, setEmuConfirm] = useState(false);
@@ -99,6 +113,47 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
   const [ghConfirm, setGhConfirm] = useState(false);
   const [ghInstalling, setGhInstalling] = useState(false);
   const [ghLog, setGhLog] = useState<string | null>(null);
+
+  // D154: Flutter SDK (status + job + konfirmasi).
+  const [fl, setFl] = useState<FlStatus | null>(null);
+  const [flConfirm, setFlConfirm] = useState(false);
+
+  const refreshFl = useCallback(async () => {
+    try {
+      const res = await authFetch(apiUrl("/api/flutter/sdk"));
+      setFl((await res.json()) as FlStatus);
+    } catch {
+      /* card diam bila endpoint belum siap */
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshFl();
+    const t = setInterval(() => void refreshFl(), 15_000);
+    return () => clearInterval(t);
+  }, [refreshFl]);
+
+  // Poll cepat saat job setup berjalan (download besar).
+  const flJobRunning = fl?.job?.running === true;
+  useEffect(() => {
+    if (!flJobRunning) return;
+    const t = setInterval(() => void refreshFl(), 3_000);
+    return () => clearInterval(t);
+  }, [flJobRunning, refreshFl]);
+
+  /** Mulai job setup flutter (POST, konfirmasi UI dulu). */
+  async function startFlutterSetup() {
+    setFlConfirm(false);
+    try {
+      const res = await authFetch(apiUrl("/api/flutter/sdk"), { method: "POST" });
+      if (!res.ok && res.status !== 409) {
+        toastErr("failed to start the Flutter setup job");
+      }
+      void refreshFl();
+    } catch {
+      toastErr("failed to start the Flutter setup job");
+    }
+  }
 
   const refreshGh = useCallback(async () => {
     try {
@@ -678,6 +733,88 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
               {ghLog && (
                 <small className="basis-full whitespace-pre-line text-caption leading-5 text-dim">
                   {ghLog}
+                </small>
+              )}
+            </div>
+            {/* D154: Flutter SDK — build chain server-side untuk QA Android di
+                redroid (flutter build apk + adb install). */}
+            <div className="flex flex-wrap items-center gap-2 rounded-md2 border border-line bg-inset px-3 py-2">
+              <span className="text-caption font-medium text-secondary">
+                Flutter SDK
+              </span>
+              {fl === null ? (
+                <small className="text-caption text-dim">checking…</small>
+              ) : fl.job?.running ? (
+                <div className="flex w-full flex-col gap-1.5">
+                  {fl.job.steps.map((s) => (
+                    <small key={s.id} className="flex items-center gap-1.5 text-caption text-secondary">
+                      {s.status === "ok" ? (
+                        <Check size={12} weight="bold" aria-hidden className="shrink-0 text-success" />
+                      ) : s.status === "running" ? (
+                        <Dot className="shrink-0 animate-pulse" />
+                      ) : s.status === "fail" ? (
+                        <X size={12} weight="bold" aria-hidden className="shrink-0 text-danger" />
+                      ) : (
+                        <span className="w-3 shrink-0" aria-hidden />
+                      )}
+                      <span className={s.status === "pending" ? "text-dim" : ""}>
+                        {s.label}
+                        {s.detail ? <span className="text-dim"> — {s.detail}</span> : null}
+                      </span>
+                    </small>
+                  ))}
+                  {fl.job.logTail && (
+                    <small className="truncate font-mono text-[11px] text-dim">
+                      {fl.job.logTail.split("\n").pop()}
+                    </small>
+                  )}
+                </div>
+              ) : fl.installed ? (
+                <small className="flex items-center gap-1.5 text-caption text-secondary">
+                  <Check size={12} weight="bold" aria-hidden className="text-success" />{" "}
+                  {fl.version ? `Flutter ${fl.version} ready for Android builds` : "ready for Android builds"}
+                </small>
+              ) : fl.job?.error ? (
+                <>
+                  <small className="flex-1 truncate text-caption text-danger">
+                    setup failed: {fl.job.error}
+                  </small>
+                  <Button size="sm" onClick={() => setFlConfirm(true)}>
+                    Try again
+                  </Button>
+                </>
+              ) : fl.hosted ? (
+                flConfirm ? (
+                  <>
+                    <small className="flex-1 text-caption leading-5 text-secondary">
+                      <b>Set up the Flutter build chain?</b> Downloads Flutter SDK
+                      (~700 MB), JDK 17, and Android build-tools (~1 GB) into
+                      <code className="font-mono"> ~/.yuika</code> (root-free, persists
+                      across redeploys). First run bootstraps the Dart SDK and can
+                      take several minutes.
+                    </small>
+                    <Button size="sm" variant="primary" onClick={() => void startFlutterSetup()}>
+                      Yes, set up
+                    </Button>
+                    <Button size="sm" onClick={() => setFlConfirm(false)}>
+                      Cancel
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <small className="flex-1 text-caption leading-5 text-dim">
+                      Not installed. Needed to build Android APKs on this server
+                      and install them on the Android device for QA.
+                    </small>
+                    <Button size="sm" onClick={() => setFlConfirm(true)}>
+                      Set up
+                    </Button>
+                  </>
+                )
+              ) : (
+                <small className="flex-1 text-caption leading-5 text-dim">
+                  Not detected. Install Flutter locally (flutter.dev) to build
+                  Android APKs on this machine.
                 </small>
               )}
             </div>

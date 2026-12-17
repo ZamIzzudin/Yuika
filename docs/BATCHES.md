@@ -1491,3 +1491,10 @@ Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catat
 - chmodTree 0o755 di platform-tools + cmdline-tools pasca-rename.
 - makeZip test: external attrs + test mode skipIf win32.
 
+
+## Batch D154 - Flutter server-side + redroid 16
+
+- flutter/sdk.ts: install root-free + job 4 langkah (flutter/java/android/verify).
+- API /api/flutter/sdk GET+POST; McpPanel card; skill flutter-build section server.
+- Dockerfile + xz-utils unzip zip; compose semua: redroid 16.0.0-latest (Android 16).
+

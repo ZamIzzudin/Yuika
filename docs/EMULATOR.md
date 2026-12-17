@@ -156,7 +156,7 @@ Compose:
       YUI_EMULATOR_REMOTE: redroid:5555
 
   redroid:
-    image: redroid/redroid:14.0.0-latest
+    image: redroid/redroid:16.0.0-latest
     privileged: true
     volumes:
       - redroid-data:/data

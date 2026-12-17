@@ -136,7 +136,7 @@ services:
   # punya binder linux). Prasyarat host linux: modprobe binder_linux.
   #   COMPOSE_PROFILES=android docker compose up -d
   redroid:
-    image: redroid/redroid:14.0.0-latest
+    image: redroid/redroid:16.0.0-latest
     restart: unless-stopped
     privileged: true
     profiles:

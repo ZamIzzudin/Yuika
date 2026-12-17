@@ -389,7 +389,7 @@ function run(cmd: string, args: string[], opts: { timeoutMs: number; stdin?: str
   });
 }
 
-async function installJava(): Promise<string> {
+export async function installJava(): Promise<string> {
   if (isWin()) {
     const out = await run(
       "winget",
@@ -563,7 +563,7 @@ async function installPlatformTools(deps: { fetchZip?: () => Promise<Buffer> } =
   return "platform-tools ready at ~/.yuika/android-sdk/platform-tools";
 }
 
-async function installCmdlineTools(): Promise<string> {
+export async function installCmdlineTools(): Promise<string> {
   const root = sdkRoot();
   const tmp = path.join(os.homedir(), ".yuika", "tmp");
   fs.mkdirSync(tmp, { recursive: true });
@@ -631,7 +631,7 @@ function javaHomeEnv(): Record<string, string> {
   return {};
 }
 
-async function runSdkmanager(packages: string[]): Promise<string> {
+export async function runSdkmanager(packages: string[]): Promise<string> {
   const sdk = sdkRoot();
   const sm = path.join(sdk, "cmdline-tools", "latest", "bin", bin("sdkmanager"));
   if (!fs.existsSync(sm)) throw new Error("sdkmanager not found — command-line tools step failed");

@@ -77,6 +77,32 @@ slow (gradle); after that, reloads take seconds.
 
 Tell the user they can watch the floating window while you develop, and
 that they can also take over input on the device themselves.
+
+## Server-side (self-hosted + redroid, D154)
+
+On a self-hosted deployment the Android device is the redroid container
+(`YUI_EMULATOR_REMOTE`, e.g. redroid:5555) and the whole build chain runs
+in the api container. Check Settings → MCP & Tools → Add-ons → Flutter SDK:
+
+- Card shows the SDK version → chain is ready; nothing to install.
+- Card shows "Set up" → tell the user to click it (it downloads ~2 GB,
+  root-free, into ~/.yuika; needs their confirmation, not yours).
+
+Build + install + QA loop on the server (all through adb, the device is
+already connected):
+
+1. `flutter build apk --debug` in the project workspace (first run downloads
+   gradle deps; warn the user it takes minutes).
+2. Install on the device: emulator_install with
+   `build/app/outputs/flutter-apk/app-debug.apk` (it targets the connected
+   redroid device automatically), or plain `adb -s <serial> install -r <apk>`.
+3. Launch and QA: screenshot + uiautomator dump through the emulator tools,
+   same as a local AVD.
+
+A literal interactive `flutter run` (hot reload) is for the user's desktop
+(local emulator); on the server use the build-install-QA loop above — it
+produces the same outcome for agent-driven work without an attached session.
+Release builds still go through GitHub Actions (never on the server).
 ## Web build
 
 `flutter build web --release`, then attach `build/web` as a zip artifact or

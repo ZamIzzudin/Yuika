@@ -72,7 +72,10 @@ WORKDIR /app
 # ca-certificates eksplisit: gh (binary Go) memakai CA sistem — tanpa ini
 # download Node tetap jalan (Node bundle CA sendiri) tapi gh auth login gagal
 # "x509: certificate signed by unknown authority" (ditemukan di VPS user).
-RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 make g++ git ca-certificates && rm -rf /var/lib/apt/lists/*
+# xz-utils/unzip/zip: prasyarat resmi Flutter SDK linux (tar.xz + artifact)
+# dan unzip mempercepat jalur ekstraksi zip emulator (fallback pure-node
+# tetap ada).
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 make g++ git ca-certificates xz-utils unzip zip && rm -rf /var/lib/apt/lists/*
 
 # uv untuk server MCP berbasis uvx (git, time), binary tunggal, tanpa python image
 # (mcp-server-git/GitPython butuh binary git sistem, lihat paket di atas)

@@ -77,6 +77,7 @@ import { updateEnvFile } from "./env-file.js";
 import { env } from "./env.js";
 import { findUvx, installUv } from "./mcp/uv.js";
 import { ghStatus, installGh, syncGhFromMcp, findGithubMcpToken } from "./mcp/gh.js";
+import { flutterStatus, startFlutterSetup, getFlutterSetup } from "./flutter/sdk.js";
 import { buildModelRouter, loadModelOverrides, saveModelOverride } from "./model-router.js";
 import { smokeModel } from "./provider/smoke.js";
 import type { ModelSmokeResult } from "@yuika/contracts";
@@ -1616,6 +1617,14 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
     ghSyncFromMcp: async () => syncGhFromMcp(paths.mcpConfigPath, paths.workspacePath),
     /** Ada token MCP GitHub? (kehadiran saja — token tidak pernah keluar core). */
     ghMcpTokenPresent: () => Boolean(findGithubMcpToken(paths.mcpConfigPath, paths.workspacePath)),
+    // ---- Flutter SDK (build + run di redroid server-side, D154) ----
+    /** Status flutter: installed/path/version (PATH lokal atau managed). */
+    flutterCheck: async () => flutterStatus(),
+    /** Mulai job setup build chain (flutter + JDK + build-tools). Job di-poll
+     *  lewat flutterCheck; hanya untuk linux server (win/mac pakai PATH). */
+    flutterSetupStart: () => startFlutterSetup(),
+    /** Snapshot job setup flutter (null bila belum pernah dijalankan). */
+    flutterJob: () => getFlutterSetup(),
  // ---- Memory manager ----
     /** Baca dokumen memori (header dibuat bila belum ada). */
     readMemory: (scope: "user" | "project", projectId?: string | null) =>

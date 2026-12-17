@@ -14,6 +14,7 @@ import { registerVaultRoutes } from "./routes/vault.js";
 import { registerProjectRoutes } from "./routes/projects.js";
 import { registerDungeonRoutes } from "./routes/dungeons.js";
 import { registerMcpRoutes } from "./routes/mcp.js";
+import { registerFlutterRoutes } from "./routes/flutter.js"; // D154: Flutter SDK server-side (redroid build chain)
 import { registerMemoryRoutes } from "./routes/memory.js";
 import { registerPersonaRoutes } from "./routes/personas.js";
 import { registerDesignRoutes } from "./routes/design.js";
@@ -93,6 +94,7 @@ export function buildApp(rt?: YuiRuntime, opts?: { settingsDeps?: SettingsDeps }
   registerProjectRoutes(app, getRt);
   registerDungeonRoutes(app, getRt);
   registerMcpRoutes(app, getRt);
+  registerFlutterRoutes(app, getRt); // D154: Flutter build chain server-side
   registerMemoryRoutes(app, getRt);
   registerPersonaRoutes(app, getRt);
   registerDesignRoutes(app, getRt); // P2-DSN-3: tab Design (embed viewer)

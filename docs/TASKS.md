@@ -2236,3 +2236,22 @@ Bug report user berikutnya: "setup failed: adb not detected after install; run s
 4) Test: makeZip kini menulis external attrs (mode per entry); test baru restore-permission (skipIf win32 — chmodSync di windows cuma read-only flag, CI ubuntu yang menjalankan); fix header central makeZip yang kehilangan field internal-attrs (44 byte, ext nyasar ke offset 42).
 
 Regresi: vitest core 586 passed | 20 skipped (1 skip baru = test mode linux-only); typecheck fresh; web build hijau.
+## D154 - Flutter build chain server-side (flutter run di redroid) + redroid Android 16
+
+User: "saya mau flutter run server side untuk emulator android" (koreksi dari web). Rantai build server-side = pola installer root-free D149/D150/D151:
+
+1) packages/core/src/flutter/sdk.ts: flutterHome (YUI_FLUTTER_HOME utk test), flutterCandidates (managed ~/.yuika/flutter/bin + PATH), flutterStatus (cache 30 dtk, --version), parseFlutterManifest (releases_linux.json → stable via current_release.hash), installFlutterLinux (manifest → tar.xz → tar -xJf cwd-relative → ~/.yuika/flutter → chmod 0755 bin — pelajaran D153), job setup 4 langkah [flutter, java (reuse D149 installJava, skip bila ada), android (cmdline-tools + sdkmanager platform-tools+build-tools/platforms 35+36 — API 36 match redroid Android 16), verify (--version + flutter config --android-sdk)]. Deps ter-inject penuh utk test.
+
+2) setup.ts: installJava/installCmdlineTools/runSdkmanager kini di-export (reuse lintas modul).
+
+3) API: routes/flutter.ts GET/POST /api/flutter/sdk (status+job; POST start job, 409 bila running); runtime.ts wiring flutterCheck/flutterSetupStart/flutterJob; app.ts register.
+
+4) McpPanel: card "Flutter SDK" (checking/installed+version/job steps+log/error+Try again/hosted Set Up konfirmasi ~700MB+JDK+1GB/local hint flutter.dev), poll 15 dtk + 3 dtk saat job.
+
+5) Skill flutter-build: section server-side (card check → build apk --debug → emulator_install ke redroid → QA screenshot/uiautomator; flutter run interaktif = desktop lokal; release tetap Actions).
+
+6) Dockerfile api: + xz-utils unzip zip (prasyarat resmi Flutter linux tar.xz).
+
+7) redroid di SEMUA compose + EMULATOR.md: 14.0.0-latest → 16.0.0-latest (Android 16, snapshot 250627 — verifikasi tag Docker Hub; API 36 match SDK build chain).
+
+Test: flutter-sdk.test.ts 6/6 (manifest parse, candidates, install layout+cleanup, job ok+guard already, job fail). Regresi: core 592 passed | 20 skipped; typecheck fresh; web build hijau.
