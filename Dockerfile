@@ -69,7 +69,10 @@ CMD ["node", "apps/web/server.js"]
 FROM node:24-bookworm-slim AS api
 WORKDIR /app
 
-RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 make g++ git && rm -rf /var/lib/apt/lists/*
+# ca-certificates eksplisit: gh (binary Go) memakai CA sistem — tanpa ini
+# download Node tetap jalan (Node bundle CA sendiri) tapi gh auth login gagal
+# "x509: certificate signed by unknown authority" (ditemukan di VPS user).
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 make g++ git ca-certificates && rm -rf /var/lib/apt/lists/*
 
 # uv untuk server MCP berbasis uvx (git, time), binary tunggal, tanpa python image
 # (mcp-server-git/GitPython butuh binary git sistem, lihat paket di atas)

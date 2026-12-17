@@ -1477,3 +1477,10 @@ Verifikasi: emulator-remote 7/7, core 586, typecheck, web build, e2e emulator 2/
 Keputusan user: redroid default AKTIF (bukan commented) di traefik/prod/ghcr/with-portal; dev = profile android (binder).
 Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catatan di komentar.
 
+
+## Batch D152 - fix self-hosted setup (user VPS bug report)
+
+- setup.ts: verifikasi ekstraksi via isi staging (bug resolve-as-success run() + tar GNU) di platform-tools + cmdline-tools; unzipMini fallback terakhir.
+- Dockerfile api: + ca-certificates (gh/Go x509 TLS di node slim).
+- test: CRC_TABLE indexed fix.
+

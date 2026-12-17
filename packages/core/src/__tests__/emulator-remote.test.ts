@@ -126,7 +126,7 @@ describe("unzipMini (D151)", () => {
   })();
   const crc32 = (b: Buffer): number => {
     let c = 0xffffffff;
-    for (const byte of b) c = CRC_TABLE[(c ^ byte) & 0xff] ^ (c >>> 8);
+    for (const byte of b) c = (CRC_TABLE[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8);
     return (c ^ 0xffffffff) >>> 0;
   };
   const u16 = (v: number) => Buffer.from([v & 0xff, (v >> 8) & 0xff]);

@@ -490,29 +490,33 @@ async function installPlatformTools(deps: { fetchZip?: () => Promise<Buffer> } =
   fs.rmSync(staging, { recursive: true, force: true });
   fs.mkdirSync(staging, { recursive: true });
   // Ekstrak: unzip → tar bsdtar → unzipMini (pure node, container slim).
+  // CATATAN: run() mem-resolve command yang exit != 0 tapi punya output
+  // (dipakai langkah sdkmanager) — GNU tar di container slim gagal baca zip
+  // DENGAN output "This does not look like a tar archive" dan dianggap
+  // sukses. Karena itu keberhasilan ekstraksi diverifikasi dari isi staging
+  // (folder platform-tools ada), bukan dari exit code.
+  const inner = path.join(staging, "platform-tools");
   if (isWin()) {
     await run(
       "powershell",
       ["-NoProfile", "-Command", `Expand-Archive -Force -Path "${zipPath}" -DestinationPath "${staging}"`],
       { timeoutMs: 2 * 60_000 },
-    ).catch(() => unzipMini(data, staging));
+    ).catch(() => undefined);
   } else {
-    let ok = false;
     try {
       await run("unzip", ["-q", zipPath, "-d", staging], { timeoutMs: 2 * 60_000 });
-      ok = true;
     } catch {
+      /* fallback di bawah */
+    }
+    if (!fs.existsSync(inner)) {
       try {
         await run("tar", ["-xf", zipPath, "-C", staging], { timeoutMs: 2 * 60_000 });
-        ok = true;
       } catch {
-        unzipMini(data, staging);
-        ok = true;
+        /* fallback di bawah */
       }
     }
-    if (!ok) throw new Error("extraction failed");
   }
-  const inner = path.join(staging, "platform-tools");
+  if (!fs.existsSync(inner)) unzipMini(data, staging);
   if (!fs.existsSync(inner)) throw new Error("platform-tools archive layout unexpected (no platform-tools/ folder)");
   const dest = path.join(root, "platform-tools");
   fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -536,25 +540,35 @@ async function installCmdlineTools(): Promise<string> {
   const buf = Buffer.from(await res.arrayBuffer());
   fs.writeFileSync(zipPath, buf);
   setLog(`downloaded command-line tools ${total ? `${(total / 1024 / 1024).toFixed(0)} MB` : `${(buf.length / 1024 / 1024).toFixed(0)} MB`}`);
-  // Ekstrak (win: Expand-Archive; unix: unzip → fallback tar bsdtar).
+  // Ekstrak (win: Expand-Archive; unix: unzip → fallback tar → unzipMini).
+  // Sama seperti platform-tools: verifikasi lewat isi staging (run() bisa
+  // resolve exit != 0 dengan output; tar GNU gagal baca zip dengan output).
   const staging = path.join(tmp, "cmdline-tools-extract");
   fs.rmSync(staging, { recursive: true, force: true });
   fs.mkdirSync(staging, { recursive: true });
+  const inner = path.join(staging, "cmdline-tools");
   if (isWin()) {
     await run(
       "powershell",
       ["-NoProfile", "-Command", `Expand-Archive -Force -Path "${zipPath}" -DestinationPath "${staging}"`],
       { timeoutMs: 5 * 60_000 },
-    );
+    ).catch(() => undefined);
   } else {
     try {
       await run("unzip", ["-q", zipPath, "-d", staging], { timeoutMs: 5 * 60_000 });
     } catch {
-      await run("tar", ["-xf", zipPath, "-C", staging], { timeoutMs: 5 * 60_000 });
+      /* fallback di bawah */
+    }
+    if (!fs.existsSync(inner)) {
+      try {
+        await run("tar", ["-xf", zipPath, "-C", staging], { timeoutMs: 5 * 60_000 });
+      } catch {
+        /* fallback di bawah */
+      }
     }
   }
+  if (!fs.existsSync(inner)) unzipMini(buf, staging);
   // Zip berisi cmdline-tools/ → jadikan sdk/cmdline-tools/latest.
-  const inner = path.join(staging, "cmdline-tools");
   if (!fs.existsSync(inner)) throw new Error("command-line tools archive layout unexpected (no cmdline-tools/ folder)");
   const dest = path.join(root, "cmdline-tools");
   fs.mkdirSync(path.dirname(dest), { recursive: true });

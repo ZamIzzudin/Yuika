@@ -2215,3 +2215,14 @@ Deployment user ternyata pakai docker-compose.traefik.yml (Dokploy + Traefik lab
 ## D151-d - redroid aktif di SEMUA compose (keputusan user: jangan pilih-pilih)
 
 User menolak default-commented ("masih anda comment tolol, terapkan di semua compose") — redroid kini service AKTIF di semua compose self-hosted: docker-compose.traefik.yml, docker-compose.prod.yml, deploy/docker-compose.ghcr.yml, deploy/docker-compose.with-portal.yml (env YUI_EMULATOR_REMOTE + HOME /data + volume redroid-data). docker-compose.yml (dev): sama tapi service di-profile `android` (mesin dev win/mac tidak punya binder linux — COMPOSE_PROFILES=android untuk mengaktifkan); docker-compose.smoke.yml = file override, mewarisi base. Konsekuensi jujur: host TANPA binder → container redroid restart-loop (tidak mem-block api, tidak ada depends_on) — catat di komentar compose + EMULATOR.md; hentikan/hapus bila server tidak dipakai untuk QA Android. Semua file lolos `docker compose config --quiet`.
+## D152 - fix setup self-hosted: ekstraksi zip + gh TLS (bug report user VPS)
+
+Dua bug nyata dari deployment user (Dokploy + traefik compose + redroid):
+
+1) "setup failed: platform-tools archive layout unexpected (no platform-tools/ folder)" — run() di setup.ts MEM-RESOLVE command exit != 0 yang punya output (hack untuk langkah sdkmanager `--list`). Di container slim: `unzip` tidak ada (ENOENT → reject, ok), tapi `tar` GNU GAGAL membaca zip DENGAN output stderr ("This does not look like a tar archive") → resolve-as-success → unzipMini tidak pernah dipanggil → staging kosong → layout error. Fix: keberhasilan ekstraksi diverifikasi dari ISI staging (existsSync folder inner) setelah tiap metode; unzipMini jadi fallback terakhir di kedua jalur (win + unix). Diterapkan ke installPlatformTools DAN installCmdlineTools (pola sama). unzipMini sendiri tervalidasi terhadap zip platform-tools ASLI Google (12 entri, adb ELF 11 MB utuh).
+
+2) "error validating token: Get https://api.github.com/: tls ... x509: certificate signed by unknown authority" (gh auth login --with-token di card gh) — gh = binary Go memakai CA store SISTEM; image node:24-bookworm-slim tidak memasang ca-certificates (Node bundling CA Mozilla sendiri → download platform-tools/gh tarball jalan normal, hanya binary Go yang gagal). Fix: Dockerfile target api menambah `ca-certificates` eksplisit di apt install (butuh rebuild image).
+
+3) Fix kecil: emulator-remote.test.ts crc32 — CRC_TABLE[...] possibly undefined (noUncheckedIndexedAccess) → ?? 0.
+
+Regresi: vitest core 586 passed | 19 skipped; typecheck turbo FRESH (--force) hijau; web build hijau.
