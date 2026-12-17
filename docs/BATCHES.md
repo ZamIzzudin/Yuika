@@ -1336,3 +1336,18 @@ Tool design_update_shape: zod union interaction + scroll + deskripsi pola (open 
 Skill design-canvas-basics: seksi Prototyping di-rewrite dengan pola-pola.
 
 Verifikasi: unit proto-interaction 5/5; e2e design-proto-rich 1/1 (scroll wheel, sheet open/backdrop-close, toggle 2x, hover popover auto-close, navigate slide-left + kelas anim); regresi design suite 9/9; core vitest 526 passed | 19 skipped; typecheck 6/6; web build hijau.
+
+## Batch D142 - Emulator mobile dijahit ke Studio (tapflow, selective adoption)
+
+Request user: lengkapi mobile dev env dengan emulator; pakai tapflow (clone lokal) tapi TIDAK dashboard-nya - hanya konsep emulator yang dijahit; relay tetap boleh container/proses terpisah.
+
+Arsitektur (selektif):
+- Tapflow relay + agent (adb/scrcpy/simulator) = infra terpisah self-hosted, ws://localhost:4000. Tidak digabung ke image Yuika.
+- packages/core/src/emulator/envelope.ts: subset protokol tapflow - envelope biner stream (magic TFFE v1, flags H264/keyframe/audio, u64 timestamps), splitNalUnits Annex-B, codec string avc1.PPCCLL, AVCDecoderConfigurationRecord, access unit AVCC, tipe pesan WS (agents:list/session:start/device:boot/shutdown/input:*/watch:start + inbound subset). Export path @yuika/core/emulator.
+- apps/web/src/components/emulatorDecoder.ts: EmulatorDecoder - H.264 (WebCodecs, configure lazy saat IDR pertama, rebuild saat SPS berganti) + JPEG (createImageBitmap) ke kanvas 2D; audio di-skip.
+- apps/web/src/components/EmulatorTab.tsx: tab Emulator - hook WS (reconnect 2 dtk, binaryType arraybuffer, gate keyframe mid-GOP), daftar device per agent (Use/Watch/Shutdown), lifecycle join-boot-ready-terminated, input pointer -> touch (koordinat ternormalisasi), key control, tombol Home/Back, field Type text (input:type), watch read-only (chip), fps meter, URL relay override via localStorage.
+- Tab placement: WorkspaceTab emulator di TaskDrawer; gate persona operator/coder di page.tsx (tab list + fallback chat).
+- MCP katalog: entri tapflow (npx -y @tapflowio/mcp-server; env TAPFLOW_RELAY_URL/TAPFLOW_TOKEN opsional; kategori mobile; risk tinggi) + pengetahuan persona yui-operator + test install mcp-install.test.ts.
+- Yang TIDAK diambil dari tapflow: dashboard UI, auth/team, runs/app-center, capture/comment, audio/clipboard/posture/pinch, decoder WASM fallback.
+
+Verifikasi: unit emulator-envelope 4/4; core vitest 531 passed; mcp-install 5/5; e2e emulator 1/1 (mock relay in-process port 3410: daftar device, boot+ready, stream JPEG envelope TFFE terdecode ke kanvas 1x1, input touch/button terkirim, watch read-only); turbo typecheck 6/6; web build hijau.

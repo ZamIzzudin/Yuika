@@ -9,7 +9,8 @@
     "./project/diff": "./src/project/diff.ts",
     "./project/files": "./src/project/files.ts",
     "./design": "./src/design/index.ts",
-    "./design/client": "./src/design/client.ts"
+    "./design/client": "./src/design/client.ts",
+    "./emulator": "./src/emulator/envelope.ts"
   },
   "scripts": {
     "test": "vitest run",

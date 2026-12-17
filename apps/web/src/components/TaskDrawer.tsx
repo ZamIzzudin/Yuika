@@ -34,6 +34,7 @@ import { WorkflowStepsCard } from "./WorkflowStepsCard";
 import { ProjectDashboardView } from "./ProjectDashboard";
 import { WorkshopPanel } from "./WorkshopPanel";
 import { TerminalFullTab } from "./TerminalFullTab";
+import { EmulatorTab } from "./EmulatorTab";
 import { TeamSetupView } from "./TeamSetupView";
 import {
   Button,
@@ -69,6 +70,7 @@ export type WorkspaceTab =
   | "board"
   | "design"
   | "terminal"
+  | "emulator"
   | "config";
 
 /** Delegasi live untuk org-chart Tim (dari event delegation.* sesi aktif). */
@@ -1065,6 +1067,9 @@ export function ProjectTabs({
       {loaded && activeTab === "terminal" && (
         <TerminalFullTab project={{ id: project.id, name: project.name }} />
       )}
+      {/* D142: konsep emulator tapflow dijahit ke Studio (viewer native,
+          tanpa dashboard tapflow; relay + agent jalan terpisah). */}
+      {loaded && activeTab === "emulator" && <EmulatorTab />}
 
       {treeOpen && (
         <div

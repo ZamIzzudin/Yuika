@@ -34,6 +34,27 @@ describe("install MCP dari katalog (overlay user)", () => {
     expect(user.mcpServers.fetch?.args).toContain("@kazuph/mcp-fetch");
   });
 
+  it("tapflow (D142): install tanpa env sukses (default relay lokal); env relay + token tertulis", () => {
+    const ws = tmpWorkspace();
+    // tanpa env: env optional, deklarasi tetap valid
+    const { name, decl } = installFromCatalog(ws, "tapflow", {});
+    expect(name).toBe("tapflow");
+    expect(decl.command).toBe("npx");
+    expect(decl.args).toContain("@tapflowio/mcp-server");
+    expect(readUserConfig(ws).mcpServers.tapflow?.env).toBeUndefined();
+
+    // dengan env: keduanya tertulis apa adanya
+    const ws2 = tmpWorkspace();
+    installFromCatalog(ws2, "tapflow", {
+      TAPFLOW_RELAY_URL: "ws://tapflow.internal:4000",
+      TAPFLOW_TOKEN: "tf_tok",
+    });
+    expect(readUserConfig(ws2).mcpServers.tapflow?.env).toEqual({
+      TAPFLOW_RELAY_URL: "ws://tapflow.internal:4000",
+      TAPFLOW_TOKEN: "tf_tok",
+    });
+  });
+
   it("env required kosong → error; terisi → tertulis (tanpa nilai kosong)", () => {
     const ws = tmpWorkspace();
     expect(() => installFromCatalog(ws, "github", {})).toThrow(/GITHUB_PERSONAL_ACCESS_TOKEN/);

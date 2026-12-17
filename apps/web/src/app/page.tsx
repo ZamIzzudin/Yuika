@@ -1143,6 +1143,9 @@ export default function Home() {
   const activeId = active?.id ?? "";
   const showTerminalTab = activeId === "yui-coder" || activeId === "yui-operator";
   const showDesignTab = activeId === "yui-designer";
+  // D142: tab Emulator (mobile dev env) - milik operator/coder yang
+  // mengendalikan emulator via MCP tapflow + user menonton/berinteraksi.
+  const showEmulatorTab = activeId === "yui-operator" || activeId === "yui-coder";
   const showTaskTab = activeId === "yui-planner" || activeId === "yui-conductor";
   const showTeamTab =
     activeId === "yui-conductor" || activeId === "yui-planner" || activeId === "yui-operator";
@@ -1152,9 +1155,10 @@ export default function Home() {
       design: showDesignTab,
       board: showTaskTab,
       team: showTeamTab,
+      emulator: showEmulatorTab,
     };
     if (mainTab in gate && !gate[mainTab as WorkspaceTab]) setMainTab("chat");
-  }, [mainTab, showTerminalTab, showDesignTab, showTaskTab, showTeamTab]);
+  }, [mainTab, showTerminalTab, showDesignTab, showTaskTab, showTeamTab, showEmulatorTab]);
 
   async function send(text: string) {
     if (!sessionId) return;
@@ -1586,6 +1590,9 @@ export default function Home() {
                               ...(showDesignTab ? [{ id: "design", label: "Design" }] : []),
                               ...(showTerminalTab
                                 ? [{ id: "terminal", label: "Terminal" }]
+                                : []),
+                              ...(showEmulatorTab
+                                ? [{ id: "emulator", label: "Emulator" }]
                                 : []),
                               { id: "config", label: "Config" },
                             ] as const)
