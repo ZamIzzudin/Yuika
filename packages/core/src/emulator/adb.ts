@@ -146,6 +146,41 @@ export async function listDevices(): Promise<AndroidDevice[]> {
   return parseDevicesL(out).filter((d) => d.state === "device" || d.state === "offline");
 }
 
+/** Target remote Android container (D151, pola layak CDP chromium): env
+ *  YUI_EMULATOR_REMOTE = host[:port] (default 5555) — container redroid
+ *  sendiri di compose, api terhubung via `adb connect` di network docker. */
+export function remoteAndroid(): string | null {
+  const v = process.env.YUI_EMULATOR_REMOTE?.trim();
+  if (!v) return null;
+  return v.includes(":") ? v : `${v}:5555`;
+}
+
+/** `adb connect <host:port>` — idempoten ("already connected" juga ok).
+ *  Return true kalau koneksi berhasil/udah ada. */
+export async function adbConnect(hostport: string): Promise<boolean> {
+  try {
+    const out = await adb(["connect", hostport], { timeoutMs: 10_000 });
+    return /connected|already/i.test(out);
+  } catch {
+    return false;
+  }
+}
+
+/** Pastikan device remote online (auto-connect kalau belum); null kalau mati.
+ *  Dipanggil dari poll devices() — container yang sedang boot = null dulu. */
+export async function ensureRemoteDevice(): Promise<AndroidDevice | null> {
+  const target = remoteAndroid();
+  if (!target) return null;
+  const list = await listDevices().catch(() => [] as AndroidDevice[]);
+  const found = list.find((d) => d.id === target && d.state === "device");
+  if (found) return found;
+  if (await adbConnect(target)) {
+    const now = await listDevices().catch(() => [] as AndroidDevice[]);
+    return now.find((d) => d.id === target && d.state === "device") ?? null;
+  }
+  return null;
+}
+
 /** `emulator -list-avds` → nama AVD. Error (SDK hilang) → []. */
 export async function listAvds(): Promise<string[]> {
   const r = await execBin(emulatorPath(), ["-list-avds"], 15_000);
@@ -256,8 +291,14 @@ export async function launchApp(serial: string, pkg: string): Promise<string> {
   return out.trim();
 }
 
-/** Shutdown emulator (adb emu kill); device fisik → tidak (no-op aman). */
+/** Shutdown emulator (adb emu kill); device remote (D151) → disconnect
+ *  (container-nya tetap jalan — kelola lewat compose); device fisik → no-op aman. */
 export async function shutdown(serial: string): Promise<void> {
+  const remote = remoteAndroid();
+  if (remote && serial === remote) {
+    await adb(["disconnect", serial], { timeoutMs: 15_000 });
+    return;
+  }
   if (!/^emulator-\d+$/.test(serial)) {
     throw new Error(`${serial} is not an emulator; refusing device shutdown (unplug it instead)`);
   }

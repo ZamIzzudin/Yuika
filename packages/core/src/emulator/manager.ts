@@ -11,6 +11,7 @@
 import { moduleLogger } from "../logger.js";
 import {
   listDevices, listAvds, launchAvd, waitForBoot, screencap, inputText, kvmAvailable,
+  remoteAndroid, ensureRemoteDevice,
   keyEvent, swipe, installApk, launchApp, shutdown as adbShutdown,
   uiDump, type AndroidDevice,
 } from "./adb.js";
@@ -63,6 +64,9 @@ class EmulatorManager {
   // ── daftar device / avd ──────────────────────────────────────────────
   async devices(): Promise<EmuDeviceInfo[]> {
     try {
+      // D151: remote Android container (redroid) — auto adb connect SEBELUM
+      // listing, device jadi bagian daftar seperti emulator lokal (pola CDP).
+      if (remoteAndroid()) await ensureRemoteDevice().catch(() => null);
       const devices = await listDevices();
       const known = new Set(this.states.keys());
       for (const d of devices) {

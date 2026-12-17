@@ -1454,3 +1454,14 @@ Card gh masih gate-hosted padahal workspace server = repo ada di server; loop CI
 - Compose referensi: HOME=/data + devices /dev/kvm (commented); EMULATOR.md self-hosted section.
 
 Verifikasi: gh-install 11/11, core 579, typecheck, web build, e2e emulator 2/2.
+
+## Batch D151 - redroid: remote Android container
+
+VPS tanpa KVM tidak bisa QEMU; redroid = Android asli di container (binder kernel, bukan KVM) — pola CDP chromium.
+
+- adb: remoteAndroid()/adbConnect/ensureRemoteDevice; shutdown remote = disconnect.
+- manager: auto adb connect di poll devices → redroid muncul & usable (stack QA tak berubah).
+- setup remote: platform-tools saja (12 MB, root-free); ekstraktor unzipMini pure-Node fallback.
+- Card: branch remote (Set Up ringan / connected / offline); compose referensi + EMULATOR.md.
+
+Verifikasi: emulator-remote 7/7, core 586, typecheck, web build, e2e emulator 2/2.

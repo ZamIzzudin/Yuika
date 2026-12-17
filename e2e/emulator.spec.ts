@@ -36,9 +36,12 @@ test("D143: Emulator window — device list, Use + JPEG stream, input tap/button
   await expect(win).toBeVisible();
   await expect(page.getByText("Fake Pixel 8")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(/emulator-5554/)).toBeVisible();
+  // D151: device remote (redroid) ikut daftar — auto adb connect di poll.
+  await expect(page.getByText(/redroid:5555/)).toBeVisible();
 
   // 2. Use → subscribe → stream JPEG 1x1 terdecode ke kanvas.
-  await page.getByRole("button", { name: "Use", exact: true }).click();
+  // (fake-adb men-list emulator-5554 lebih dulu — device redroid kedua.)
+  await page.getByRole("button", { name: "Use", exact: true }).first().click();
   const canvas = page.getByRole("img", { name: "Emulator screen Fake Pixel 8" });
   await expect(canvas).toBeVisible({ timeout: 15_000 });
   await expect
@@ -79,9 +82,9 @@ test("D144: add-on card — Settings > MCP & Tools shows emulator ready + Open E
   await page.getByRole("button", { name: "MCP & Tools" }).click();
   const card = page.getByText("Android emulator", { exact: true });
   await expect(card).toBeVisible();
-  // Env e2e memasang fake adb + fake emulator (dengan AVD fake-pixel) →
-  // status ready + tombol Open Emulator dari card.
-  await expect(page.getByText(/ready, 1 AVD/)).toBeVisible({ timeout: 15_000 });
+  // Env e2e memasang fake adb + fake emulator (AVD fake-pixel) + remote
+  // container D151 (YUI_EMULATOR_REMOTE) → card status mode remote.
+  await expect(page.getByText(/ready \(remote container redroid:5555, online\)/)).toBeVisible({ timeout: 15_000 });
   // D148: card GitHub CLI (add-on, env fake gh) ter-install + signed in.
   await expect(page.getByText("GitHub CLI", { exact: true })).toBeVisible();
   await expect(page.getByText(/gh version 2.0.0-test \(fake\) signed in/)).toBeVisible({ timeout: 15_000 });

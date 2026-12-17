@@ -119,9 +119,12 @@ export {
   cancelEmulatorSetup,
   getEmulatorSetup,
   findJava,
+  platformToolsUrl,
+  unzipMini,
   DEFAULT_AVD,
   type EmuEnvStatus,
   type EmuSetupJob,
   type EmuSetupStep,
 } from "./emulator/setup.js";
+export { remoteAndroid, adbConnect, ensureRemoteDevice } from "./emulator/adb.js";
 export { isHostedDeployment } from "./hosted.js";

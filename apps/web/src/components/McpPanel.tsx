@@ -71,6 +71,10 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
     kvm?: boolean;
     /** Deployment hosted (web server/container) — copy disesuaikan, setup tetap ditawarkan bila KVM ada. */
     hosted?: boolean;
+    /** D151: target remote Android container (redroid) host:port — null = lokal AVD. */
+    remote?: string | null;
+    /** Container remote ter-connect + online. */
+    remoteOnline?: boolean;
   }
   interface EmuJob {
     running: boolean;
@@ -506,9 +510,10 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
                 <>
                   <small className="flex items-center gap-1.5 text-caption text-secondary">
                     <Check size={12} weight="bold" aria-hidden className="text-success" />{" "}
-                    ready, {emuStatus.avds.length} AVD(s)
-                    {emuStatus.sdkInstalled ? ", one-click SDK" : ""
-                    }
+                    {emuStatus.remote
+                      ? `ready (remote container ${emuStatus.remote}, ${emuStatus.remoteOnline ? "online" : "offline"})`
+                      : `ready, ${emuStatus.avds.length} AVD(s)
+                    ${emuStatus.sdkInstalled ? ", one-click SDK" : ""}`}
                   </small>
                   {onOpenEmulator && (
                     <Button size="sm" onClick={onOpenEmulator}>
@@ -528,12 +533,24 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
               ) : emuConfirm ? (
                 <>
                   <small className="flex-1 text-caption leading-5 text-secondary">
-                    <b>Set up the Android emulator?</b> Installs JDK 17 (Temurin,
-                    if missing), the Android SDK (platform-tools, emulator,
-                    android-35 system image) into{" "}
-                    <code className="font-mono">~/.yuika/android-sdk</code>{" "}
-                    and creates the <code className="font-mono">yuika-phone</code>{" "}
-                    AVD. About 2 GB of downloads, 5-15 minutes.
+                    {emuStatus.remote ? (
+                      <>
+                        <b>Install adb for the remote container?</b> Downloads
+                        platform-tools (~12 MB) into{" "}
+                        <code className="font-mono">~/.yuika/android-sdk</code>. The
+                        Android container <code className="font-mono">{emuStatus.remote}</code>{" "}
+                        runs as its own service — no JDK, SDK or KVM needed.
+                      </>
+                    ) : (
+                      <>
+                        <b>Set up the Android emulator?</b> Installs JDK 17 (Temurin,
+                        if missing), the Android SDK (platform-tools, emulator,
+                        android-35 system image) into{" "}
+                        <code className="font-mono">~/.yuika/android-sdk</code>{" "}
+                        and creates the <code className="font-mono">yuika-phone</code>{" "}
+                        AVD. About 2 GB of downloads, 5-15 minutes.
+                      </>
+                    )}
                   </small>
                   <Button size="sm" variant="primary" onClick={() => void startEmuSetup()}>
                     Yes, set up
@@ -542,6 +559,27 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
                     Cancel
                   </Button>
                 </>
+              ) : emuStatus.remote ? (
+                !emuStatus.adb ? (
+                  <>
+                    <small className="flex-1 text-caption leading-5 text-dim">
+                      Remote Android container <code className="font-mono">{emuStatus.remote}</code>
+                      (redroid); this machine just needs adb. One-time setup
+                      installs platform-tools (~12 MB), no JDK or SDK.
+                    </small>
+                    <Button size="sm" onClick={() => setEmuConfirm(true)}>
+                      Set up
+                    </Button>
+                  </>
+                ) : emuStatus.remoteOnline ? (
+                  <small className="flex-1 text-caption text-success">
+                    Remote Android container {emuStatus.remote} connected; use it from the Android tab.
+                  </small>
+                ) : (
+                  <small className="flex-1 text-caption leading-5 text-dim">
+                    adb ready; remote container {emuStatus.remote} offline; check the redroid service.
+                  </small>
+                )
               ) : emuStatus.hosted && emuStatus.kvm === false ? (
                 <small className="flex-1 text-caption leading-5 text-secondary">
                   This server has no <code className="font-mono">/dev/kvm</code> —

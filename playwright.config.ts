@@ -74,6 +74,10 @@ export default defineConfig({
         FAKE_GH_AUTH: "ok",
         YUI_EMULATOR_NO_SCRCPY: "1",
         YUI_EMULATOR_FPS: "10",
+        // D151: remote Android container (redroid ala CDP chromium) — device
+        // remote tampil di daftar + card status mode remote.
+        YUI_EMULATOR_REMOTE: "redroid:5555",
+        FAKE_ADB_REMOTE: "redroid:5555",
         FAKE_ADB_LOG: path.resolve("e2e/.tmp/emu-input.log"),
         // P2-STU-4 e2e: server halaman lokal (loopback) di-allow eksplisit
         YUI_BROWSER_ALLOW: "127.0.0.1",

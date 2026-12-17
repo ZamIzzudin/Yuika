@@ -132,3 +132,40 @@ Tanpa KVM, card menampilkan pesan mount `/dev/kvm` (boot di-guard fail-fast
 dengan pesan yang sama). gh CLI (D150) tidak butuh KVM — tarball root-free ke
 `~/.yuika/gh`, login via sync PAT server MCP GitHub (card "Sign in via MCP
 token"), loop CI Actions jalan di workspace server.
+
+## Remote Android container (D151, redroid)
+
+Untuk server TANPA KVM (VPS cloud umum tidak mengekspos nested virt): jalankan
+Android ASLI di container redroid — service sendiri di compose, pola sama
+dengan chromium CDP (`YUI_SCREEN_CDP_URL`). api terhubung via `adb connect`
+di network docker; mirror scrcpy, input, install APK, QA semuanya tetap
+jalan lewat lapisan adb yang sama.
+
+Prasyarat host (satu kali, di VPS):
+
+```
+sudo apt install -y linux-modules-extra-$(uname -r)
+sudo modprobe binder_linux        # cek: grep binder /proc/filesystems
+```
+
+Compose:
+
+```yaml
+  api:
+    environment:
+      YUI_EMULATOR_REMOTE: redroid:5555
+
+  redroid:
+    image: redroid/redroid:14.0.0-latest
+    privileged: true
+    volumes:
+      - redroid-data:/data
+    command:
+      - androidboot.redroid_width=720
+      - androidboot.redroid_height=1280
+```
+
+Card Android di Settings > MCP & Tools mendeteksi mode remote: Set Up hanya
+memasang platform-tools (adb, ±12 MB, root-free) — tanpa JDK, SDK, AVD,
+atau KVM. Device `redroid:5555` otomatis muncul di daftar device emulator
+(auto adb connect per poll) dan dipakai seperti emulator lokal.

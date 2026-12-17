@@ -121,6 +121,19 @@ services:
     networks:
       - edge
 
+  # D151: Android QA self-hosted TANPA KVM (redroid = Android asli di
+  # container, share kernel host; butuh binder di host: modprobe binder_linux).
+  # Commented default — uncomment bila host tidak punya /dev/kvm.
+  # Set YUI_EMULATOR_REMOTE=redroid:5555 di service api.
+  # redroid:
+  #   image: redroid/redroid:14.0.0-latest
+  #   privileged: true
+  #   volumes:
+  #     - redroid-data:/data
+  #   command:
+  #     - androidboot.redroid_width=720
+  #     - androidboot.redroid_height=1280
+
 volumes:
   yui-data:
   caddy-data:

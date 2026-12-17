@@ -18,9 +18,10 @@
 import { spawn, execFile, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
+import zlib from "node:zlib";
 import path from "node:path";
 import { moduleLogger } from "../logger.js";
-import { adbPath, emulatorPath, execBin, sdkRoot, detectSdkRoot, androidHomeEnv, kvmAvailable } from "./adb.js";
+import { adbPath, emulatorPath, execBin, sdkRoot, detectSdkRoot, androidHomeEnv, kvmAvailable, remoteAndroid, ensureRemoteDevice } from "./adb.js";
 
 const log = moduleLogger("emulator:setup");
 
@@ -57,7 +58,12 @@ export interface EmuEnvStatus {
   avds: string[];
   /** KVM tersedia (linux server/container — prasyarat boot emulator). */
   kvm: boolean;
-  /** adb hidup + minimal satu AVD → emulator siap dipakai. */
+  /** Target remote Android container (D151, redroid ala CDP chromium): env
+   *  YUI_EMULATOR_REMOTE host:port — null kalau mode lokal AVD. */
+  remote: string | null;
+  /** Container remote ter-connect + online (adb devices state device). */
+  remoteOnline: boolean;
+  /** adb hidup + (mode remote ATAU minimal satu AVD) → siap dipakai. */
   ready: boolean;
 }
 
@@ -123,6 +129,9 @@ export async function emulatorEnvStatus(): Promise<EmuEnvStatus> {
   if (statusCache && Date.now() - statusCache.at < 5_000) return statusCache.value;
   const j = await findJava();
   const adbOk = await probeAdb();
+  const remote = remoteAndroid();
+  let remoteOnline = false;
+  if (remote && adbOk) remoteOnline = (await ensureRemoteDevice().catch(() => null)) !== null;
   const sdkInstalled = fs.existsSync(path.join(sdkRoot(), "cmdline-tools"));
   let avds: string[] = [];
   if (adbOk) {
@@ -138,7 +147,9 @@ export async function emulatorEnvStatus(): Promise<EmuEnvStatus> {
     sdkRoot: detectSdkRoot() ?? sdkRoot(),
     avds,
     kvm: kvmAvailable(),
-    ready: adbOk && avds.length > 0,
+    remote,
+    remoteOnline,
+    ready: adbOk && (remote !== null || avds.length > 0),
   };
   statusCache = { at: Date.now(), value };
   return value;
@@ -175,7 +186,7 @@ export interface EmuSetupJob {
 interface SetupDeps {
   /** Deteksi java → null kalau tidak ada (default: findJava). */
   findJava?: () => Promise<{ path: string; version: string } | null>;
-  /** Install JDK Temurin 17 (default: winget/brew; linux → throw hint). */
+  /** Install JDK Temurin 17 (default: winget/brew; linux → tarball D149). */
   installJava?: () => Promise<string>;
   /** Download + ekstrak cmdline-tools ke sdkRoot/cmdline-tools/latest. */
   installCmdlineTools?: () => Promise<string>;
@@ -183,6 +194,10 @@ interface SetupDeps {
   runSdkmanager?: (packages: string[]) => Promise<string>;
   /** avdmanager create avd. */
   createAvd?: () => Promise<string>;
+  /** D151 remote (redroid): install adb saja (platform-tools ±12 MB). */
+  installPlatformTools?: () => Promise<string>;
+  /** D151 remote: download zip platform-tools (default: fetch). Dipakai test. */
+  fetchZip?: () => Promise<Buffer>;
 }
 
 let job: EmuSetupJob | null = null;
@@ -196,17 +211,24 @@ export function getEmulatorSetup(): EmuSetupJob | null {
 export function startEmulatorSetup(deps?: SetupDeps): { ok: boolean; already?: boolean } {
   if (job?.running) return { ok: false, already: true };
   cancelled = false;
+  // D151: mode remote (redroid ala CDP chromium) — adb saja, tanpa JDK/SDK/KVM.
+  const remote = remoteAndroid();
   job = {
     running: true,
     startedAt: Date.now(),
     finishedAt: null,
-    steps: [
-      { id: "java", label: "Java (JDK 17, Temurin)", status: "pending" },
-      { id: "cmdline", label: "Android command-line tools", status: "pending" },
-      { id: "sdk", label: "SDK: platform-tools, emulator, system image (android-35)", status: "pending" },
-      { id: "avd", label: "AVD: yuika-phone (pixel_8)", status: "pending" },
-      { id: "verify", label: "Verify: adb + emulator + AVD", status: "pending" },
-    ],
+    steps: remote
+      ? [
+          { id: "platform-tools", label: "adb (platform-tools, ~12 MB)", status: "pending" },
+          { id: "verify", label: "Verify: adb + remote container", status: "pending" },
+        ]
+      : [
+          { id: "java", label: "Java (JDK 17, Temurin)", status: "pending" },
+          { id: "cmdline", label: "Android command-line tools", status: "pending" },
+          { id: "sdk", label: "SDK: platform-tools, emulator, system image (android-35)", status: "pending" },
+          { id: "avd", label: "AVD: yuika-phone (pixel_8)", status: "pending" },
+          { id: "verify", label: "Verify: adb + emulator + AVD", status: "pending" },
+        ],
     logTail: "",
     error: null,
   };
@@ -239,6 +261,28 @@ function setLog(tail: string): void {
 
 async function runJob(deps: SetupDeps): Promise<void> {
   try {
+    // D151: mode remote — hanya adb (platform-tools), lalu verify container.
+    if (remoteAndroid()) {
+      step("platform-tools")!.status = "running";
+      const out = await (deps.installPlatformTools ?? (() => installPlatformTools({ fetchZip: deps.fetchZip })))();
+      step("platform-tools")!.status = "ok";
+      step("platform-tools")!.detail = out.slice(0, 120);
+      step("verify")!.status = "running";
+      const adbOk = await probeAdb();
+      if (!adbOk) throw new Error("adb not detected after install; run setup again");
+      const dev = await ensureRemoteDevice().catch(() => null);
+      step("verify")!.status = "ok";
+      step("verify")!.detail = dev
+        ? `adb ok; remote container ${remoteAndroid()} connected`
+        : `adb ok; container ${remoteAndroid()} offline (starts when ready)`;
+      if (job) {
+        job.running = false;
+        job.finishedAt = Date.now();
+        job.logTail = "remote setup done";
+      }
+      invalidateEmulatorEnvCache();
+      return;
+    }
     // 1. java
     step("java")!.status = "running";
     const j = await (deps.findJava ?? findJava)();
@@ -371,6 +415,112 @@ async function installJava(): Promise<string> {
   const j = await findJava();
   if (!j) throw new Error("JDK extracted but java not detected at ~/.yuika/java — run setup again");
   return `Temurin 17 ready at ${j.path}`;
+}
+
+// ── D151: platform-tools saja (mode remote redroid) ──────────────────────
+
+/** URL zip platform-tools resmi per-OS (±12 MB, berisi platform-tools/). */
+export function platformToolsUrl(): string {
+  const p = process.platform === "win32" ? "windows" : process.platform === "darwin" ? "darwin" : "linux";
+  return `https://dl.google.com/android/repository/platform-tools-latest-${p}.zip`;
+}
+
+/** Ekstraktor ZIP minimal pure-Node (STORE + DEFLATE) — fallback terakhir
+ *  kalau `unzip`/`tar`-bsdtar tidak ada di container slim. Guard traversal. */
+export function unzipMini(zip: Buffer, destDir: string): void {
+  // EOCD dari ekor (komentar maks 64 KB).
+  const tailStart = Math.max(0, zip.length - 66_000);
+  let eocd = -1;
+  for (let i = zip.length - 22; i >= tailStart; i--) {
+    if (zip.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error("unzipMini: EOCD not found (not a zip?)");
+  const count = zip.readUInt16LE(eocd + 10);
+  const cdOff = zip.readUInt32LE(eocd + 16);
+  let p = cdOff;
+  for (let i = 0; i < count; i++) {
+    if (zip.readUInt32LE(p) !== 0x02014b50) throw new Error(`unzipMini: central directory entry ${i} bad`);
+    const method = zip.readUInt16LE(p + 10);
+    const compSize = zip.readUInt32LE(p + 20);
+    const nameLen = zip.readUInt16LE(p + 28);
+    const extraLen = zip.readUInt16LE(p + 30);
+    const commentLen = zip.readUInt16LE(p + 32);
+    const lho = zip.readUInt32LE(p + 42);
+    const name = zip.toString("utf8", p + 46, p + 46 + nameLen);
+    p += 46 + nameLen + extraLen + commentLen;
+    const clean = name.replace(/\\/g, "/");
+    if (clean.startsWith("/") || clean.split("/").includes("..")) {
+      throw new Error(`unzipMini: unsafe entry ${name}`);
+    }
+    if (clean.endsWith("/")) {
+      fs.mkdirSync(path.join(destDir, ...clean.split("/").filter(Boolean)), { recursive: true });
+      continue;
+    }
+    // Local header: 30 + nama + extra (bisa beda dari central).
+    if (zip.readUInt32LE(lho) !== 0x04034b50) throw new Error(`unzipMini: local header bad for ${name}`);
+    const lNameLen = zip.readUInt16LE(lho + 26);
+    const lExtraLen = zip.readUInt16LE(lho + 28);
+    const data = zip.subarray(lho + 30 + lNameLen + lExtraLen, lho + 30 + lNameLen + lExtraLen + compSize);
+    const out = method === 0 ? Buffer.from(data) : zlib.inflateRawSync(data);
+    const dest = path.join(destDir, ...clean.split("/"));
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, out);
+  }
+}
+
+/** Download platform-tools → ekstrak ke ~/.yuika/android-sdk/platform-tools
+ *  (mini root — adbPath() otomatis menemukannya). Root-free, tanpa JDK. */
+async function installPlatformTools(deps: { fetchZip?: () => Promise<Buffer> } = {}): Promise<string> {
+  const root = sdkRoot();
+  const tmp = path.join(os.homedir(), ".yuika", "tmp");
+  fs.mkdirSync(tmp, { recursive: true });
+  const zipPath = path.join(tmp, "platform-tools.zip");
+  setLog("downloading platform-tools (~12 MB)…");
+  const buf =
+    deps.fetchZip
+      ? await deps.fetchZip()
+      : await (async () => {
+          const res = await fetch(platformToolsUrl());
+          if (!res.ok) throw new Error(`download failed: ${res.status} ${platformToolsUrl()}`);
+          return Buffer.from(await res.arrayBuffer());
+        })();
+  const data = buf;
+  fs.writeFileSync(zipPath, data);
+  const staging = path.join(tmp, "platform-tools-extract");
+  fs.rmSync(staging, { recursive: true, force: true });
+  fs.mkdirSync(staging, { recursive: true });
+  // Ekstrak: unzip → tar bsdtar → unzipMini (pure node, container slim).
+  if (isWin()) {
+    await run(
+      "powershell",
+      ["-NoProfile", "-Command", `Expand-Archive -Force -Path "${zipPath}" -DestinationPath "${staging}"`],
+      { timeoutMs: 2 * 60_000 },
+    ).catch(() => unzipMini(data, staging));
+  } else {
+    let ok = false;
+    try {
+      await run("unzip", ["-q", zipPath, "-d", staging], { timeoutMs: 2 * 60_000 });
+      ok = true;
+    } catch {
+      try {
+        await run("tar", ["-xf", zipPath, "-C", staging], { timeoutMs: 2 * 60_000 });
+        ok = true;
+      } catch {
+        unzipMini(data, staging);
+        ok = true;
+      }
+    }
+    if (!ok) throw new Error("extraction failed");
+  }
+  const inner = path.join(staging, "platform-tools");
+  if (!fs.existsSync(inner)) throw new Error("platform-tools archive layout unexpected (no platform-tools/ folder)");
+  const dest = path.join(root, "platform-tools");
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.rmSync(dest, { recursive: true, force: true });
+  fs.renameSync(inner, dest);
+  fs.rmSync(staging, { recursive: true, force: true });
+  fs.rmSync(zipPath, { force: true });
+  return "platform-tools ready at ~/.yuika/android-sdk/platform-tools";
 }
 
 async function installCmdlineTools(): Promise<string> {

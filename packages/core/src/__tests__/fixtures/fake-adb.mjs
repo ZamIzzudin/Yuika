@@ -12,6 +12,17 @@ import fs from "node:fs";
 
 const LOG = process.env.FAKE_ADB_LOG;
 const SERIAL = process.env.FAKE_ADB_SERIAL ?? "emulator-5554";
+// State connect lintas spawn: file (pola fake-gh state) — setiap adb() call
+// spawn proses fake baru, variabel in-process tidak bertahan.
+const STATE = process.env.FAKE_ADB_STATE;
+function readState() {
+  if (!STATE) return null;
+  try { return fs.readFileSync(STATE, "utf8").trim() || null; } catch { return null; }
+}
+function writeState(v) {
+  if (!STATE) return;
+  try { v ? fs.writeFileSync(STATE, v) : fs.rmSync(STATE, { force: true }); } catch { }
+}
 
 const JPEG_1x1 = Buffer.from(
   "/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD3+iiigD//2Q==",
@@ -119,9 +130,26 @@ if (args[0] === "--serve") {
   srv.on("error", (e) => { log(`serve error: ${e.message}`); process.exit(1); });
   setTimeout(() => process.exit(0), 25_000); // keep-alive + self-exit pendek (hindari stale)
 } else if (args[0] === "devices") {
-  outThen(
-    `List of devices attached\n${SERIAL}\tdevice usb:1-1 product:sdk_gphone64_x86_64 model:Fake_Pixel_8 device:emu64xa\n\n`,
-  );
+  // D151: remote serial (redroid-style host:port) ditampilkan bila di-set /
+  // sudah pernah di-connect di process ini (state in-proses).
+  const remote = process.env.FAKE_ADB_REMOTE ?? readState();
+  const lines = [`${SERIAL}\tdevice usb:1-1 product:sdk_gphone64_x86_64 model:Fake_Pixel_8 device:emu64xa`];
+  if (remote) lines.push(`${remote}\tdevice product:redroid_model model:Redroid_Container device:generic`);
+  outThen(`List of devices attached\n${lines.join("\n")}\n\n`);
+} else if (args[0] === "connect") {
+  // D151: adb connect host:port — ok bila target sama dengan remote ekspresit
+  // (FAKE_ADB_REMOTE / YUI_EMULATOR_REMOTE); selain itu refused.
+  const target = args[1] ?? "";
+  const want = process.env.FAKE_ADB_REMOTE ?? process.env.YUI_EMULATOR_REMOTE ?? "127.0.0.1:5555";
+  if (target && (target === want || want.includes(target) || target.startsWith("127.0.0.1"))) {
+    writeState(target);
+    outThen(`connected to ${target}\n`);
+  } else {
+    outThen(`cannot connect to ${target}: Connection refused\n`, 1);
+  }
+} else if (args[0] === "disconnect") {
+  writeState(null);
+  outThen(`disconnected ${args[1] ?? ""}\n`);
 } else if (args[0] === "-s") {
   const rest = args.slice(2);
   if (rest[0] === "shell") {
