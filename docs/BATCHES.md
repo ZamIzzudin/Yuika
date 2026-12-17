@@ -1465,3 +1465,9 @@ VPS tanpa KVM tidak bisa QEMU; redroid = Android asli di container (binder kerne
 - Card: branch remote (Set Up ringan / connected / offline); compose referensi + EMULATOR.md.
 
 Verifikasi: emulator-remote 7/7, core 586, typecheck, web build, e2e emulator 2/2.
+
+## Batch D151-b - parity traefik compose
+
+- traefik.yml: HOME + YUI_EMULATOR_REMOTE + redroid service/volume (commented) — parity D149-D151.
+- Fix: devices: comment-only = null → invalid compose; prod.yml juga. Kedua file tervalidasi.
+

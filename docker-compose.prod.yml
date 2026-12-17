@@ -88,11 +88,8 @@ services:
       # volume /data, selamat lintas redeploy. Tanpa ini, hasil Set Up card
       # (±2 GB) hilang setiap kali image di-rebuild.
       HOME: /data
-    devices:
-      # Android QA self-hosted (D149): emulator x86_64 butuh KVM.
-      # HANYA bila host punya /dev/kvm (ls /dev/kvm). Tanpa KVM: biarkan
-      # commented — card emulator akan menampilkan pesan jelas.
-      # - /dev/kvm:/dev/kvm
+    # (alternatif D149: emulator klasik butuh devices /dev/kvm di host —
+    #  banyak VPS cloud tidak punya; jangan tambahkan tanpa `ls /dev/kvm`.)
     volumes:
       - yui-data:/data
       # Deploy key for the updater (read-only). Mount is skipped when the
