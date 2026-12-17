@@ -737,6 +737,8 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
   }, [file, page, fitView]);
 
   // D109: export PNG halaman aktif / ZIP semua halaman (2x scale).
+  // D140: ZIP terstruktur — full canvas per halaman + tiap screen + tiap
+  // komponen (frame non-root) sebagai PNG tersendiri.
   const [exporting, setExporting] = useState(false);
   const doExportPng = useCallback(async () => {
     if (!file || !page) return;
@@ -754,8 +756,8 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
     if (!file) return;
     setExporting(true);
     try {
-      const name = await exportFileZip(file);
-      toastOk(`Exported ${name} (${file.pages.length} pages)`);
+      const r = await exportFileZip(file);
+      toastOk(`Exported ${r.name} (${r.pages} pages, ${r.screens} screens, ${r.components} components)`);
     } catch {
       toastErr("Export failed, try again");
     } finally {
@@ -2071,7 +2073,7 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
         <Button
           variant="ghost"
           className="!px-2 !py-1"
-          title="Export all pages as a ZIP of PNGs"
+          title="Export ZIP: full canvas, every screen, and every component (2x PNGs)"
           aria-label="Export all pages as ZIP"
           disabled={!file || file.pages.length === 0 || exporting}
           onClick={() => void doExportZip()}

@@ -27,8 +27,8 @@ function absPos(shape: DesignShape, page: DesignPage): { x: number; y: number } 
   return { x, y };
 }
 
-/** Bounding box semua shape terlihat di halaman (world coords). */
-function pageBox(page: DesignPage): { x: number; y: number; w: number; h: number } {
+/** Bounding box subtree dari shape terlihat (world coords). */
+function boxOfRoots(page: DesignPage, roots: string[]): { x: number; y: number; w: number; h: number } {
   let x0 = Infinity;
   let y0 = Infinity;
   let x1 = -Infinity;
@@ -45,12 +45,17 @@ function pageBox(page: DesignPage): { x: number; y: number; w: number; h: number
       if (ch) walk(ch);
     }
   };
-  for (const id of page.roots) {
+  for (const id of roots) {
     const s = page.shapes[id];
     if (s) walk(s);
   }
   if (x0 === Infinity || x1 < x0 || y1 < y0) return { x: 0, y: 0, w: 320, h: 240 };
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+/** Bounding box semua shape terlihat di halaman (world coords). */
+function pageBox(page: DesignPage): { x: number; y: number; w: number; h: number } {
+  return boxOfRoots(page, page.roots);
 }
 
 function drawIconOrPlaceholder(
@@ -251,7 +256,7 @@ function drawShapeExport(
   }
 }
 
-/** Render 1 halaman ke canvas offscreen pada scale 2x (retina enak dilihat). */
+/** Render SATU halaman ke canvas offscreen pada scale 2x (retina enak dilihat). */
 export async function renderPageCanvas(
   file: DesignFile,
   page: DesignPage,
@@ -271,6 +276,29 @@ export async function renderPageCanvas(
     const s = page.shapes[id];
     if (s) drawShapeExport(ctx, s, page);
   }
+  return cv;
+}
+
+/** D140: render SATU shape (subtree) ke canvas offscreen, crop ke bbox
+ * subtree-nya. Luar shape transparan (PNG alpha) — cocok untuk aset:
+ * screen punya background fill sendiri, komponen punya fill frame-nya. */
+export async function renderShapeCanvas(
+  file: DesignFile,
+  page: DesignPage,
+  shapeId: string,
+  scale = 2,
+): Promise<HTMLCanvasElement> {
+  await prerenderPageAssets(file, page);
+  const shape = page.shapes[shapeId];
+  if (!shape) throw new Error("shape not found");
+  const box = boxOfRoots(page, [shapeId]);
+  const cv = document.createElement("canvas");
+  cv.width = Math.max(1, Math.round(box.w * scale));
+  cv.height = Math.max(1, Math.round(box.h * scale));
+  const ctx = cv.getContext("2d");
+  if (!ctx) throw new Error("canvas 2d unavailable");
+  ctx.setTransform(scale, 0, 0, scale, -box.x * scale, -box.y * scale);
+  drawShapeExport(ctx, shape, page);
   return cv;
 }
 
@@ -384,35 +412,96 @@ function download(blob: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
 
+/** Encode canvas → PNG bytes. */
+async function canvasPng(cv: HTMLCanvasElement): Promise<Uint8Array> {
+  const blob = await new Promise<Blob | null>((res) => cv.toBlob(res, "image/png"));
+  if (!blob) throw new Error("failed to encode PNG");
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
 /** Export SATU halaman aktif sebagai PNG (scale 2x). */
 export async function exportPagePng(file: DesignFile, page: DesignPage): Promise<string> {
   const cv = await renderPageCanvas(file, page, 2);
-  const blob = await new Promise<Blob | null>((res) => cv.toBlob(res, "image/png"));
-  if (!blob) throw new Error("failed to encode PNG");
+  const data = await canvasPng(cv);
   const name = `${slug(file.name)}-${slug(page.name)}.png`;
-  download(blob, name);
+  download(new Blob([data.buffer as ArrayBuffer], { type: "image/png" }), name);
   return name;
 }
 
-/** Export SEMUA halaman file sebagai ZIP berisi PNG per halaman. */
-export async function exportFileZip(file: DesignFile): Promise<string> {
+export interface ExportZipResult {
+  name: string;
+  pages: number;
+  screens: number;
+  components: number;
+}
+
+/** D140: export seluruh file sebagai ZIP terstruktur (2x PNG tiap item):
+ * - <NN>-<halaman>/full.png         → full canvas halaman (semua konten)
+ * - <NN>-<halaman>/screens/…        → tiap root (layar) sebagai satu PNG
+ * - <NN>-<halaman>/components/…     → tiap frame non-root (komponen) satu
+ *   PNG, diawali nama layar pemiliknya (grup visual saat diekstrak).
+ * Item hidden dilewati. Nama unik (dedup -2, -3, …). */
+export async function exportFileZip(file: DesignFile): Promise<ExportZipResult> {
   const entries: { name: string; data: Uint8Array }[] = [];
-  let i = 1;
-  for (const page of file.pages) {
-    const cv = await renderPageCanvas(file, page, 2);
-    const blob = await new Promise<Blob | null>((res) => cv.toBlob(res, "image/png"));
-    if (!blob) throw new Error("failed to encode PNG");
-    const data = new Uint8Array(await blob.arrayBuffer());
-    const base = `${String(i).padStart(2, "0")}-${slug(page.name)}`;
-    let name = `${base}.png`;
+  const used = new Set<string>();
+  const unique = (base: string): string => {
+    let name = base;
     let n = 2;
-    while (entries.some((e) => e.name === name)) name = `${base}-${n++}.png`;
-    entries.push({ name, data });
-    i++;
+    while (used.has(name)) name = `${base.replace(/\.png$/, "")}-${n++}.png`;
+    used.add(name);
+    return name;
+  };
+  let screens = 0;
+  let components = 0;
+  let pi = 0;
+  for (const page of file.pages) {
+    pi++;
+    const pdir = `${String(pi).padStart(2, "0")}-${slug(page.name)}`;
+    // full canvas halaman
+    entries.push({
+      name: unique(`${pdir}/full.png`),
+      data: await canvasPng(await renderPageCanvas(file, page, 2)),
+    });
+    // per screen: tiap root halaman
+    let si = 0;
+    for (const rootId of page.roots) {
+      const root = page.shapes[rootId];
+      if (!root || root.hidden) continue;
+      si++;
+      screens++;
+      const name = unique(`${pdir}/screens/${String(si).padStart(2, "0")}-${slug(root.name)}.png`);
+      entries.push({ name, data: await canvasPng(await renderShapeCanvas(file, page, rootId, 2)) });
+    }
+    // per komponen: semua frame non-root (DFS, urutan anak; termasuk frame
+    // bersarang di dalam komponen lain). Diawali nama layar pemilik.
+    const compFrames: { id: string; rootName: string }[] = [];
+    const collect = (rootName: string, s: DesignShape): void => {
+      if (!hasKids(s)) return;
+      for (const c of s.children) {
+        const ch = page.shapes[c];
+        if (!ch) continue;
+        if (ch.type === "frame" && !ch.hidden) compFrames.push({ id: ch.id, rootName });
+        collect(rootName, ch);
+      }
+    };
+    for (const rootId of page.roots) {
+      const root = page.shapes[rootId];
+      if (root && !root.hidden) collect(root.name, root);
+    }
+    let ci = 0;
+    for (const comp of compFrames) {
+      ci++;
+      components++;
+      const compShape = page.shapes[comp.id]!;
+      const name = unique(
+        `${pdir}/components/${String(ci).padStart(2, "0")}-${slug(comp.rootName)}--${slug(compShape.name)}.png`,
+      );
+      entries.push({ name, data: await canvasPng(await renderShapeCanvas(file, page, comp.id, 2)) });
+    }
   }
   if (entries.length === 0) throw new Error("no pages to export");
   const zip = zipStore(entries);
   const name = `${slug(file.name)}.zip`;
   download(new Blob([zip.buffer as ArrayBuffer], { type: "application/zip" }), name);
-  return name;
+  return { name, pages: file.pages.length, screens, components };
 }

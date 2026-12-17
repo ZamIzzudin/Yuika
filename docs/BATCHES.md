@@ -1294,3 +1294,22 @@ Implementasi DesignCanvas.tsx:
 e2e design-marquee.spec.ts (2 test, file seed 3 kartu dalam layar): marquee pilih 2 komponen + multi-move (verifikasi via state file JSON autosave: delta card1 == card2, card3 tak tersentuh - lebih deterministik daripada piksel karena bbox warna terdistorsi overlap z-order; catatan: drag jauh memicu auto-parent D92 menest kartu ke kartu lain bila pusatnya masuk bounds - behavior lama yang benar) + klik tak me-reset seleksi; Space+drag pan + cursor-grab + drag kosong tanpa space tidak mem-pan.
 
 Regresi: design-canvas + dbg-design + design-radius 6/6; typecheck 6/6; web build hijau.
+
+## Batch D140 - Export ZIP terstruktur (full canvas + screens + komponen)
+
+Request user: export zip buat full canvas dan per frame/screen; per komponen juga.
+
+Struktur ZIP baru (sebelumnya flat PNG per halaman):
+
+  <nama-file>.zip
+  NN-<halaman>/full.png                      full canvas halaman (bg halaman)
+  NN-<halaman>/screens/NN-<nama>.png         tiap root (layar), crop bbox subtree, transparan di luar
+  NN-<halaman>/components/NN-<layar>--<nama>.png  tiap frame non-root (DFS, termasuk nested), prefix nama layar pemilik
+
+Detail:
+
+1. designExport.ts: boxOfRoots(page, roots) generic (pageBox = boxOfRoots(roots)); renderShapeCanvas = renderer subtree crop bbox dengan alpha transparan (aset siap pakai); canvasPng encode helper; dedup nama unik; hidden shape dilewati; exportFileZip return { name, pages, screens, components }.
+2. DesignCanvas.tsx: toast hitung item (pages, screens, components); title button di-update (EN).
+3. e2e/design-export.spec.ts: seed 1 layar + 3 kartu komponen; verifikasi download via event; ZIP store di-parse manual (EOCD/central/local) di Node; assert struktur nama, magic PNG, dimensi IHDR (2x scale); regression tombol PNG halaman.
+
+Verifikasi: design-export 1/1; regresi design-canvas + dbg-design + design-radius + design-marquee 8/8; typecheck 6/6; web build hijau.
