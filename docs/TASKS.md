@@ -2226,3 +2226,13 @@ Dua bug nyata dari deployment user (Dokploy + traefik compose + redroid):
 3) Fix kecil: emulator-remote.test.ts crc32 — CRC_TABLE[...] possibly undefined (noUncheckedIndexedAccess) → ?? 0.
 
 Regresi: vitest core 586 passed | 19 skipped; typecheck turbo FRESH (--force) hijau; web build hijau.
+## D153 - fix D152 lanjutan: adb 0644 pasca-unzipMini (exec bit hilang)
+
+Bug report user berikutnya: "setup failed: adb not detected after install; run setup again". D152 memperbaiki ekstraksi (staging terisi), tapi unzipMini menulis file dengan mode default 0644 — bit executable hilang → spawn adb EACCES → probeAdb gagal. Zip asli Google menyimpan mode unix di central directory external attributes (terverifikasi: adb 0o755, NOTICE.txt 0o644, mke2fs.conf 0o644). Fix:
+
+1) unzipMini: baca external attributes (offset p+38) → chmod unix mode (mode 0 = zip dibuat windows → default). Terapkan setelah writeFileSync.
+2) installPlatformTools: chmodTree(dest, 0o755) belt-and-braces (zip tanpa unix attrs / rename lintas device).
+3) installCmdlineTools: chmodTree sama (sdkmanager/avdmanager butuh +x).
+4) Test: makeZip kini menulis external attrs (mode per entry); test baru restore-permission (skipIf win32 — chmodSync di windows cuma read-only flag, CI ubuntu yang menjalankan); fix header central makeZip yang kehilangan field internal-attrs (44 byte, ext nyasar ke offset 42).
+
+Regresi: vitest core 586 passed | 20 skipped (1 skip baru = test mode linux-only); typecheck fresh; web build hijau.

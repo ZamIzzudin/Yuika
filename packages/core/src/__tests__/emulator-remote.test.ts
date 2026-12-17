@@ -131,7 +131,7 @@ describe("unzipMini (D151)", () => {
   };
   const u16 = (v: number) => Buffer.from([v & 0xff, (v >> 8) & 0xff]);
   const u32 = (v: number) => Buffer.from([v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >> 24) & 0xff]);
-  const makeZip = (entries: { name: string; data: Buffer; deflate?: boolean }[]): Buffer => {
+  const makeZip = (entries: { name: string; data: Buffer; deflate?: boolean; mode?: number }[]): Buffer => {
     const locals: Buffer[] = [];
     const centrals: Buffer[] = [];
     let offset = 0;
@@ -144,9 +144,11 @@ describe("unzipMini (D151)", () => {
         data = zlib.deflateRawSync(e.data);
       }
       const crc = crc32(e.data);
+      // External attributes: 16 bit atas = unix mode (0o755 utk biner).
+      const ext = (0o100000 | (e.mode ?? 0o644)) * 0x10000;
       const lh = Buffer.concat([u32(0x04034b50), u16(20), u16(0), u16(method), u16(0), u16(0), u32(crc), u32(data.length), u32(e.data.length), u16(name.length), u16(0)]);
       locals.push(Buffer.concat([lh, name, data]));
-      const ch = Buffer.concat([u32(0x02014b50), u16(20), u16(20), u16(0), u16(method), u16(0), u16(0), u32(crc), u32(data.length), u32(e.data.length), u16(name.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(offset)]);
+      const ch = Buffer.concat([u32(0x02014b50), u16(20), u16(20), u16(0), u16(method), u16(0), u16(0), u32(crc), u32(data.length), u32(e.data.length), u16(name.length), u16(0), u16(0), u16(0), u16(0), u32(ext), u32(offset)]);
       centrals.push(Buffer.concat([ch, name]));
       offset += lh.length + name.length + data.length;
     }
@@ -169,6 +171,30 @@ describe("unzipMini (D151)", () => {
       expect(fs.readFileSync(path.join(dest, "platform-tools", "adb"), "utf8")).toContain("adb");
       expect(fs.readFileSync(path.join(dest, "platform-tools", "bin", "fastboot"), "utf8")).toBe("fastboot-bin");
       expect(() => setup.unzipMini(Buffer.from("not a zip at all"), dest)).toThrow(/EOCD/);
+    } finally {
+      fs.rmSync(dest, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === "win32")("restore permission unix dari external attributes (adb 0o755)", async () => {
+    // D152 follow-up: unzipMini dulu menulis 0644 — adb tidak executable →
+    // "adb not detected after install" di container linux. Zip asli Google
+    // menyimpan mode (adb 755, NOTICE.txt 644) di external attributes.
+    // catatan: fs.chmodSync di Windows hanya mengubah read-only flag —
+    // assertion bit exec hanya bermakna di linux/macOS (CI jalan ubuntu).
+    const setup = await import("../emulator/setup.js");
+    const zip = makeZip([
+      { name: "platform-tools/", data: Buffer.alloc(0) },
+      { name: "platform-tools/adb", data: Buffer.from("#!/bin/sh\necho adb\n"), deflate: true, mode: 0o755 },
+      { name: "platform-tools/NOTICE.txt", data: Buffer.from("notice"), mode: 0o644 },
+    ]);
+    const dest = fs.mkdtempSync(path.join(os.tmpdir(), "zip-d152-mode-"));
+    try {
+      setup.unzipMini(zip, dest);
+      const adbMode = fs.statSync(path.join(dest, "platform-tools", "adb")).mode & 0o777;
+      const txtMode = fs.statSync(path.join(dest, "platform-tools", "NOTICE.txt")).mode & 0o777;
+      expect(adbMode & 0o111).not.toBe(0); // executable bit ada
+      expect(txtMode & 0o111).toBe(0); // file biasa tetap non-exec
     } finally {
       fs.rmSync(dest, { recursive: true, force: true });
     }

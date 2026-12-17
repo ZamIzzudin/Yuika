@@ -1484,3 +1484,10 @@ Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catat
 - Dockerfile api: + ca-certificates (gh/Go x509 TLS di node slim).
 - test: CRC_TABLE indexed fix.
 
+
+## Batch D153 - unzipMini exec bit
+
+- unzipMini: restore unix mode dari external attributes (adb 755).
+- chmodTree 0o755 di platform-tools + cmdline-tools pasca-rename.
+- makeZip test: external attrs + test mode skipIf win32.
+

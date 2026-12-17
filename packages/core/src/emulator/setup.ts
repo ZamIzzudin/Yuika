@@ -346,6 +346,24 @@ async function runJob(deps: SetupDeps): Promise<void> {
 
 // ── Implementasi default tiap langkah ────────────────────────────────
 
+function chmodTree(dir: string, mode: number): void {
+  try {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) chmodTree(p, mode);
+      else if (e.isFile()) {
+        try {
+          fs.chmodSync(p, mode);
+        } catch {
+          /* best effort per file */
+        }
+      }
+    }
+  } catch {
+    /* best effort */
+  }
+}
+
 function run(cmd: string, args: string[], opts: { timeoutMs: number; stdin?: string[] }): Promise<string> {
   return new Promise((resolve, reject) => {
     const { cmd: c, pre } = cmd.endsWith(".js") || cmd.endsWith(".mjs") || cmd.endsWith(".cjs")
@@ -446,6 +464,10 @@ export function unzipMini(zip: Buffer, destDir: string): void {
     const extraLen = zip.readUInt16LE(p + 30);
     const commentLen = zip.readUInt16LE(p + 32);
     const lho = zip.readUInt32LE(p + 42);
+    // External attributes (unix): 16 bit atas = mode (mis. adb 0o755 di
+    // zip platform-tools Google). Tanpa restore, fs.writeFileSync membuat
+    // 0644 — adb tidak executable → EACCES saat spawn di container.
+    const extAttrs = zip.readUInt32LE(p + 38);
     const name = zip.toString("utf8", p + 46, p + 46 + nameLen);
     p += 46 + nameLen + extraLen + commentLen;
     const clean = name.replace(/\\/g, "/");
@@ -465,6 +487,16 @@ export function unzipMini(zip: Buffer, destDir: string): void {
     const dest = path.join(destDir, ...clean.split("/"));
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, out);
+    // Restore permission unix kalau zip menyimpannya (mode 0 = dibuat di
+    // windows/FAT → biarkan default).
+    const unixMode = (extAttrs >>> 16) & 0o777;
+    if (unixMode !== 0) {
+      try {
+        fs.chmodSync(dest, unixMode);
+      } catch {
+        /* best effort */
+      }
+    }
   }
 }
 
@@ -522,6 +554,10 @@ async function installPlatformTools(deps: { fetchZip?: () => Promise<Buffer> } =
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.rmSync(dest, { recursive: true, force: true });
   fs.renameSync(inner, dest);
+  // Belt-and-braces: pastikan biner executable — ekstraksi bisa menurunkan
+  // mode (zip tanpa unix attrs / fs.rename lintas device). adb 0644 =
+  // EACCES saat spawn (D152 bug "adb not detected after install").
+  chmodTree(dest, 0o755);
   fs.rmSync(staging, { recursive: true, force: true });
   fs.rmSync(zipPath, { force: true });
   return "platform-tools ready at ~/.yuika/android-sdk/platform-tools";
@@ -575,6 +611,8 @@ async function installCmdlineTools(): Promise<string> {
   fs.rmSync(dest, { recursive: true, force: true });
   fs.mkdirSync(dest, { recursive: true });
   fs.renameSync(inner, path.join(dest, "latest"));
+  // sdkmanager/avdmanager harus executable — sama seperti platform-tools.
+  chmodTree(path.join(dest, "latest"), 0o755);
   fs.rmSync(staging, { recursive: true, force: true });
   try {
     fs.rmSync(zipPath, { force: true });
