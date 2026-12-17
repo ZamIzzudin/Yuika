@@ -14,7 +14,7 @@ import type { WebSocket } from "ws";
 import { WebSocketServer } from "ws";
 import { z } from "zod";
 import type { EmuSubscriber, EmuServerMsg, EmuInputMsg } from "@yuika/core";
-import { getEmulator, emulatorEnvStatus, startEmulatorSetup, cancelEmulatorSetup, getEmulatorSetup } from "@yuika/core";
+import { getEmulator, emulatorEnvStatus, startEmulatorSetup, cancelEmulatorSetup, getEmulatorSetup, isHostedDeployment } from "@yuika/core";
 import { bearerToken } from "./auth.js";
 import { validateToken, authUserCount } from "../auth/store.js";
 import { moduleLogger } from "@yuika/core";
@@ -43,6 +43,8 @@ export function registerEmulatorRoutes(app: FastifyInstance): void {
   app.get("/api/emulator/setup", async () => ({
     status: await emulatorEnvStatus(),
     job: getEmulatorSetup(),
+    // D148-fix: deployment hosted → card tidak menawarkan setup machine-local.
+    hosted: isHostedDeployment(),
   }));
 
   app.post("/api/emulator/setup", async (req, reply) => {

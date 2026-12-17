@@ -2179,3 +2179,12 @@ Implementasi: (1) core packages/core/src/mcp/gh.ts — ghStatus (deteksi PATH/ov
 Eksekusi nyata: gh 2.108.0 ter-install di mesin user via winget (log .tmp-gh-install.log) — card akan menampilkan installed via fallback path absolut tanpa restart dev server.
 
 Test: gh-install.test.ts 9/9 (deteksi+version+auth ok/no, cache 30 dtk, gh tidak ada, kandidat OS, ghLoginWithToken stdin state-file, findGithubMcpToken overlay/tanpa-server, syncGhFromMcp synced/no-token/gh-not-installed); fixture fake-gh.mjs (--version, auth status via FAKE_GH_AUTH atau state file FAKE_GH_STATE, login --with-token stdin). e2e D144 test diperluas: card "GitHub CLI" + "gh version 2.0.0-test (fake) signed in" (env YUI_GH + FAKE_GH_AUTH di playwright.config). Regresi: core 571, turbo typecheck, web build, e2e emulator 2/2.
+## D148-fix - card add-on machine-local di-gate hosted deployment
+
+Dua laporan user dari web host: (1) toast "gh was not detected after the installer" setelah klik Install gh; (2) "setup failed: install JDK 17 manually" dari card emulator. Akar sama: card Add-ons (gh CLI install, setup SDK Android) adalah fitur MESIN-LOKAL — loop build Actions dan QA emulator jalan di mesin user (tempat repo + Studio lokal), bukan di web host; install JDK/SDK/gh di container tidak berguna dan ephemeral.
+
+Fix: (1) core packages/core/src/hosted.ts — isHostedDeployment() = env YUI_HOSTED=1 ATAU /.dockerenv ada (container linux, docker dev/prod); di-export dari index. (2) API: GET /api/emulator/setup + GET /api/github/cli mengembalikan hosted; POST /api/github/cli meneruskan reason. (3) installGh linux: TIDAK spawn sh exit-1 lagi — return ok:false reason "manual-hosted" + langkah manual (loop build jalan di mesin user, bukan server); win/mac failure → reason not-detected. (4) McpPanel: emu card hosted & belum ada SDK → teks "Android setup runs on your machine, not here" TANPA tombol Set Up; gh card hosted & belum ter-install → teks "Actions build loop runs on your machine" TANPA tombol Install; reason manual-hosted → toast khusus + langkah manual multi-baris di card (whitespace-pre-line). (5) docker-compose.prod.yml api env + YUI_HOSTED=1 (eksplisit, self-documenting; heuristic dockerenv menutup container lain).
+
+Studio lokal native (node di mesin user) tidak terpengaruh: tombol Set Up/Install tetap tampil seperti sediakala.
+
+Test: hosted.test.ts 3/3 (env flag seam, non-hosted); gh-install.test tetap 9/9; typecheck web+turbo; e2e emulator+artifact+smoke 5/5.

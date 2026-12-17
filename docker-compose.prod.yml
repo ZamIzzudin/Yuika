@@ -70,6 +70,9 @@ services:
       # from the very first boot. First sign-in still works (auth routes are
       # exempt). Override with "0" only for private/LAN deployments.
       YUI_AUTH_REQUIRED: "1"
+      # D148-fix: tandai deployment hosted — card add-on machine-local
+      # (gh CLI, setup SDK Android) tidak menawarkan install dari server.
+      YUI_HOSTED: "1"
       # Public URLs of the CENTRAL portal (as the browser and this server
       # see them). Server-to-server oauth token exchange uses the same URL.
       YUI_PORTAL_URL: ${YUI_PORTAL_URL:?set YUI_PORTAL_URL in .env}

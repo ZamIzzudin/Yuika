@@ -67,6 +67,8 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
     sdkRoot: string;
     avds: string[];
     ready: boolean;
+    /** Deployment hosted (web server/container) → setup machine-local tidak ditawarkan. */
+    hosted?: boolean;
   }
   interface EmuJob {
     running: boolean;
@@ -86,6 +88,8 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
     authenticated: boolean | null;
     /** PAT server MCP GitHub ter-deklarasi → tombol sign-in sinkron tersedia. */
     mcpToken?: boolean;
+    /** Deployment hosted → install gh tidak ditawarkan dari sini. */
+    hosted?: boolean;
   }
   const [gh, setGh] = useState<GhStatus | null>(null);
   const [ghConfirm, setGhConfirm] = useState(false);
@@ -104,8 +108,8 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
   const refreshEmu = useCallback(async () => {
     try {
       const res = await authFetch(apiUrl("/api/emulator/setup"));
-      const j = (await res.json()) as { status: EmuStatus; job: EmuJob | null };
-      setEmuStatus(j.status);
+      const j = (await res.json()) as { status: EmuStatus; job: EmuJob | null; hosted?: boolean };
+      setEmuStatus({ ...j.status, hosted: j.hosted });
       setEmuJob(j.job);
     } catch {
       /* panel tetap hidup bila endpoint emulator belum siap */
@@ -155,11 +159,14 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
     setGhLog(null);
     try {
       const res = await authFetch(apiUrl("/api/github/cli"), { method: "POST" });
-      const j = (await res.json().catch(() => ({}))) as { ok?: boolean; log?: string; synced?: boolean; status?: GhStatus };
+      const j = (await res.json().catch(() => ({}))) as { ok?: boolean; reason?: string | null; log?: string; synced?: boolean; status?: GhStatus };
       if (res.ok && j.ok) {
         if (j.synced) toastOk("GitHub CLI installed and signed in with the GitHub MCP token. Release builds are ready.");
         else toastOk("GitHub CLI installed. Run gh auth login in a terminal to sign in.");
         if (j.status) setGh(j.status);
+      } else if (j.reason === "manual-hosted") {
+        toastErr("This server can't auto-install gh — see the card for manual steps");
+        setGhLog(j.log ?? null);
       } else {
         toastErr("gh was not detected after the installer; see the card log");
         setGhLog(j.log ?? null);
@@ -538,6 +545,12 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
                     Cancel
                   </Button>
                 </>
+              ) : emuStatus?.hosted && !emuStatus.sdkInstalled ? (
+                <small className="flex-1 text-caption leading-5 text-dim">
+                  Hosted web server: Android setup runs on your machine, not
+                  here. Run Studio locally (or the desktop app) for emulator
+                  QA — this server only serves the workspace.
+                </small>
               ) : (
                 <>
                   <small className="flex-1 text-caption leading-5 text-dim">
@@ -584,6 +597,14 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
                     )
                   )}
                 </>
+              ) : gh.hosted ? (
+                <small className="flex-1 text-caption leading-5 text-dim">
+                  Hosted web server: the Actions build loop runs on your
+                  machine, not here. Install gh locally
+                  (<code className="font-mono">winget install GitHub.cli</code> /
+                  <code className="font-mono"> brew install gh</code>) and use
+                  Studio locally for release builds.
+                </small>
               ) : ghInstalling ? (
                 <small className="text-caption text-muted">
                   installing via winget/brew… (up to a few minutes)
@@ -616,7 +637,9 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
                 </>
               )}
               {ghLog && (
-                <small className="text-caption text-dim">log: {ghLog}</small>
+                <small className="basis-full whitespace-pre-line text-caption leading-5 text-dim">
+                  {ghLog}
+                </small>
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2 rounded-md2 border border-line bg-inset px-3 py-2">

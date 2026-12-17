@@ -121,16 +121,30 @@ export function invalidateGhCache() {
  * Install gh. Windows: `winget install GitHub.cli` silent; macOS: brew install
  * gh; Linux: instruksi manual (apt membutuhkan sudo, tidak dijalankan diam-diam).
  */
-export async function installGh(): Promise<{ ok: boolean; log: string }> {
+export async function installGh(): Promise<{ ok: boolean; reason?: "manual-hosted" | "not-detected"; log: string }> {
   const isWin = process.platform === "win32";
+  // Linux (server/container): gh menggerakkan loop build Actions yang jalan
+  // di MESIN USER (tempat repo + Studio lokal), bukan di web host — install
+  // di container tidak berguna dan ephemeral. Beri langkah manual, jangan spawn.
+  if (!isWin && process.platform !== "darwin") {
+    return {
+      ok: false,
+      reason: "manual-hosted",
+      log: [
+        "This host runs Linux; automatic install (winget/brew) is for Windows and macOS machines.",
+        "The Actions build loop runs on YOUR machine, not on a hosted web server — install gh there:",
+        "  Windows: winget install GitHub.cli",
+        "  macOS:   brew install gh",
+        "  Linux:   sudo apt install gh (add the GitHub apt repo first — cli.github.com)",
+      ].join("\n"),
+    };
+  }
   const { cmd, args } = isWin
     ? {
         cmd: "winget",
         args: ["install", "--id", "GitHub.cli", "-e", "--silent", "--accept-source-agreements", "--accept-package-agreements", "--disable-interactivity"],
       }
-    : process.platform === "darwin"
-      ? { cmd: "brew", args: ["install", "gh"] }
-      : { cmd: "sh", args: ["-c", "exit 1"] };
+    : { cmd: "brew", args: ["install", "gh"] };
   const out = await new Promise<string>((resolve) => {
     execFile(cmd, args, { timeout: 300_000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
       resolve(`${stdout ?? ""}${stderr ?? ""}`.trim());
@@ -141,6 +155,7 @@ export async function installGh(): Promise<{ ok: boolean; log: string }> {
   if (st.installed) return { ok: true, log: out.split(/\r?\n/).slice(-6).join("\n") };
   return {
     ok: false,
+    reason: "not-detected",
     log: [
       out.split(/\r?\n/).slice(-6).join("\n"),
       isWin

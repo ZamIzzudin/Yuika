@@ -2,6 +2,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { YuiRuntime } from "@yuika/core";
+import { isHostedDeployment } from "@yuika/core";
 import { InstallMcpRequest, SetMcpTrustRequest } from "@yuika/contracts";
 
 export function registerMcpRoutes(app: FastifyInstance, getRt: () => YuiRuntime): void {
@@ -37,18 +38,19 @@ export function registerMcpRoutes(app: FastifyInstance, getRt: () => YuiRuntime)
     }
   });
 
-  /** GET /api/github/cli, status GitHub CLI (gh): installed + authenticated + token MCP ada. */
+  /** GET /api/github/cli, status GitHub CLI (gh): installed + authenticated + token MCP ada + hosted. */
   app.get("/api/github/cli", async () => {
     const st = await getRt().ghCheck();
-    return { ...st, mcpToken: getRt().ghMcpTokenPresent() };
+    return { ...st, mcpToken: getRt().ghMcpTokenPresent(), hosted: isHostedDeployment() };
   });
 
   /** POST /api/github/cli, install gh (winget/brew) LALU sinkronisasi PAT
    *  server MCP GitHub → gh auth (bila server terhubung) supaya gh langsung
-   *  terpakai. UI WAJIB konfirmasi eksplisit dulu: ini memasang tool di mesin user. */
+   *  terpakai. UI WAJIB konfirmasi eksplisit dulu: ini memasang tool di mesin user.
+   *  Hosted/linux server → ok:false reason manual-hosted (langkah manual, tidak spawn). */
   app.post("/api/github/cli", async (req, reply) => {
     const r = await getRt().ghInstall();
-    if (!r.ok) return reply.code(500).send({ ok: false, log: r.log });
+    if (!r.ok) return reply.code(500).send({ ok: false, reason: r.reason ?? null, log: r.log });
     const sync = await getRt().ghSyncFromMcp();
     return { ok: true, log: r.log, synced: sync.reason === "synced", syncLog: sync.log, status: { ...(await getRt().ghCheck()), mcpToken: getRt().ghMcpTokenPresent() } };
   });

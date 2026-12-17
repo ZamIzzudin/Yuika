@@ -124,3 +124,4 @@ export {
   type EmuSetupJob,
   type EmuSetupStep,
 } from "./emulator/setup.js";
+export { isHostedDeployment } from "./hosted.js";

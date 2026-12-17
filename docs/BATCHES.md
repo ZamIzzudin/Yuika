@@ -1421,3 +1421,14 @@ Request: install gh + card GitHub di MCP & Tools; terpisah dari MCP server tapi 
 - gh 2.108.0 ter-install nyata di mesin user via winget.
 
 Verifikasi: core 571 (9 baru), e2e emulator 2/2 (+assert card gh), typecheck, web build.
+
+## Batch D148-fix - gate card machine-local di web host
+
+Laporan user dari web host: install gh gagal toast generik + setup emulator gagal JDK. Kedua card Add-ons = fitur mesin-lokal; hosting menawarkannya itu salah UX, bukan error yang harus diperbaiki jalannya.
+
+- core hosted.ts: isHostedDeployment() (YUI_HOSTED=1 / /.dockerenv), export index.
+- API: GET /api/emulator/setup + /api/github/cli balas hosted; POST gh meneruskan reason; installGh linux → manual-hosted tanpa spawn.
+- McpPanel: emu + gh card hosted → info mesin-lokal, tanpa tombol aksi; log manual multi-baris.
+- docker-compose.prod.yml: YUI_HOSTED=1.
+
+Verifikasi: core 12 (hosted 3 + gh 9), typecheck turbo, e2e 5/5 (emulator+artifact+smoke).
