@@ -64,7 +64,10 @@ export function EmulatorPip({ onClose }: { onClose: () => void }): React.JSX.Ele
     modeRef.current = watchOnly ? "watch" : "use";
   }, [watchOnly]);
 
-  const wsUrl = `${API_BASE.replace(/^http/, "ws")}/api/emulator/stream?1=1${authTokenQuery()}`;
+  // Same-origin deploy (NEXT_PUBLIC_API_BASE="") → resolve ke origin
+  // halaman; WebSocket butuh URL absolute ws(s)://.
+  const wsBase = (API_BASE || (typeof window === "undefined" ? "" : window.location.origin)).replace(/^http/, "ws");
+  const wsUrl = `${wsBase}/api/emulator/stream?1=1${authTokenQuery()}`;
 
   const send = useCallback((msg: Record<string, unknown>): boolean => {
     const ws = wsRef.current;
