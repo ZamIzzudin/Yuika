@@ -1401,3 +1401,12 @@ Request: arahkan build ke GitHub Actions dengan hasil jadi artefak workspace; da
 - Live view sudah berfungsi sejak D143 (mirror display-level) - batch ini hanya pengetahuan persona.
 
 Verifikasi: skills tests 16/16. Tanpa perubahan runtime.
+
+## Batch D147 - GitHub Actions = default CI
+
+Keputusan: GitHub default untuk release build (user Studio pasti punya GitHub); Codemagic fallback bila MCP-nya ter-set.
+
+- flutter-build skill: release section → GitHub Actions default, codemagic alternatif kondisional.
+- github-actions-build skill: dinyatakan sebagai DEFAULT release path.
+
+Verifikasi: skills tests 16/16. Tanpa perubahan runtime.

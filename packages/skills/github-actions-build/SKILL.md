@@ -1,6 +1,6 @@
 ---
 name: github-actions-build
-description: "Build Flutter projects on GitHub Actions: push the workspace repo, watch the workflow run, download the build artifact back into the workspace, and attach it as an artifact card. Alternative to Codemagic when the repo already lives on GitHub."
+description: "Build Flutter projects on GitHub Actions: the DEFAULT release-build path for Yuika (every Studio user has GitHub). Push the workspace repo, watch the workflow run, download the build artifact back into the workspace, and attach it as an artifact card. Codemagic is the alternative only when the user already wired its MCP."
 version: 0.1.0
 author: Yuika Team
 license: MIT
@@ -14,8 +14,9 @@ metadata:
 
 # GitHub Actions build loop (Yuika)
 
-Use this when the project repo lives on (or can be pushed to) GitHub and the
-user wants release builds done by CI instead of a local machine.
+This is the DEFAULT release-build path: every Studio user has GitHub set up,
+so it needs no extra service. Use Codemagic only when the user already has
+its MCP server configured.
 
 ## Prerequisites
 
@@ -69,5 +70,5 @@ user provides them.
   a release tag and attach the APK to a GitHub Release instead.
 - If the repo is private, minutes are limited; keep builds on tags/branches
    that matter.
-- If the user already has Codemagic wired (see the codemagic skill), prefer
+- If the user already has Codemagic wired (see the codemagic skill), use
   whichever they already pay for or trust.

@@ -2161,3 +2161,10 @@ Jawaban: (1) GitHub Actions = external CI yang pas: push workspace repo → work
 Implementasi (pengetahuan persona, tanpa perubahan runtime): (1) skill baru packages/skills/github-actions-build (bundled Hiro): prasyarat (git repo + gh auth, larangan commit secret), contoh workflow build.yml (subosito/flutter-action + upload-artifact), loop push → gh run watch → gh run download → attach_artifact, catatan expiry 90 hari + alternatif codemagic. (2) skill flutter-build +section "Live dev loop": boot emulator → flutter devices → flutter run -d emulator-5554 DI TERMINAL TAB (bukan one-shot) → floating window live → hot reload r/R → q stop; user bisa menonton + ambil alih input.
 
 Test: skills-category/skill-bindings/skills-manager 16/16 (skill baru lolos kategori + resolusi). Tanpa perubahan TS — typecheck/e2e tidak terdampak.
+## D147 - GitHub Actions jadi default release-build CI
+
+Keputusan user: pakai GitHub saja untuk build CI — user Studio pasti sudah punya GitHub; Codemagic hanya fallback bila user sudah menyetel MCP-nya.
+
+Perubahan (pengetahuan persona): skill flutter-build — release build default = GitHub Actions (push + watch + download artifact + attach_artifact), Codemagic hanya alternatif bila MCP codemagic terkonfigurasi; tabel lokasi build + description ikut diubah. Skill github-actions-build — dinyatakan eksplisit sebagai DEFAULT release path (tanpa layanan tambahan), codemagic alternatif kondisional.
+
+Test: skills-category/skill-bindings/skills-manager 16/16. Tanpa perubahan runtime.

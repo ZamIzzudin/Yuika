@@ -1,6 +1,6 @@
 ---
 name: flutter-build
-description: "Build Flutter apps with Yuika: dev loop builds the APK locally, installs it on the Android emulator for QA, and attaches the output as a downloadable artifact card. Release builds go through CI (Codemagic), never ad-hoc on a server."
+description: "Build Flutter apps with Yuika: dev loop builds the APK locally, installs it on the Android emulator for QA, and attaches the output as a downloadable artifact card. Release builds go through GitHub Actions CI by default (Codemagic only when the user already wired it), never ad-hoc on a server."
 version: 0.1.0
 author: Yuika Team
 license: MIT
@@ -19,7 +19,7 @@ metadata:
 | Build | Machine | Why |
 | --- | --- | --- |
 | Debug/profile APK for the dev loop | The user's local machine (this workspace) | Fast, and the emulator QA loop lives here |
-| Release (signed) APK/AAB | CI (Codemagic) | Signing keys never sit on a chat server; builds are reproducible and cached |
+| Release (signed) APK/AAB | GitHub Actions CI (default; Codemagic if already wired) | Signing keys never sit on a chat server; builds are reproducible and cached |
 | `flutter build web` | Local or CI | Static output, host anywhere |
 
 Never build release artifacts on a shared/web host.
@@ -43,10 +43,17 @@ Never build release artifacts on a shared/web host.
 
 ## Release build
 
-Do not sign locally unless the user explicitly asks. Default path:
+Do not sign locally unless the user explicitly asks. Default path is
+GitHub Actions (every Studio user has GitHub; see the github-actions-build
+skill for the full loop):
 
-1. Trigger the CI build (Codemagic skill / MCP server if configured).
-2. Watch the build status, then post the artifact link in chat when done.
+1. Push the workspace repo (user approval) and watch the workflow run.
+2. Download the artifact back into the workspace and attach it with
+   `attach_artifact` so the user gets a download card.
+
+Codemagic is the alternative only when the user already has its MCP server
+configured. In that case trigger it via the codemagic skill and post the
+artifact link in chat when done.
 
 If the user insists on a local release build: use their existing keystore,
 never generate a keystore for them, and attach the APK/AAB with `attach_artifact`.
