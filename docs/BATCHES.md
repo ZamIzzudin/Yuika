@@ -1277,3 +1277,20 @@ Solusi - deterministik dulu, prompt kedua:
 3. skill design-canvas-basics: seksi 'Konsistensi iterasi (WAJIB)' - ikuti consistency hint di giliran yang sama, part baru pakai nilai yang sudah dipakai, part serupa ikut dimensi part serupa; disiplin kualitas ditambah baris konsistensi. PERSONA.md yui-designer: poin 1 diperluas.
 
 Verifikasi: unit design-analyze 9/9 (radii+styleDigest; deviasi fill/radius/fontSize/family; konsisten tanpa hint; halaman < 8 bebas; update_shape dapat hint), suite core 521 passed / 19 skipped, typecheck 6/6, web build hijau.
+
+## Batch D139 - Interaksi kanvas ala Figma (marquee + space-pan)
+
+Request user: multi-select komponen via cursor hold-drag; pan kanvas dengan Space dulu baru drag.
+
+Diagnosis behavior lama: drag di area kosong = PAN (tidak ada marquee sama sekali); klik shape selalu reset seleksi ke single (multi-drag via layers panel rusak juga); tidak ada space-pan.
+
+Implementasi DesignCanvas.tsx:
+
+1. Space/middle-click = pan sementara: keydown/keyup/blur window listener + guard input (spasi saat mengetik nama layer/Radius aman); kursor grab saat space, grabbing saat pan aktif.
+2. Drag area kosong = marquee: state marquee (world) + overlay DOM dashed biru; finalisasi up: kandidat = anak frame konteks start (klik background layar) atau roots (start di kanvas kosong); AABB intersect; frame = unit (anak tidak dibuka); shift additive; gate hidden/locked.
+3. Klik-vs-drag di background frame (paritas Figma): down di frame berisi anak yang belum terpilih = frame-pending; gerak > 6px = konversi marquee konteks frame itu; tanpa gerak = klik pilih frame. Frame terpilih tetap draggable.
+4. Klik objek dalam seleksi (atau child yang ancestornya terpilih) mempertahankan seleksi - drag menggerakkan SEMUA terpilih (memperbaiki multi-drag layers panel juga).
+
+e2e design-marquee.spec.ts (2 test, file seed 3 kartu dalam layar): marquee pilih 2 komponen + multi-move (verifikasi via state file JSON autosave: delta card1 == card2, card3 tak tersentuh - lebih deterministik daripada piksel karena bbox warna terdistorsi overlap z-order; catatan: drag jauh memicu auto-parent D92 menest kartu ke kartu lain bila pusatnya masuk bounds - behavior lama yang benar) + klik tak me-reset seleksi; Space+drag pan + cursor-grab + drag kosong tanpa space tidak mem-pan.
+
+Regresi: design-canvas + dbg-design + design-radius 6/6; typecheck 6/6; web build hijau.

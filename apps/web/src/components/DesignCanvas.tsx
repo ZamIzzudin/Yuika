@@ -589,8 +589,35 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
       }
     | { kind: "create"; start: Pt; type: Tool }
     | { kind: "pan"; start: Pt; vo: { ox: number; oy: number } }
+    | {
+        kind: "frame-pending";
+        start: Pt;
+        startClient: Pt;
+        id: string;
+        /** Basis seleksi saat marquee additive (shift). */
+        base: Set<string>;
+      }
+    | {
+        kind: "marquee";
+        start: Pt;
+        /** Frame root konteks seleksi (start di dalamnya) — kandidat =
+         * anak-anaknya; null = level kanvas (roots). Paritas mental model
+         * Figma: marquee memilih objek pada level container tempat mulai. */
+        context: string | null;
+        /** Basis seleksi saat marquee additive (shift). */
+        base: Set<string>;
+      }
     | null
   >(null);
+  // D139: space = pan sementara (Figma-like); marquee = multi-select via drag
+  const [spaceDown, setSpaceDown] = useState(false);
+  const [panning, setPanning] = useState(false);
+  const [marquee, setMarquee] = useState<{
+    x0: number;
+    y0: number;
+    x1: number;
+    y1: number;
+  } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -879,6 +906,18 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
   const onDown = (e: React.PointerEvent) => {
     setCtxMenu(null);
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    // D139: space ditahan / middle-click = pan sementara (Figma-like),
+    // tool apapun, kapanpun — lebih prioritas dari seleksi/resize.
+    if (spaceDown || e.button === 1) {
+      e.preventDefault();
+      setPanning(true);
+      drag.current = {
+        kind: "pan",
+        start: { x: e.clientX, y: e.clientY },
+        vo: { ox: view.ox, oy: view.oy },
+      };
+      return;
+    }
     const w = toWorld(e);
     if (tool === "select") {
       // D92: resize — cek kena handle (screen px) utk seleksi tunggal dulu
@@ -916,6 +955,17 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
       }
       const s = hit(w.x, w.y);
       if (s) {
+        // D139: klik pada shape yang sudah terpilih (atau yang punya
+        // ancestor terpilih — mis. child dalam kartu hasil marquee) =
+        // PERTAHANKAN seleksi supaya drag menggerakkan group, paritas
+        // Figma; jangan reset ke shape terdalam. Reset hanya saat klik
+        // objek yang belum terpilih.
+        let inSel = sel.has(s.id);
+        let anc = s.parentId;
+        while (!inSel && anc && page) {
+          if (sel.has(anc)) inSel = true;
+          else anc = page.shapes[anc]?.parentId ?? null;
+        }
         if (e.shiftKey) {
           setSel((cur) => {
             const n = new Set(cur);
@@ -923,7 +973,27 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
             else n.add(s.id);
             return n;
           });
-        } else setSel(new Set([s.id]));
+        } else if (!inSel) setSel(new Set([s.id]));
+        // D139 (paritas Figma): pointer-down di BACKGROUND frame berisi anak
+        // (area frame tak tertutup anak — mis. layar) yang BELUM terpilih →
+        // tunggu: klik (tanpa gerak) = pilih frame; DRAG = marquee dengan
+        // konteks frame itu (anak-anaknya kandidat). Frame yang sudah
+        // terpilih tetap draggable (move).
+        if (
+          s.type === "frame" &&
+          s.children.length > 0 &&
+          !inSel &&
+          !e.shiftKey
+        ) {
+          drag.current = {
+            kind: "frame-pending",
+            start: w,
+            startClient: { x: e.clientX, y: e.clientY },
+            id: s.id,
+            base: new Set<string>(),
+          };
+          return;
+        }
         const orig = new Map<string, Pt>();
         for (const id of sel) {
           const sh = page?.shapes[id];
@@ -955,12 +1025,30 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
             : { xs: [], ys: [] },
         };
       } else {
-        setSel(new Set());
-        drag.current = {
-          kind: "pan",
-          start: { x: e.clientX, y: e.clientY },
-          vo: { ox: view.ox, oy: view.oy },
-        };
+        // D139: drag di area kosong = marquee multi-select (sebelumnya pan).
+        // Pan tetap tersedia: space+drag, middle-click, wheel/trackpad.
+        // Konteks = frame root tempat start (kandidat = anak-anaknya);
+        // start di luar semua frame → kandidat = roots (layar).
+        if (!page) return;
+        let context: string | null = null;
+        for (let i = page.roots.length - 1; i >= 0; i--) {
+          const r = page.shapes[page.roots[i]!];
+          if (!r || r.hidden) continue;
+          const pos = canvasPos(r, page);
+          if (
+            w.x >= pos.x &&
+            w.x <= pos.x + r.width &&
+            w.y >= pos.y &&
+            w.y <= pos.y + r.height
+          ) {
+            context = r.id;
+            break;
+          }
+        }
+        const base = e.shiftKey ? new Set(sel) : new Set<string>();
+        if (!e.shiftKey) setSel(base);
+        drag.current = { kind: "marquee", start: w, context, base };
+        setMarquee({ x0: w.x, y0: w.y, x1: w.x, y1: w.y });
       }
     } else {
       drag.current = { kind: "create", start: w, type: tool };
@@ -979,6 +1067,16 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
         ox: d.vo.ox + (e.clientX - d.start.x) / v.zoom,
         oy: d.vo.oy + (e.clientY - d.start.y) / v.zoom,
       }));
+    } else if (d.kind === "frame-pending") {
+      // D139: threshold gerak 6px layar → konversi jadi marquee (konteks =
+      // frame tempat down); di bawah threshold masih dianggap klik.
+      const dist = Math.hypot(e.clientX - d.startClient.x, e.clientY - d.startClient.y);
+      if (dist > 6) {
+        drag.current = { kind: "marquee", start: d.start, context: d.id, base: d.base };
+        setMarquee({ x0: d.start.x, y0: d.start.y, x1: w.x, y1: w.y });
+      }
+    } else if (d.kind === "marquee") {
+      setMarquee({ x0: d.start.x, y0: d.start.y, x1: w.x, y1: w.y });
     } else if (d.kind === "move") {
       let dx = w.x - d.start.x;
       let dy = w.y - d.start.y;
@@ -1087,8 +1185,42 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
     const d = drag.current;
     drag.current = null;
     setGuides(null); // D96
+    setMarquee(null); // D139
+    setPanning(false); // D139
     if (!d || !page || !file) return;
     const w = toWorld(e);
+    if (d.kind === "frame-pending") return; // klik: seleksi sudah di-set saat down
+    if (d.kind === "marquee") {
+      // D139: finalisasi seleksi — kandidat = anak frame konteks (atau roots),
+      // terpilih bila bbox absolut berpotongan dengan rect marquee (AABB).
+      // Frame kandidat terpilih SEBAGAI UNIT (anak-anaknya tidak dibuka),
+      // paritas mental model "komponen = frame".
+      const rx0 = Math.min(d.start.x, w.x);
+      const ry0 = Math.min(d.start.y, w.y);
+      const rx1 = Math.max(d.start.x, w.x);
+      const ry1 = Math.max(d.start.y, w.y);
+      const cands = d.context
+        ? (() => {
+            const c = page.shapes[d.context!];
+            return c && hasChildren(c) ? c.children : page.roots;
+          })()
+        : page.roots;
+      const picked = new Set(d.base);
+      for (const id of cands) {
+        const s = page.shapes[id];
+        if (!s || s.hidden || s.locked) continue;
+        const pos = canvasPos(s, page);
+        if (
+          pos.x < rx1 &&
+          pos.x + s.width > rx0 &&
+          pos.y < ry1 &&
+          pos.y + s.height > ry0
+        )
+          picked.add(id);
+      }
+      setSel(picked);
+      return;
+    }
     if (d.kind === "create") {
       const x = Math.min(d.start.x, w.x);
       const y = Math.min(d.start.y, w.y);
@@ -1706,6 +1838,40 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
     ungroupSel,
   ]);
 
+  // D139: space ditahan = mode pan sementara (Figma-like). Keyup/blur melepas.
+  // Abaikan saat mengetik di input/textarea/contentEditable supaya spasi
+  // teks (nama layer, Radius, dsb.) tidak memicu pan.
+  useEffect(() => {
+    const typing = (t: EventTarget | null): boolean => {
+      const el = t as HTMLElement | null;
+      return (
+        !!el &&
+        (el.tagName === "INPUT" ||
+          el.tagName === "TEXTAREA" ||
+          el.tagName === "SELECT" ||
+          el.isContentEditable)
+      );
+    };
+    const kd = (e: KeyboardEvent): void => {
+      if (e.code !== "Space" || typing(e.target) || e.repeat) return;
+      e.preventDefault(); // cegah scroll halaman
+      setSpaceDown(true);
+    };
+    const release = (): void => setSpaceDown(false);
+    const ku = (e: KeyboardEvent): void => {
+      if (e.code !== "Space") return;
+      release();
+    };
+    window.addEventListener("keydown", kd);
+    window.addEventListener("keyup", ku);
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("keydown", kd);
+      window.removeEventListener("keyup", ku);
+      window.removeEventListener("blur", release);
+    };
+  }, []);
+
   if (!file || !page)
     return (
       <div className="grid h-full place-items-center text-sm text-dim">
@@ -2002,6 +2168,24 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
               />
             ),
           )}
+          {/* D139: marquee multi-select — rect putus-putus biru (screen px) */}
+          {marquee ? (
+            <div
+              className="pointer-events-none absolute z-20 border border-dashed border-[#38bdf8] bg-[#38bdf8]/10"
+              style={{
+                left: (Math.min(marquee.x0, marquee.x1) + view.ox) * view.zoom,
+                top: (Math.min(marquee.y0, marquee.y1) + view.oy) * view.zoom,
+                width: Math.max(
+                  1,
+                  Math.abs(marquee.x1 - marquee.x0) * view.zoom,
+                ),
+                height: Math.max(
+                  1,
+                  Math.abs(marquee.y1 - marquee.y0) * view.zoom,
+                ),
+              }}
+            />
+          ) : null}
           {/* D92 (#10): status save jadi floating chip pojok kanan atas kanvas */}
           <div className="pointer-events-none absolute right-2 top-8 z-10">
             {dirty ? (
@@ -2067,7 +2251,17 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
           <canvas
             ref={canvasRef}
             className={
-              tool === "select" ? "cursor-default" : "cursor-crosshair"
+              // D139: grab saat space (pan), grabbing saat pan aktif,
+              // crosshair saat marquee aktif / tool create.
+              panning
+                ? "cursor-grabbing"
+                : spaceDown
+                  ? "cursor-grab"
+                  : marquee
+                    ? "cursor-crosshair"
+                    : tool === "select"
+                      ? "cursor-default"
+                      : "cursor-crosshair"
             }
             style={{ touchAction: "none" }}
             onPointerDown={onDown}
