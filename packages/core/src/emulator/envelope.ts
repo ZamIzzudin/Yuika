@@ -118,60 +118,59 @@ export function buildAvccAccessUnit(vcl: Uint8Array[]): Uint8Array {
 
 // ---- Subset tipe pesan WS tapflow yang dipakai viewer Yuika ----
 
-export type TapflowClientKind = "dashboard" | "mcp" | "flow-runner";
+// == Protokol WS emulator Yuika-native (D143) ==
+// Menggantikan pesan relay tapflow: API Yuika sendiri yang jadi server WS.
+// Format biner frame TETAP envelope TFFE (proven; decoder web tidak berubah).
 
-export interface TapflowDeviceSummary {
+export interface EmuDeviceInfo {
   id: string;
   name: string;
-  platform: string;
-  status: string;
-  osVersion?: string;
-  formFactor?: "phone" | "tablet" | "foldable";
-  sessionId: string;
-  busy: boolean;
-  /** Pemegang sesi AI (mcp/flow-runner) - sesi itu bisa di-watch read-only. */
-  holder?: { kind?: string; label?: string };
+  platform: "android";
+  state: "device" | "offline" | "booting";
+  holder: string | null;
+  streaming: boolean;
 }
 
-export interface TapflowSessionInfo {
-  agentName?: string;
-  platform?: string;
-  devices: TapflowDeviceSummary[];
+export interface EmuAvd {
+  name: string;
+  running: boolean;
 }
 
-export type TapflowOutbound =
-  | { type: "agents:list" }
-  | { type: "session:start"; sessionId: string; clientKind?: TapflowClientKind; stream?: boolean }
-  | {
-      type: "device:boot";
-      sessionId: string;
-      requestId: string;
-      payload: { deviceId: string; resetMode?: "app-only" | "full-erase"; acceptH264?: boolean; secureContext?: boolean };
-    }
-  | { type: "device:shutdown"; sessionId: string; payload: { deviceId: string } }
-  | { type: "input:touch:start"; sessionId: string; payload: { x: number; y: number } }
-  | { type: "input:touch:move"; sessionId: string; payload: { x: number; y: number } }
-  | { type: "input:touch:end"; sessionId: string; requestId: string; payload?: { x: number; y: number } }
-  | { type: "input:key"; sessionId: string; requestId: string; payload: { code: string; modifiers?: number } }
-  | { type: "input:type"; sessionId: string; requestId: string; payload: { text: string } }
-  | { type: "input:button"; sessionId: string; requestId: string; payload: { name: string } }
-  | { type: "watch:start"; sessionId: string };
+/** JSON server -> client (WS /api/emulator/stream). */
+export type EmuServerMsg =
+  | { type: "devices"; devices: EmuDeviceInfo[]; avds: EmuAvd[] }
+  | { type: "ready"; deviceId: string; width: number; height: number; codec: "h264" | "jpeg" }
+  | { type: "stream-end"; deviceId: string; reason?: string }
+  | { type: "boot-started"; avd: string }
+  | { type: "boot-done"; deviceId: string }
+  | { type: "boot-error"; avd: string; message: string }
+  | { type: "error"; message: string };
 
-export type TapflowInbound =
-  | { type: "agents:listed"; sessions: TapflowSessionInfo[] }
-  | { type: "session:joined"; sessionId: string; capabilities?: string[] }
-  | { type: "session:terminated"; sessionId: string; reason?: string }
-  | { type: "session:agent-away"; sessionId?: string }
-  | { type: "session:rebound"; sessionId?: string }
-  | { type: "device:booting"; sessionId: string }
-  | { type: "device:ready"; sessionId?: string; requestId?: string; payload?: { deviceId?: string; cold?: boolean } }
-  | { type: "device:boot-error"; sessionId?: string; message?: string }
-  | { type: "device:boot-waiting"; sessionId?: string; requestId?: string }
-  | { type: "input:error"; message?: string }
-  | { type: "error"; message?: string }
-  | { type: string; [k: string]: unknown };
+/** JSON client -> server. */
+export type EmuInputMsg =
+  | { type: "input"; deviceId: string; action: "touchstart" | "touchmove"; x: number; y: number }
+  | { type: "input"; deviceId: string; action: "touchend"; x?: number; y?: number }
+  | { type: "input"; deviceId: string; action: "key"; code: string }
+  | { type: "input"; deviceId: string; action: "button"; name: "home" | "back" }
+  | { type: "input"; deviceId: string; action: "type"; text: string };
 
-/** ID request unik (untuk input:touch:end, input:key, device:boot, dll). */
-export function tapflowRequestId(): string {
-  return (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`).slice(0, 24);
+export type EmuClientMsg =
+  | { type: "subscribe"; deviceId: string; mode: "use" | "watch" }
+  | { type: "unsubscribe"; deviceId: string }
+  | EmuInputMsg;
+
+/** Bangun envelope biner TFFE (server -> client). Node Buffer. */
+export function buildEnvelope(codec: number, keyframe: boolean, payload: Uint8Array, relayNs?: bigint): Buffer {
+  const head = Buffer.alloc(TAPFLOW_HEADER_SIZE);
+  head[0] = 0x54; head[1] = 0x46; head[2] = 0x46; head[3] = 0x45; // "TFFE"
+  head[4] = 1;
+  const now = BigInt(Date.now());
+  head.writeBigUInt64BE(now - 5n, 6); // capturedAt
+  head.writeBigUInt64BE(relayNs ?? now, 14); // relayedAt
+  let flags = 0;
+  if (codec === TAPFLOW_CODEC_H264) flags |= 0x01;
+  if (keyframe) flags |= 0x02;
+  if (codec === TAPFLOW_CODEC_AUDIO) flags |= 0x04;
+  head[5] = flags;
+  return Buffer.concat([head, Buffer.from(payload)]);
 }

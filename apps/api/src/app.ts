@@ -28,6 +28,7 @@ import { registerActivityRoutes } from "./routes/activity.js";
 import { registerLoginRoutes } from "./routes/login.js";
 import { registerTerminalRoutes } from "./routes/terminal.js";
 import { registerScreenRoutes } from "./routes/screen.js";
+import { registerEmulatorRoutes } from "./routes/emulator.js"; // D143: emulator Android embedded (WS + REST)
 import { getRuntime } from "./runtime.js";
 import { registerAuthRoutes, bearerToken } from "./routes/auth.js";
 import { registerAuthSsoRoutes } from "./routes/auth-sso.js"; // portal SSO
@@ -100,6 +101,7 @@ export function buildApp(rt?: YuiRuntime, opts?: { settingsDeps?: SettingsDeps }
   registerUsageRoutes(app, getRt);
   registerTerminalRoutes(app, getRt); // : tab Terminal
   registerScreenRoutes(app, getRt); //  (P2-SCR): shared live screen + lease
+  registerEmulatorRoutes(app); // D143: emulator Android embedded (WS + REST)
   registerActivityRoutes(app, getRt); // ++: project-wide activity feed (tab Logs)
   registerLoginRoutes(app, getRt); // : fill_login card resolve
   registerPortalRoutes(app, getRt);

@@ -109,3 +109,6 @@ export {
 } from "./reset.js";
 export { registerScreenTools } from "./tools/screen-tools.js";
 export { registerQaTools } from "./tools/qa-tools.js";
+export { registerEmulatorTools } from "./tools/emulator-tools.js";
+export { getEmulator, type EmuSubscriber, type UIElement } from "./emulator/manager.js";
+export type { EmuDeviceInfo, EmuAvd, EmuServerMsg, EmuClientMsg, EmuInputMsg } from "./emulator/envelope.js";

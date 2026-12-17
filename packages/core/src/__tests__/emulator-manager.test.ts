@@ -1,0 +1,213 @@
+// D143: unit test EmulatorManager + tools emulator_* terhadap fake adb
+// (JPEG fallback path: YUI_EMULATOR_NO_SCRCPY=1 — tanpa server scrcpy,
+// stream = screencap polling; input tap = adb input tap).
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { ToolResult } from "../registry.js";
+import { getEmulator } from "../emulator/manager.js";
+import { registerEmulatorTools } from "../tools/emulator-tools.js";
+import { resetRegistryForTests, registry, type ToolContext } from "../registry.js";
+import { parseTapflowEnvelope } from "../emulator/envelope.js";
+
+const FIXTURE = path.resolve(__dirname, "fixtures/fake-adb.mjs");
+const SERIAL = "emulator-5554";
+
+let logFile = "";
+
+function readLog(): string {
+  try {
+    return fs.readFileSync(logFile, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+const mkCtx = (over: Record<string, unknown> = {}): ToolContext =>
+  ({
+    personaId: "yui-sherlock",
+    projectId: "proj-1",
+    workspacePath: fs.mkdtempSync(path.join(os.tmpdir(), "emu-ws-")),
+    requestApproval: async () => false,
+    emit: () => {},
+    ...over,
+  }) as unknown as ToolContext;
+
+async function callTool(name: string, args: Record<string, unknown>): Promise<ToolResult> {
+  return await registry.dispatch(name, args, mkCtx());
+}
+
+beforeAll(() => {
+  logFile = path.join(os.tmpdir(), `fake-adb-mgr-${Date.now()}.log`);
+  process.env.YUI_EMULATOR_ADB = FIXTURE;
+  process.env.FAKE_ADB_LOG = logFile;
+  process.env.FAKE_ADB_SERIAL = SERIAL;
+  process.env.YUI_EMULATOR_NO_SCRCPY = "1"; // paksa jalur JPEG
+  process.env.YUI_EMULATOR_FPS = "20";
+  resetRegistryForTests();
+  registerEmulatorTools();
+});
+
+afterAll(() => {
+  delete process.env.YUI_EMULATOR_ADB;
+  delete process.env.FAKE_ADB_LOG;
+  delete process.env.YUI_EMULATOR_NO_SCRCPY;
+  try {
+    fs.rmSync(logFile, { force: true });
+  } catch {
+    /* noop */
+  }
+});
+
+describe("EmulatorManager (JPEG fallback, fake adb)", () => {
+  it("devices: fake adb melist emulator-5554 (model → nama)", async () => {
+    const devices = await getEmulator().devices();
+    expect(devices.length).toBeGreaterThanOrEqual(1);
+    const d = devices.find((x) => x.id === SERIAL);
+    expect(d).toBeTruthy();
+    expect(d!.name).toBe("Fake Pixel 8");
+    expect(d!.state).toBe("device");
+    expect(d!.platform).toBe("android");
+  });
+
+  it("subscribe: ready codec jpeg → frame envelope TFFE codec 0 berisi JPEG", async () => {
+    const emu = getEmulator();
+    await emu.devices();
+    const frames: Buffer[] = [];
+    const sub = {
+      mode: "use" as const,
+      onFrame: (buf: Buffer) => frames.push(buf),
+      onJson: () => {},
+      ready: () => true,
+    };
+    const info = await emu.subscribe(SERIAL, "use", sub);
+    expect(info.codec).toBe("jpeg");
+    await new Promise((r) => setTimeout(r, 900));
+    emu.unsubscribe(SERIAL, sub);
+    expect(frames.length).toBeGreaterThanOrEqual(1);
+    const parsed = parseTapflowEnvelope(
+      frames[0]!.buffer.slice(frames[0]!.byteOffset, frames[0]!.byteOffset + frames[0]!.byteLength) as ArrayBuffer,
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed!.codec).toBe(0); // JPEG
+    expect(parsed!.body[0]).toBe(0xff);
+    expect(parsed!.body[1]).toBe(0xd8);
+  });
+
+  it("input: touchstart+end → adb input tap; holder berubah jadi pengirim", async () => {
+    const emu = getEmulator();
+    await emu.devices();
+    const before = readLog().length;
+    emu.input({ type: "input", deviceId: SERIAL, action: "touchstart", x: 10, y: 20 }, "user");
+    emu.input({ type: "input", deviceId: SERIAL, action: "touchend", x: 10, y: 20 }, "user");
+    await expect
+      .poll(() => readLog().slice(before))
+      .toContain(`adb -s ${SERIAL} shell input tap 10 20`);
+    expect(emu.holderOf(SERIAL)).toBe("user");
+    emu.input({ type: "input", deviceId: SERIAL, action: "type", text: "hi" }, "yui-sherlock");
+    await expect
+      .poll(() => readLog().slice(before))
+      .toContain(`adb -s ${SERIAL} shell input text hi`);
+    expect(emu.holderOf(SERIAL)).toBe("yui-sherlock");
+  });
+
+  it("input: key + button → keyevent (66 enter, 3 home, 4 back)", async () => {
+    const emu = getEmulator();
+    await emu.devices();
+    const before = readLog().length;
+    emu.input({ type: "input", deviceId: SERIAL, action: "key", code: "enter" }, "user");
+    await expect
+      .poll(() => readLog().slice(before))
+      .toContain(`adb -s ${SERIAL} shell input keyevent 66`);
+    emu.input({ type: "input", deviceId: SERIAL, action: "button", name: "home" }, "user");
+    await expect
+      .poll(() => readLog().slice(before))
+      .toContain(`adb -s ${SERIAL} shell input keyevent 3`);
+  });
+
+  it("screenshot: JPEG buffer dari exec-out screencap", async () => {
+    const jpeg = await getEmulator().screenshot(SERIAL);
+    expect(jpeg[0]).toBe(0xff);
+    expect(jpeg[1]).toBe(0xd8);
+  });
+
+  it("uiTree: parse XML uiautomator → elemen ber-atribut", async () => {
+    const els = await getEmulator().uiTree(SERIAL);
+    expect(els.length).toBe(2);
+    expect(els[0]!.text).toBe("Sign in");
+    expect(els[0]!.clickable).toBe(true);
+    expect(els[1]!.contentDesc).toBe("Password field");
+  });
+});
+
+describe("tools emulator_* (registry, fake adb)", () => {
+  it("emulator_list_devices: device + avds (listAvds kosong oke)", async () => {
+    const r = (await callTool("emulator_list_devices", {})) as {
+      result: { devices: { id: string; state: string }[]; avds: unknown[] };
+    };
+    expect(r.result.devices.some((d) => d.id === SERIAL && d.state === "device")).toBe(true);
+  });
+
+  it("emulator_tap: koordinat px → input tap tercatat; holder = persona", async () => {
+    const before = readLog().length;
+    const r = (await callTool("emulator_tap", { deviceId: SERIAL, x: 100, y: 200 })) as {
+      result: { tapped: number[] };
+    };
+    expect(r.result.tapped).toEqual([100, 200]);
+    await expect
+      .poll(() => readLog().slice(before))
+      .toContain(`adb -s ${SERIAL} shell input tap 100 200`);
+    expect(getEmulator().holderOf(SERIAL)).toBe("yui-sherlock");
+  });
+
+  it("emulator_type_text + emulator_press_key: teks dan keyevent terkirim", async () => {
+    const before = readLog().length;
+    await callTool("emulator_type_text", { deviceId: SERIAL, text: "hello" });
+    await callTool("emulator_press_key", { deviceId: SERIAL, key: "back" });
+    await expect
+      .poll(() => readLog().slice(before))
+      .toContain(`adb -s ${SERIAL} shell input text hello`);
+    await expect
+      .poll(() => readLog().slice(before))
+      .toContain(`adb -s ${SERIAL} shell input keyevent 4`);
+  });
+
+  it("emulator_install_app + emulator_launch_app: fake adb sukses", async () => {
+    const r1 = (await callTool("emulator_install_app", { deviceId: SERIAL, apkPath: "app/build/app.apk" })) as {
+      result: { installed: string; output: string };
+    };
+    expect(r1.result.output).toContain("Success");
+    expect(readLog()).toContain(`adb -s ${SERIAL} install -r -t app/build/app.apk`);
+    const r2 = (await callTool("emulator_launch_app", { deviceId: SERIAL, packageName: "com.example.app" })) as {
+      result: { launched: string };
+    };
+    expect(r2.result.launched).toBe("com.example.app");
+    expect(readLog()).toContain(`adb -s ${SERIAL} shell monkey -p com.example.app`);
+  });
+
+  it("emulator_screenshot: file JPEG ditulis di bawah reports/ workspace", async () => {
+    const r = (await callTool("emulator_screenshot", { deviceId: SERIAL })) as {
+      result: { saved: string; bytes: number };
+    };
+    expect(r.result.saved).toMatch(/^reports[\\/]emu-/);
+    expect(r.result.bytes).toBeGreaterThan(100);
+  });
+
+  it("emulator_ui_tree: elemen + total", async () => {
+    const r = (await callTool("emulator_ui_tree", { deviceId: SERIAL })) as {
+      result: { elements: { text: string }[]; total: number };
+    };
+    expect(r.result.total).toBe(2);
+    expect(r.result.elements[0]!.text).toBe("Sign in");
+  });
+
+  it("emulator_boot AVD tak dikenal → error jelas (bukan crash)", async () => {
+    const r = (await callTool("emulator_boot", { avd: "Nope_AVD" })) as {
+      isError?: boolean;
+      result: { error: string };
+    };
+    expect(r.isError).toBe(true);
+    expect(r.result.error).toMatch(/not found/i);
+  });
+});

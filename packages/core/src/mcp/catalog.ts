@@ -58,31 +58,6 @@ export const MCP_CATALOG: McpCatalogEntry[] = [
     docsUrl: "https://docs.codemagic.io/rest-api/",
   },
   {
-    id: "tapflow",
-    name: "Tapflow Emulator",
-    description:
-      "Kontrol iOS simulator / Android emulator lewat MCP: boot device, install APK/IPA, launch app, tap/swipe/type, screenshot, baca UI tree, rekam & jalankan flow QA. Streaming visual emulator tersedia di dashboard tapflow (http://host:4000).",
-    category: "mobile",
-    risk: "tinggi",
-    command: "npx",
-    args: ["-y", "@tapflowio/mcp-server"],
-    envKeys: [
-      {
-        key: "TAPFLOW_RELAY_URL",
-        label: "Relay URL (default ws://localhost:4000; isi bila relay di host lain)",
-        required: false,
-      },
-      {
-        key: "TAPFLOW_TOKEN",
-        label: "Token relay (kosongkan untuk relay lokal di mesin yang sama)",
-        required: false,
-      },
-    ],
-    setupNote:
-      "Jalankan tapflow relay + agent dulu (self-hosted, mis. dari clone tapflow: pnpm i && pnpm build && pnpm dev, atau docker). Relay + dashboard di port 4000. Android emulator butuh Android SDK (adb, ANDROID_HOME) + AVD google_apis; iOS simulator hanya jalan di macOS (ios-agent di Mac). Lihat docs/TAPFLOW.md.",
-    docsUrl: "https://www.tapflow.dev/get-started/quick-start",
-  },
-  {
     id: "filesystem",
     name: "Filesystem",
     description: "Baca/tulis/pindah file dalam folder yang diizinkan (scoped ke workspace).",

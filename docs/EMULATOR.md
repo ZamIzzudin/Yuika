@@ -1,0 +1,75 @@
+# Emulator Android (D143)
+
+Emulator Android **embedded di Yuika**, konsep sama dengan browser CDP dan
+canvas design: tidak ada MCP eksternal, tidak ada relay/proses terpisah.
+Yuika sendiri yang spawn adb, emulator, dan scrcpy-server; viewer jadi
+floating window di Studio.
+
+Insinyur desainnya dipelajari dari **tapflow** (MIT, github.com/jo-duhan/
+tapflow) — yang diambil konsep intinya saja:
+
+| Bagian tapflow | Status | Penempatan Yuika |
+| --- | --- | --- |
+| scrcpy-server dijalankan di device (video H.264 + kontrol biner) | DIPAKAI | `packages/core/src/emulator/scrcpy.ts` (jar vendored di `src/emulator/bin/`, Apache-2.0) |
+| Envelope biner TFFE + keyframe gating + WebCodecs decoder | DIPAKAI | `envelope.ts` + `apps/web/src/components/emulatorDecoder.ts` |
+| Relay WS + dashboard + auth + MCP server | TIDAK DIPAKAI | route WS `/api/emulator/stream` milik API Yuika sendiri |
+| iOS (helper native Swift) | BELUM | v1 Android only |
+
+## Arsitektur
+
+```
+scrcpy-server 3.3 (di device, via adb app_process)
+  │  video socket (H.264 30fps) + control socket (touch/key 32/14 byte)
+  ▼
+EmulatorManager (packages/core/src/emulator/manager.ts, proses API)
+  │  fan-out per-subscriber + keyframe-aware dropper + fallback JPEG polling
+  ▼
+WS /api/emulator/stream (apps/api/src/routes/emulator.ts, auth bearer)
+  │  JSON devices/ready/input + frame TFFE biner
+  ▼
+EmulatorPip (apps/web) — floating window, ukuran FIXED ke rasio layar
+  device (tidak resize-bebas), WebCodecs/canvas decode, input pointer→touch
+```
+
+- Persona (Watson/Neo/Hiro) mengemudikan device yang SAMA lewat tools
+  native `emulator_*` (registry core, di toolsets ketiga persona).
+- Holder (`user` / personaId) tampil di window — sesi yang dipegang persona
+  bisa ditonton read-only.
+- Jalur scrcpy gagal (mis. API level device tua) → fallback otomatis ke
+  polling `adb exec-out screencap` JPEG (3-10fps, tap via `adb input`).
+
+## Prasyarat (sekali di mesin emulator)
+
+1. Android SDK: `ANDROID_HOME` (atau adb di PATH) + minimal satu AVD
+   (`avdmanager create avd -n Pixel_8_API_34 -k "system-images;android-34;google_apis;x86_64"`).
+2. Node API Yuika jalan di mesin yang sama dengan emulator (default lokal).
+
+Tanpa SDK, tombol Emulator tetap aman: daftar kosong, tanpa error.
+
+## Memakai
+
+- **User**: tombol "Emulator" di kiri baris tab (muncul saat persona aktif
+  Neo/Hiro/Watson) → floating window → pilih device (Use/Watch/Stop) atau
+  boot AVD. Klik/drag layar = touch; Home/Back = tombol hardware; field
+  teks = `input type`.
+- **Persona**: `emulator_list_devices` → `emulator_boot` →
+  `emulator_install_app` (APK, mis. hasil Codemagic yang di-download ke
+  project) → `emulator_launch_app` → drive + verifikasi
+  (`emulator_screenshot` ke `reports/`, `emulator_ui_tree`).
+
+## Env (opsional)
+
+| Env | Default | Fungsi |
+| --- | --- | --- |
+| `YUI_EMULATOR_ADB` | dari ANDROID_HOME/PATH | path adb (test: fake-adb.mjs) |
+| `YUI_EMULATOR_EMULATOR` | ANDROID_HOME/emulator | path binary emulator |
+| `YUI_EMULATOR_NO_SCRCPY` | - | `1` = paksa jalur JPEG polling |
+| `YUI_EMULATOR_FPS` | 4 | fps jalur JPEG fallback |
+
+## Batasan v1
+
+- Android only (iOS simulator butuh helper native macOS — kerja lanjutan).
+- Tanpa audio, tanpa pinch/rotate-animasi (rotasi layar ditangani portrait
+  terkunci + CSS, mengikuti desain tapflow).
+- Remote device (emulator di mesin lain) belum — infra sekarang lokal
+  per-mesin (konsep relay lintas mesin tapflow bisa dipor v2 bila perlu).

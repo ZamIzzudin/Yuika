@@ -15,3 +15,17 @@ tools:
   - qa_watch
   - qa_snapshot
   - qa_check
+  # D143: emulator Android embedded — Watson menguji aplikasi mobile
+  # (bukan hanya web): boot emulator, install APK, drive UI, verifikasi
+  # screenshot + ui_tree. Pola yang sama dengan QA web.
+  - emulator_list_devices
+  - emulator_boot
+  - emulator_shutdown
+  - emulator_install_app
+  - emulator_launch_app
+  - emulator_tap
+  - emulator_swipe
+  - emulator_type_text
+  - emulator_press_key
+  - emulator_screenshot
+  - emulator_ui_tree

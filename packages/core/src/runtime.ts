@@ -46,6 +46,7 @@ import { registerTerminalTool } from "./tools/terminal-tool.js";
 import { registerWorkshopTool } from "./tools/workshop-tool.js";
 import { registerScreenTools } from "./tools/screen-tools.js";
 import { registerQaTools } from "./tools/qa-tools.js";
+import { registerEmulatorTools } from "./tools/emulator-tools.js";
 import { closeAllScreens } from "./screen/manager.js";
 import * as terminal from "./terminal/manager.js";
 import { registerDelegateTool } from "./tools/delegate-tool.js";
@@ -284,6 +285,7 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
   // takeover.resolved is emitted by the TOOL via ctx.emit (the turn keeps waiting).
   registerScreenTools({ dataDir: path.dirname(paths.dbPath) });
   registerQaTools(); // SCR-6: persona QA menonton screen persona lain (read-only)
+  registerEmulatorTools(); // D143: emulator Android embedded (Watson/Neo/Hiro)
   registerTodoTools({ sessionStore: store, projects: projectStore });
   registerMemoryTools({
     sessionStore: store,

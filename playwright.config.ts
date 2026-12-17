@@ -66,6 +66,12 @@ export default defineConfig({
         // Batch 2: shell terminal deterministik (fixture echo-shell, ECHO:<line>).
         YUI_TERMINAL_MODE: "local",
         YUI_TERMINAL_CMD: `node ${path.resolve("packages/core/src/terminal/__fixture__/echo-shell.mjs")}`,
+        // D143: emulator e2e — fake adb (device + JPEG stream + input log);
+        // NO_SCRCPY memaksa jalur JPEG polling yang deterministik.
+        YUI_EMULATOR_ADB: path.resolve("packages/core/src/__tests__/fixtures/fake-adb.mjs"),
+        YUI_EMULATOR_NO_SCRCPY: "1",
+        YUI_EMULATOR_FPS: "10",
+        FAKE_ADB_LOG: path.resolve("e2e/.tmp/emu-input.log"),
         // P2-STU-4 e2e: server halaman lokal (loopback) di-allow eksplisit
         YUI_BROWSER_ALLOW: "127.0.0.1",
         YUI_BROWSER_ALLOW_PRIVATE: "1",

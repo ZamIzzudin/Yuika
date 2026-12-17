@@ -11,6 +11,18 @@ tools:
   - delegate_task # D75: operator boleh mendelegasikan review/analisa (mis. coder membaca kode hasil clone) — cap 2, bukan maestro
   - terminal
   - "mcp__*"
+  # D143: emulator Android embedded (drive device + QA mobile).
+  - emulator_list_devices
+  - emulator_boot
+  - emulator_shutdown
+  - emulator_install_app
+  - emulator_launch_app
+  - emulator_tap
+  - emulator_swipe
+  - emulator_type_text
+  - emulator_press_key
+  - emulator_screenshot
+  - emulator_ui_tree
   - todo_list
   - todo_update
   - memory_append

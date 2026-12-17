@@ -1351,3 +1351,19 @@ Arsitektur (selektif):
 - Yang TIDAK diambil dari tapflow: dashboard UI, auth/team, runs/app-center, capture/comment, audio/clipboard/posture/pinch, decoder WASM fallback.
 
 Verifikasi: unit emulator-envelope 4/4; core vitest 531 passed; mcp-install 5/5; e2e emulator 1/1 (mock relay in-process port 3410: daftar device, boot+ready, stream JPEG envelope TFFE terdecode ke kanvas 1x1, input touch/button terkirim, watch read-only); turbo typecheck 6/6; web build hijau.
+
+## Batch D143 - Emulator Android embedded (bongkar MCP tapflow)
+
+Request user: Watson (QA) harus bisa menguji aplikasi mobile juga; konsep MCP ditolak, ingin embedded seperti CDP/canvas (dulu Penpot diremake native). Clone tapflow = referensi saja. Android dulu, iOS ditunda. Hiro ikut.
+
+Perubahan arsitektur dari D142:
+- DIHAPUS: entri katalog MCP tapflow + test install; EmulatorTab (tab + relay URL localhost:4000); docs/TAPFLOW.md.
+- core/src/emulator/: adb.ts (wrapper adb + launcher AVD headless + cmdOf utk fake .mjs di test), scrcpy.ts (port protokol scrcpy-server 3.3 dari tapflow: 2 socket berurutan, meta 76B + packet 12B, CONFIG merge IDR, kontrol biner 32/14/1B, retry connect, frameQueue), manager.ts (boot/shutdown lifecycle, stream H.264 + fallback JPEG polling dengan jpegSize byte-scan, fan-out + keyframe-aware dropper, input normalized→px + fallback adb input tap, holder, uiautomator parse), envelope.ts (tambah buildEnvelope + tipe pesan WS Yuika Emu* menggantikan pesan relay tapflow).
+- bin/scrcpy-server.jar vendored (Apache-2.0) + README atribusi.
+- tools/emulator-tools.ts: 12 tools emulator_* (registry core), toolsets yui-sherlock + yui-operator + yui-coder.
+- apps/api: routes/emulator.ts (REST + WS /api/emulator/stream; upgrade manual auth bearer/auth_token + open-mode; dep ws + @types/ws), register di app.ts + runtime.
+- apps/web: EmulatorPip.tsx (floating window ala ScreenPip; ukuran FIXED rasio layar device, tidak bisa di-resize; picker device + AVD boot di dalam window; Watch read-only utk sesi persona; Home/Back/Type text; fps+codec indikator), tombol launcher slot kiri baris tab (gate Neo/Hiro/Watson). WorkspaceTab emulator + render tab dibongkar.
+- Personas: operator item 5 ditulis ulang (tools native, bukan MCP) + perbaikan penomoran ganda (6/7/8); Watson + Hiro seksi QA mobile / smoke test baru.
+- docs/EMULATOR.md (arsitektur, prasyarat SDK, env, batasan v1).
+
+Verifikasi: core vitest 18+13+5 emulator tests + 526 lainnya; turbo typecheck; web build; e2e emulator 1/1 (fake adb via env di playwright.config webServer).

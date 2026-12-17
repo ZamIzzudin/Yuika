@@ -64,6 +64,7 @@ staging p_4ce99609. ✅ D127: kartu artefak kini persist - dibangun ulang dari r
 - [x] D140: export ZIP terstruktur - full canvas per halaman + per screen + per komponen (frame non-root, prefix layar) - `e2e/design-export.spec.ts`
 - [x] D141: prototype Figma-like - scroll container, open overlay (sheet/modal/popover), toggle visibility, hover trigger, back, url, transisi navigasi + animasi reveal - `e2e/design-proto-rich.spec.ts`
 - [x] D142: emulator mobile (tapflow) dijahit ke Studio - tab Emulator (stream H.264/JPEG + input + watch), subset protokol core, katalog MCP tapflow - `e2e/emulator.spec.ts`
+- [x] D143: emulator Android embedded (bongkar MCP tapflow) - floating window fixed-aspect, scrcpy-server port, tools emulator_* (Watson/Neo/Hiro) - `e2e/emulator.spec.ts`
 - [x] Approvals remote (B8; approve/reject dari HP).
 - [x] Remote control UI + bukti e2e fake-relay 13/13.
 - [x] Pipeline build APK: GitHub Actions hijau + codemagic.yaml

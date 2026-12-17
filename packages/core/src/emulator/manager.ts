@@ -1,0 +1,472 @@
+// @yuika/core, D143: EmulatorManager — otak emulator Android Yuika-native
+// (konsep CDP/canvas: embedded, bukan MCP/relay eksternal).
+//   * lifecycle: boot AVD headless → tunggu serial + sys.boot_completed
+//   * stream: scrcpy-server di device (H.264 30fps) dengan fallback
+//     JPEG polling (`adb exec-out screencap`) bila scrcpy gagal/di-skip
+//   * fan-out: subscriber (WS route user + tools persona), per-subscriber
+//     keyframe-aware dropper (backpressure tanpa P-frame tearing)
+//   * input: touch (koordinat ternormalisasi → px), key, button, type
+//   * holder: siapa yang mengemudikan ("user" | personaId) — tampil di
+//     floating window; persona tool input menandai holder otomatis
+import { moduleLogger } from "../logger.js";
+import {
+  listDevices, listAvds, launchAvd, waitForBoot, screencap, inputText,
+  keyEvent, swipe, installApk, launchApp, shutdown as adbShutdown,
+  uiDump, type AndroidDevice,
+} from "./adb.js";
+import { ScrcpySession, type ScrcpyFrame } from "./scrcpy.js";
+import { buildEnvelope, type EmuDeviceInfo, type EmuAvd, type EmuServerMsg, type EmuInputMsg } from "./envelope.js";
+
+const log = moduleLogger("emulator:manager");
+
+const DEVICES_POLL_MS = 5_000;
+const BOOT_WAIT_SERIAL_MS = 180_000;
+const JPEG_FPS = Number(process.env.YUI_EMULATOR_FPS ?? 4);
+
+/** Subscriber stream (dibuat oleh route WS / tools). */
+export interface EmuSubscriber {
+  mode: "use" | "watch";
+  /** Kirim frame envelope TFFE (binary). */
+  onFrame(buf: Buffer): void;
+  onJson(msg: EmuServerMsg): void;
+  /** Backpressure gate: false → frame di-drop sampai keyframe berikutnya. */
+  ready(): boolean;
+}
+
+interface DeviceState {
+  id: string;
+  name: string;
+  state: string;
+  holder: string | null;
+  scrcpy: ScrcpySession | null;
+  streamKind: "h264" | "jpeg" | null;
+  subs: Set<EmuSubscriber>;
+  width: number;
+  height: number;
+  jpegTimer: NodeJS.Timeout | null;
+  lastJpeg: Buffer | null;
+  restarting: boolean;
+}
+
+class EmulatorManager {
+  private states = new Map<string, DeviceState>();
+  private booting = new Map<string, NodeJS.Timeout>(); // avd → poll timer
+  private avdSerial = new Map<string, string>(); // avd → serial setelah boot
+  private dirty = true;
+  private pollTimer: NodeJS.Timeout | null = null;
+
+  constructor() {
+    this.pollTimer = setInterval(() => void this.pollDevices(), DEVICES_POLL_MS);
+    this.pollTimer.unref?.();
+  }
+
+  // ── daftar device / avd ──────────────────────────────────────────────
+  async devices(): Promise<EmuDeviceInfo[]> {
+    try {
+      const devices = await listDevices();
+      const known = new Set(this.states.keys());
+      for (const d of devices) {
+        if (!this.states.has(d.id)) {
+          this.states.set(d.id, this.newState(d));
+          this.dirty = true;
+        } else {
+          const st = this.states.get(d.id)!;
+          if (st.name !== d.name || st.state !== d.state) {
+            st.name = d.name;
+            st.state = d.state;
+            this.dirty = true;
+          }
+        }
+        known.delete(d.id);
+      }
+      // device hilang (unplug/shutdown) → bersihkan stream
+      for (const id of known) {
+        const st = this.states.get(id);
+        if (st && st.state !== "gone") {
+          this.teardown(id, "device removed");
+          this.states.delete(id);
+          this.dirty = true;
+        }
+      }
+    } catch (e) {
+      log.debug({ err: String(e) }, "adb devices poll failed");
+    }
+    return Array.from(this.states.values()).map((s) => ({
+      id: s.id,
+      name: s.name,
+      platform: "android" as const,
+      state: s.state === "device" ? ("device" as const) : s.state === "offline" ? ("offline" as const) : ("booting" as const),
+      holder: s.holder,
+      streaming: s.streamKind !== null,
+    }));
+  }
+
+  async avds(): Promise<EmuAvd[]> {
+    const names = await listAvds();
+    const devices = await this.devices();
+    const bootedSerials = new Set(devices.filter((d) => d.id.startsWith("emulator-")).map((d) => d.id));
+    return names.map((name) => ({
+      name,
+      running: this.avdSerial.has(name) && bootedSerials.has(this.avdSerial.get(name)!),
+    }));
+  }
+
+  // ── boot / shutdown ──────────────────────────────────────────────────
+  async boot(avd: string): Promise<void> {
+    if (this.booting.has(avd)) return; // boot in flight
+    const before = new Set((await this.devices()).map((d) => d.id));
+    launchAvd(avd);
+    const startedAt = Date.now();
+    this.dirty = true;
+    await new Promise<void>((resolve, reject) => {
+      const t = setInterval(() => {
+        void (async () => {
+          const now = new Set((await this.devices()).map((d) => d.id));
+          const fresh = Array.from(now).filter((id) => !before.has(id) && /^emulator-\d+$/.test(id));
+          const serial = fresh[0];
+          if (!serial) {
+            if (Date.now() - startedAt > BOOT_WAIT_SERIAL_MS) {
+              clearInterval(t);
+              this.booting.delete(avd);
+              reject(new Error(`boot timeout: emulator for AVD ${avd} did not appear in adb devices`));
+            }
+            return;
+          }
+          clearInterval(t);
+          this.booting.delete(avd);
+          this.avdSerial.set(avd, serial);
+          try {
+            await waitForBoot(serial);
+            resolve();
+          } catch (e) {
+            reject(e instanceof Error ? e : new Error(String(e)));
+          }
+        })().catch(() => clearInterval(t));
+      }, 3_000);
+      this.booting.set(avd, t);
+    });
+    this.dirty = true;
+  }
+
+  async shutdown(deviceId: string): Promise<void> {
+    this.teardown(deviceId, "shutdown");
+    await adbShutdown(deviceId);
+    this.dirty = true;
+  }
+
+  // ── stream ───────────────────────────────────────────────────────────
+  /**
+   * Subscribe ke stream device. Resolve {width,height,codec} saat stream
+   * siap; subscriber menerima frame envelope TFFE (binary) + pesan JSON.
+   */
+  subscribe(
+    deviceId: string,
+    mode: "use" | "watch",
+    sub: EmuSubscriber,
+  ): Promise<{ width: number; height: number; codec: "h264" | "jpeg" }> {
+    const st = this.states.get(deviceId);
+    if (!st) return Promise.reject(new Error(`no device ${deviceId}; call devices() first`));
+    st.subs.add(sub);
+    if (mode === "use") st.holder = "user";
+    if (!st.streamKind && !st.restarting) {
+      return this.startStream(st).then((info) => ({ width: info.width, height: info.height, codec: st.streamKind! }));
+    }
+    if (st.streamKind) {
+      sub.onJson({ type: "ready", deviceId, width: st.width, height: st.height, codec: st.streamKind });
+    }
+    return Promise.resolve({ width: st.width, height: st.height, codec: st.streamKind ?? "jpeg" });
+  }
+
+  unsubscribe(deviceId: string, sub: EmuSubscriber): void {
+    const st = this.states.get(deviceId);
+    if (!st) return;
+    st.subs.delete(sub);
+    if (st.subs.size === 0) this.stopStream(st, "last subscriber left");
+  }
+
+  /** Input dari user (WS) atau persona (tools). from = "user" | personaId. */
+  input(msg: EmuInputMsg, from: string): void {
+    if (msg.type !== "input") return;
+    const st = this.states.get(msg.deviceId);
+    if (!st || st.state !== "device") return;
+    if (st.holder !== null && st.holder !== from && st.holder !== "user" && from !== "user") {
+      // persona lain pegang → tolak dengan pesan jelas (pola lease screen)
+      // v1: tidak memblok; holder terakhir menang (input terbaru = aktif).
+    }
+    st.holder = from === "user" ? "user" : from;
+    const w = st.width || 1080;
+    const h = st.height || 2340;
+    const x = Math.round((msg as { x?: number }).x ?? 0.5 * w);
+    const y = Math.round((msg as { y?: number }).y ?? 0.5 * h);
+    switch (msg.action) {
+      case "touchstart":
+        if (st.scrcpy?.controlReady()) st.scrcpy.touchDown(0, x, y);
+        else (st as DeviceState & { pendingTap?: { x: number; y: number } }).pendingTap = { x, y };
+        break;
+      case "touchmove":
+        if (st.scrcpy?.controlReady()) st.scrcpy.touchMove(0, x, y);
+        break;
+      case "touchend":
+        if (st.scrcpy?.controlReady()) st.scrcpy.touchUp(0);
+        else {
+          // fallback JPEG mode: tap = input tap (start + end berurutan)
+          const s = st as DeviceState & { pendingTap?: { x: number; y: number } };
+          const p = s.pendingTap ?? { x, y };
+          s.pendingTap = undefined;
+          void this.tap(st.id, p.x, p.y);
+        }
+        break;
+      case "key": {
+        const code = KEY_CODES[msg.code];
+        if (code !== undefined) void keyEvent(st.id, code).catch(() => {});
+        break;
+      }
+      case "button":
+        void keyEvent(st.id, msg.name === "home" ? 3 : 4).catch(() => {});
+        break;
+      case "type":
+        void inputText(st.id, msg.text).catch(() => {});
+        break;
+    }
+  }
+
+  private async tap(deviceId: string, x: number, y: number): Promise<void> {
+    try {
+      const { sendInput } = await import("./adb.js");
+      await sendInput(deviceId, "tap", String(x), String(y));
+    } catch {
+      /* device sibuk — input berikutnya akan mencoba lagi */
+    }
+  }
+
+  async screenshot(deviceId: string): Promise<Buffer> {
+    return screencap(deviceId);
+  }
+
+  async install(deviceId: string, apkPath: string, holder: string): Promise<string> {
+    const st = this.states.get(deviceId);
+    if (st) st.holder = holder;
+    return installApk(deviceId, apkPath);
+  }
+
+  async launch(deviceId: string, pkg: string, holder: string): Promise<string> {
+    const st = this.states.get(deviceId);
+    if (st) st.holder = holder;
+    return launchApp(deviceId, pkg);
+  }
+
+  async uiTree(deviceId: string): Promise<UIElement[]> {
+    return parseUiTree(await uiDump(deviceId));
+  }
+
+  holderOf(deviceId: string): string | null {
+    return this.states.get(deviceId)?.holder ?? null;
+  }
+
+  dimensions(deviceId: string): { width: number; height: number } {
+    const st = this.states.get(deviceId);
+    return { width: st?.width ?? 0, height: st?.height ?? 0 };
+  }
+
+  // ── internal ─────────────────────────────────────────────────────────
+  private newState(d: AndroidDevice): DeviceState {
+    return {
+      id: d.id, name: d.name, state: d.state, holder: null,
+      scrcpy: null, streamKind: null, subs: new Set(),
+      width: 0, height: 0, jpegTimer: null, lastJpeg: null, restarting: false,
+    };
+  }
+
+  private async startStream(st: DeviceState): Promise<{ width: number; height: number }> {
+    if (process.env.YUI_EMULATOR_NO_SCRCPY !== "1") {
+      try {
+        const info = await this.startScrcpy(st);
+        return { width: info.width, height: info.height };
+      } catch (e) {
+        log.warn({ device: st.id, err: String(e) }, "scrcpy failed; falling back to JPEG polling");
+      }
+    }
+    return this.startJpeg(st);
+  }
+
+  private startScrcpy(st: DeviceState): Promise<{ width: number; height: number }> {
+    const session = new ScrcpySession();
+    return session.start(st.id).then((info) => {
+      st.scrcpy = session;
+      st.streamKind = "h264";
+      st.width = info.width;
+      st.height = info.height;
+      session.onVideo((f: ScrcpyFrame) => this.broadcast(st, buildEnvelope(1, f.keyframe, f.payload)));
+      session.onStreamEnd(() => void this.restartStream(st));
+      this.broadcastJson(st, { type: "ready", deviceId: st.id, width: st.width, height: st.height, codec: "h264" });
+      return info;
+    });
+  }
+
+  private startJpeg(st: DeviceState): { width: number; height: number } {
+    st.streamKind = "jpeg";
+    const period = Math.max(200, Math.round(1000 / JPEG_FPS));
+    st.jpegTimer = setInterval(() => {
+      void screencap(st.id)
+        .then((jpeg) => {
+          if (st.lastJpeg && jpeg.equals(st.lastJpeg)) return; // frame identik → skip
+          st.lastJpeg = jpeg;
+          // ukur dari frame pertama (SOF marker) — dims nyata, bukan default
+          if (!st.width || !st.height) {
+            const dim = jpegSize(jpeg);
+            if (dim) {
+              st.width = dim.width;
+              st.height = dim.height;
+              this.broadcastJson(st, { type: "ready", deviceId: st.id, width: st.width, height: st.height, codec: "jpeg" });
+            }
+          }
+          this.broadcast(st, buildEnvelope(0, false, jpeg));
+        })
+        .catch(() => {});
+    }, period);
+    st.jpegTimer.unref?.();
+    return { width: st.width, height: st.height };
+  }
+
+  private async restartStream(st: DeviceState): Promise<void> {
+    if (st.restarting || st.subs.size === 0) return;
+    st.restarting = true;
+    this.stopStream(st, "stream ended");
+    await new Promise((r) => setTimeout(r, 1000));
+    st.restarting = false;
+    if (st.subs.size > 0) await this.startStream(st);
+  }
+
+  private stopStream(st: DeviceState, reason: string): void {
+    if (st.scrcpy) {
+      st.scrcpy.stop(st.id);
+      st.scrcpy = null;
+    }
+    if (st.jpegTimer) {
+      clearInterval(st.jpegTimer);
+      st.jpegTimer = null;
+    }
+    st.lastJpeg = null;
+    if (st.streamKind) {
+      st.streamKind = null;
+      this.broadcastJson(st, { type: "stream-end", deviceId: st.id, reason });
+    }
+  }
+
+  private teardown(deviceId: string, reason: string): void {
+    const st = this.states.get(deviceId);
+    if (!st) return;
+    this.stopStream(st, reason);
+    st.subs.clear();
+  }
+
+  private broadcast(st: DeviceState, frame: Buffer): void {
+    for (const sub of st.subs) {
+      if (!sub.ready()) {
+        // backpressure: drop sampai keyframe berikutnya (H.264) / frame
+        // berikutnya (JPEG, semua frame adalah resync point).
+        (sub as EmuSubscriber & { dropping?: boolean }).dropping = true;
+      }
+      const s = sub as EmuSubscriber & { dropping?: boolean };
+      if (s.dropping && st.streamKind === "h264") {
+        const key = frame.length > 22 && (frame[5]! & 0x02) !== 0 && (frame[5]! & 0x01) !== 0;
+        if (!key) continue;
+        s.dropping = false;
+      } else if (s.dropping) {
+        s.dropping = false;
+      }
+      try {
+        sub.onFrame(frame);
+      } catch {
+        /* subscriber mati — biarkan route yang bersihkan */
+      }
+    }
+  }
+
+  private broadcastJson(st: DeviceState, msg: EmuServerMsg): void {
+    for (const sub of st.subs) {
+      try {
+        sub.onJson(msg);
+      } catch {
+        /* noop */
+      }
+    }
+  }
+
+  private async pollDevices(): Promise<void> {
+    // refresh state device (muncul/hilang) — broadcast devices list
+    // dilakukan route WS / pemanggil tools, manager hanya menjaga state.
+    await this.devices();
+  }
+}
+
+/** keyevent codes untuk key umum. */
+const KEY_CODES: Record<string, number> = {
+  enter: 66, backspace: 67, tab: 61, escape: 111, delete: 112,
+  arrowup: 19, arrowdown: 20, arrowleft: 21, arrowright: 22,
+  home: 3, back: 4,
+};
+
+/** Elemen UI hasil uiautomator dump (QA assertions). */
+export interface UIElement {
+  text: string;
+  contentDesc: string;
+  bounds: string;
+  clickable: boolean;
+  resource: string;
+}
+
+/** Parse XML uiautomator → elemen beratribut (ringkas, tanpa DOM parser). */
+export function parseUiTree(xml: string): UIElement[] {
+  const out: UIElement[] = [];
+  const re = /<node\b[^>]*>/g;
+  let m: RegExpExecArray | null;
+  const attr = (tag: string, name: string): string => {
+    const a = tag.match(new RegExp(`${name}="([^"]*)"`));
+    return a ? a[1]! : "";
+  };
+  while ((m = re.exec(xml))) {
+    const tag = m[0];
+    const text = attr(tag, "text");
+    const desc = attr(tag, "content-desc");
+    if (!text && !desc) continue;
+    out.push({
+      text,
+      contentDesc: desc,
+      bounds: attr(tag, "bounds"),
+      clickable: attr(tag, "clickable") === "true",
+      resource: attr(tag, "resource-id"),
+    });
+  }
+  return out;
+}
+
+/** Ukuran JPEG dari marker SOF (tanpa decode). Byte-scan dengan
+ * validasi sanity — beberapa JPEG minimal punya segment-length yang tidak
+ * konforman, jadi walk-by-length tidak reliable. */
+export function jpegSize(jpeg: Buffer): { width: number; height: number } | null {
+  if (jpeg[0] !== 0xff || jpeg[1] !== 0xd8) return null;
+  for (let i = 2; i + 9 < jpeg.length; i++) {
+    if (jpeg[i] !== 0xff) continue;
+    const m = jpeg[i + 1]!;
+    if (m === 0x00 || m === 0xff) continue; // FF stuffing / fill byte
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
+      const len = jpeg.readUInt16BE(i + 2);
+      const precision = jpeg[i + 4]!;
+      const h = jpeg.readUInt16BE(i + 5);
+      const w = jpeg.readUInt16BE(i + 7);
+      if (len >= 8 && len <= 32 && (precision === 8 || precision === 12) && w > 0 && h > 0 && w < 20000 && h < 20000) {
+        return { width: w, height: h };
+      }
+    }
+  }
+  return null;
+}
+
+let instance: EmulatorManager | null = null;
+
+/** Singleton emulator (per-proses API). */
+export function getEmulator(): EmulatorManager {
+  if (!instance) instance = new EmulatorManager();
+  return instance;
+}

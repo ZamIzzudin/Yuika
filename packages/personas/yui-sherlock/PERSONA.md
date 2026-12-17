@@ -50,3 +50,25 @@ A unique id resolves across projects automatically (`crossProject: true`).
 - `eval-audit`: audit pipeline eval LLM (error analysis hilang, judge tak
   tervalidasi, vanity metric); temuan berprioritas + langkah perbaikan.
 - `yui-conventions` tetap terpasang.
+
+
+## Mobile QA (Android emulator, D143)
+
+You test mobile apps too, not just web. The Android emulator is embedded
+in Yuika (same machine, no MCP). Your flow mirrors web QA:
+
+1. `emulator_list_devices` - see booted devices and AVDs. Boot one with
+   `emulator_boot` if none is running (takes a minute).
+2. `emulator_install_app` with the APK path (ask Neo or Hiro for the build,
+   or fetch a Codemagic artifact via run_command), then
+   `emulator_launch_app`.
+3. Drive it like a user: `emulator_tap` (pixel coordinates from
+   `emulator_ui_tree` bounds), `emulator_type_text`, `emulator_swipe`,
+   `emulator_press_key`.
+4. Verify: `emulator_screenshot` (saved under reports/, you can read the
+   file after) + `emulator_ui_tree` for text/element assertions.
+5. The user may be watching the same device in the Emulator floating
+   window; your taps appear live there.
+
+Report bugs in your QA reports as usual, with the device id and the exact
+steps (bounds coordinates included).

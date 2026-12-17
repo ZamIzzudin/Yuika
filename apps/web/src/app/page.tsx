@@ -41,6 +41,8 @@ import {
 } from "@/components/TaskDrawer";
 import { MAX_DESIGN_REFS, type DesignRefPayload } from "@/lib/designRef";
 import { ScreenPip } from "@/components/ScreenPip";
+import { EmulatorPip } from "@/components/EmulatorPip";
+import { DeviceMobile } from "@phosphor-icons/react";
 import { Dot, StateChip, TabPills } from "@/components/ui";
 import { toastErr, toastOk } from "@/components/ui/toast";
 import { useWorkflowRun } from "@/components/useWorkflowRun";
@@ -216,6 +218,8 @@ export default function Home() {
     projectId: string;
     personaId: string;
   } | null>(null);
+  // D143: floating window Emulator (bukan tab) — ala browser PIP.
+  const [emuPip, setEmuPip] = useState(false);
   const [projSessions, setProjSessions] = useState<ProjectSessionSummary[]>([]);
   const [booted, setBooted] = useState(false); // skeleton hanya selama fetch awal
  // (Team Assembly): roster project aktif (siapa yang boleh dipakai).
@@ -1143,9 +1147,6 @@ export default function Home() {
   const activeId = active?.id ?? "";
   const showTerminalTab = activeId === "yui-coder" || activeId === "yui-operator";
   const showDesignTab = activeId === "yui-designer";
-  // D142: tab Emulator (mobile dev env) - milik operator/coder yang
-  // mengendalikan emulator via MCP tapflow + user menonton/berinteraksi.
-  const showEmulatorTab = activeId === "yui-operator" || activeId === "yui-coder";
   const showTaskTab = activeId === "yui-planner" || activeId === "yui-conductor";
   const showTeamTab =
     activeId === "yui-conductor" || activeId === "yui-planner" || activeId === "yui-operator";
@@ -1155,10 +1156,9 @@ export default function Home() {
       design: showDesignTab,
       board: showTaskTab,
       team: showTeamTab,
-      emulator: showEmulatorTab,
     };
     if (mainTab in gate && !gate[mainTab as WorkspaceTab]) setMainTab("chat");
-  }, [mainTab, showTerminalTab, showDesignTab, showTaskTab, showTeamTab, showEmulatorTab]);
+  }, [mainTab, showTerminalTab, showDesignTab, showTaskTab, showTeamTab]);
 
   async function send(text: string) {
     if (!sessionId) return;
@@ -1548,7 +1548,21 @@ export default function Home() {
                   {/* pills terpusat ala page Persona, grid [1fr_auto_1fr]
                     (kolom tengah pills, kiri/kanan 1fr sama → center sejati). */}
                   <div className="grid flex-none grid-cols-[1fr_auto_1fr] items-center gap-3 px-3 pt-3">
-                    <span aria-hidden />
+                    {activeId === "yui-operator" ||
+                    activeId === "yui-coder" ||
+                    activeId === "yui-sherlock" ? (
+                      <button
+                        type="button"
+                        className="flex cursor-pointer items-center gap-1.5 rounded-md2 border border-line bg-control px-2.5 py-1.5 text-caption text-secondary select-none transition-colors hover:border-line-strong hover:text-primary"
+                        onClick={() => setEmuPip(true)}
+                        title="Open the Android emulator window (devices live on this machine)"
+                        aria-label="Open the Android emulator window"
+                      >
+                        <DeviceMobile size={13} aria-hidden /> Emulator
+                      </button>
+                    ) : (
+                      <span aria-hidden />
+                    )}
                     <TabPills
                       ariaLabel="Workspace views"
                       value={mainTab}
@@ -1590,9 +1604,6 @@ export default function Home() {
                               ...(showDesignTab ? [{ id: "design", label: "Design" }] : []),
                               ...(showTerminalTab
                                 ? [{ id: "terminal", label: "Terminal" }]
-                                : []),
-                              ...(showEmulatorTab
-                                ? [{ id: "emulator", label: "Emulator" }]
                                 : []),
                               { id: "config", label: "Config" },
                             ] as const)
@@ -1932,6 +1943,10 @@ export default function Home() {
           onClose={() => setPip(null)}
         />
       )}
+      {/* D143: floating window Emulator — Android device di mesin ini,
+          fixed ukurannya ke rasio layar device. Persona Watson/Neo/Hiro
+          mengemudikan device yang sama lewat tools emulator_*. */}
+      {emuPip && <EmulatorPip onClose={() => setEmuPip(false)} />}
     </AuthGate>
   );
 }

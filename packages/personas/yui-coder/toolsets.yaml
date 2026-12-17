@@ -23,6 +23,19 @@ tools:
   - terminal
   - design_list # P2-DSN-4: baca file desain dari tab Design (hasil Picasso)
   - design_get_file # struktur shapes (frame/rect/circle/text + posisi + warna) → generate komponen
+  # D143: emulator Android embedded — Hiro smoke-test build-nya sendiri
+  # (install APK hasil Codemagic → launch → tap → screenshot → ui_tree).
+  - emulator_list_devices
+  - emulator_boot
+  - emulator_shutdown
+  - emulator_install_app
+  - emulator_launch_app
+  - emulator_tap
+  - emulator_swipe
+  - emulator_type_text
+  - emulator_press_key
+  - emulator_screenshot
+  - emulator_ui_tree
   - "mcp__*"
   - todo_list
   - todo_update
