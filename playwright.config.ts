@@ -70,6 +70,8 @@ export default defineConfig({
         // NO_SCRCPY memaksa jalur JPEG polling yang deterministik.
         YUI_EMULATOR_ADB: path.resolve("packages/core/src/__tests__/fixtures/fake-adb.mjs"),
         YUI_EMULATOR_EMULATOR: path.resolve("packages/core/src/__tests__/fixtures/fake-emulator.mjs"),
+        YUI_GH: path.resolve("packages/core/src/__tests__/fixtures/fake-gh.mjs"),
+        FAKE_GH_AUTH: "ok",
         YUI_EMULATOR_NO_SCRCPY: "1",
         YUI_EMULATOR_FPS: "10",
         FAKE_ADB_LOG: path.resolve("e2e/.tmp/emu-input.log"),

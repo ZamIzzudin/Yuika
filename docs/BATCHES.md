@@ -1410,3 +1410,14 @@ Keputusan: GitHub default untuk release build (user Studio pasti punya GitHub); 
 - github-actions-build skill: dinyatakan sebagai DEFAULT release path.
 
 Verifikasi: skills tests 16/16. Tanpa perubahan runtime.
+
+## Batch D148 - GitHub CLI add-on + sync PAT MCP
+
+Request: install gh + card GitHub di MCP & Tools; terpisah dari MCP server tapi tersinkron (install gh langsung terpakai bila MCP GitHub terhubung).
+
+- core mcp/gh.ts: ghStatus/installGh/findGithubMcpToken/ghLoginWithToken (stdin, token bukan argumen)/syncGhFromMcp (idempoten).
+- API: GET+POST /api/github/cli (install → auto-sync), POST /api/github/cli/auth; token tidak pernah keluar API.
+- Card Add-ons "GitHub CLI" di McpPanel: status/auth/version, konfirmasi install, tombol "Sign in via MCP token" saat belum login + token ada, poll 10 dtk.
+- gh 2.108.0 ter-install nyata di mesin user via winget.
+
+Verifikasi: core 571 (9 baru), e2e emulator 2/2 (+assert card gh), typecheck, web build.

@@ -37,6 +37,30 @@ export function registerMcpRoutes(app: FastifyInstance, getRt: () => YuiRuntime)
     }
   });
 
+  /** GET /api/github/cli, status GitHub CLI (gh): installed + authenticated + token MCP ada. */
+  app.get("/api/github/cli", async () => {
+    const st = await getRt().ghCheck();
+    return { ...st, mcpToken: getRt().ghMcpTokenPresent() };
+  });
+
+  /** POST /api/github/cli, install gh (winget/brew) LALU sinkronisasi PAT
+   *  server MCP GitHub → gh auth (bila server terhubung) supaya gh langsung
+   *  terpakai. UI WAJIB konfirmasi eksplisit dulu: ini memasang tool di mesin user. */
+  app.post("/api/github/cli", async (req, reply) => {
+    const r = await getRt().ghInstall();
+    if (!r.ok) return reply.code(500).send({ ok: false, log: r.log });
+    const sync = await getRt().ghSyncFromMcp();
+    return { ok: true, log: r.log, synced: sync.reason === "synced", syncLog: sync.log, status: { ...(await getRt().ghCheck()), mcpToken: getRt().ghMcpTokenPresent() } };
+  });
+
+  /** POST /api/github/cli/auth, login gh pakai PAT server MCP GitHub (manual,
+   *  dari card saat gh ter-install tapi belum login dan token ada). */
+  app.post("/api/github/cli/auth", async (req, reply) => {
+    const r = await getRt().ghSyncFromMcp();
+    if (!r.ok) return reply.code(400).send({ ok: false, reason: r.reason, log: r.log });
+    return { ok: true, log: r.log, status: { ...(await getRt().ghCheck()), mcpToken: getRt().ghMcpTokenPresent() } };
+  });
+
   /** GET /api/mcp/runtime, status uvx (server Python: git, time, sentry). */
   app.get("/api/mcp/runtime", async () => getRt().mcpUvxCheck());
 

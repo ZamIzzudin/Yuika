@@ -2168,3 +2168,14 @@ Keputusan user: pakai GitHub saja untuk build CI — user Studio pasti sudah pun
 Perubahan (pengetahuan persona): skill flutter-build — release build default = GitHub Actions (push + watch + download artifact + attach_artifact), Codemagic hanya alternatif bila MCP codemagic terkonfigurasi; tabel lokasi build + description ikut diubah. Skill github-actions-build — dinyatakan eksplisit sebagai DEFAULT release path (tanpa layanan tambahan), codemagic alternatif kondisional.
 
 Test: skills-category/skill-bindings/skills-manager 16/16. Tanpa perubahan runtime.
+## D148 - GitHub CLI add-on card + sinkronisasi PAT MCP
+
+Request user: install gh CLI sekaligus + card GitHub di panel MCP & Tools; card terpisah dari MCP server GitHub tapi TERSINKRON — bila user sudah menghubungkan server MCP GitHub (PAT ter-deklarasi), install gh langsung terpakai tanpa gh auth login manual.
+
+Desain: dua layer dipisah (MCP server = tools persona via PAT, lifecycle mcp.json; gh CLI = dependency mesin untuk loop build Actions, lifecycle lokal) TAPI tersambung lewat token: card Add-ons "GitHub CLI" di McpPanel dengan copy yang menjelaskan pasangannya.
+
+Implementasi: (1) core packages/core/src/mcp/gh.ts — ghStatus (deteksi PATH/override + kandidat absolut winget Program Files/brew, auth status exit-code seam, cache 30 dtk), installGh (winget GitHub.cli silent / brew / linux hint), findGithubMcpToken (base mcp.json ∪ overlay mcp.user.json, server github atau command server-github), ghLoginWithToken (gh auth login --with-token via stdin — token tidak pernah jadi argumen), syncGhFromMcp (idempoten: gh ada + token ada + belum login → login). (2) runtime: ghCheck/ghInstall/ghSyncFromMcp/ghMcpTokenPresent. (3) API mcp.ts: GET /api/github/cli (+mcpToken presence, token tidak keluar), POST /api/github/cli (install LALU auto-sync → response synced), POST /api/github/cli/auth (manual sync dari card). (4) McpPanel card Add-ons: checking → not installed (Install → konfirmasi winget/brew + penjelasan pasangan MCP) → installing → installed signed in (version) / not signed in + (mcpToken ? tombol "Sign in via MCP token" : hint gh auth login); toast install menyebut hasil sync. Poll 10 dtk (login dari terminal luar ikut terlihat).
+
+Eksekusi nyata: gh 2.108.0 ter-install di mesin user via winget (log .tmp-gh-install.log) — card akan menampilkan installed via fallback path absolut tanpa restart dev server.
+
+Test: gh-install.test.ts 9/9 (deteksi+version+auth ok/no, cache 30 dtk, gh tidak ada, kandidat OS, ghLoginWithToken stdin state-file, findGithubMcpToken overlay/tanpa-server, syncGhFromMcp synced/no-token/gh-not-installed); fixture fake-gh.mjs (--version, auth status via FAKE_GH_AUTH atau state file FAKE_GH_STATE, login --with-token stdin). e2e D144 test diperluas: card "GitHub CLI" + "gh version 2.0.0-test (fake) signed in" (env YUI_GH + FAKE_GH_AUTH di playwright.config). Regresi: core 571, turbo typecheck, web build, e2e emulator 2/2.

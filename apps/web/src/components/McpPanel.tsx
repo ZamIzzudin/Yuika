@@ -78,6 +78,29 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
   const [emuJob, setEmuJob] = useState<EmuJob | null>(null);
   const [emuConfirm, setEmuConfirm] = useState(false);
 
+  // D148: GitHub CLI (gh) — release build via GitHub Actions.
+  interface GhStatus {
+    installed: boolean;
+    path: string | null;
+    version: string | null;
+    authenticated: boolean | null;
+    /** PAT server MCP GitHub ter-deklarasi → tombol sign-in sinkron tersedia. */
+    mcpToken?: boolean;
+  }
+  const [gh, setGh] = useState<GhStatus | null>(null);
+  const [ghConfirm, setGhConfirm] = useState(false);
+  const [ghInstalling, setGhInstalling] = useState(false);
+  const [ghLog, setGhLog] = useState<string | null>(null);
+
+  const refreshGh = useCallback(async () => {
+    try {
+      const res = await authFetch(apiUrl("/api/github/cli"));
+      setGh((await res.json()) as GhStatus);
+    } catch {
+      /* card diam bila endpoint belum siap */
+    }
+  }, []);
+
   const refreshEmu = useCallback(async () => {
     try {
       const res = await authFetch(apiUrl("/api/emulator/setup"));
@@ -92,6 +115,13 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
   useEffect(() => {
     void refreshEmu();
   }, [refreshEmu]);
+
+  // D148: gh status — poll ringan (auth login dari terminal luar ikut terlihat).
+  useEffect(() => {
+    void refreshGh();
+    const t = setInterval(() => void refreshGh(), 10_000);
+    return () => clearInterval(t);
+  }, [refreshGh]);
 
   // Saat job setup berjalan: poll cepat 2 dtk (progress + log step).
   const jobRunning = emuJob?.running === true;
@@ -114,6 +144,50 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
       void refreshEmu();
     } catch {
       toastErr("failed to start the setup");
+    }
+  }
+
+  /** Install gh via winget/brew — konfirmasi eksplisit UI dulu. Install sukses
+   *  → auto-sync PAT server MCP GitHub (bila ada) → gh langsung terpakai. */
+  async function installGh() {
+    setGhConfirm(false);
+    setGhInstalling(true);
+    setGhLog(null);
+    try {
+      const res = await authFetch(apiUrl("/api/github/cli"), { method: "POST" });
+      const j = (await res.json().catch(() => ({}))) as { ok?: boolean; log?: string; synced?: boolean; status?: GhStatus };
+      if (res.ok && j.ok) {
+        if (j.synced) toastOk("GitHub CLI installed and signed in with the GitHub MCP token. Release builds are ready.");
+        else toastOk("GitHub CLI installed. Run gh auth login in a terminal to sign in.");
+        if (j.status) setGh(j.status);
+      } else {
+        toastErr("gh was not detected after the installer; see the card log");
+        setGhLog(j.log ?? null);
+      }
+    } catch {
+      toastErr("failed to run the installer");
+    } finally {
+      setGhInstalling(false);
+      void refreshGh();
+    }
+  }
+
+  /** Login gh pakai PAT server MCP GitHub (card, saat belum login). */
+  async function syncGhAuth() {
+    try {
+      const res = await authFetch(apiUrl("/api/github/cli/auth"), { method: "POST" });
+      const j = (await res.json().catch(() => ({}))) as { ok?: boolean; log?: string; status?: GhStatus; reason?: string };
+      if (res.ok && j.ok) {
+        toastOk("gh signed in with the GitHub MCP token.");
+        if (j.status) setGh(j.status);
+      } else if (j.reason === "no-token") {
+        toastErr("no GitHub MCP token found; run gh auth login in a terminal");
+      } else {
+        toastErr("gh login failed; see the card log");
+        setGhLog(j.log ?? null);
+      }
+    } catch {
+      toastErr("failed to sync gh auth");
     }
   }
 
@@ -474,6 +548,75 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
                     Set up
                   </Button>
                 </>
+              )}
+            </div>
+            {/* D148: GitHub CLI — dependency mesin (loop build Actions), pasangan
+                MCP server GitHub (issues/PR via PAT). */}
+            <div className="flex flex-wrap items-center gap-2 rounded-md2 border border-line bg-inset px-3 py-2">
+              <span className="text-caption font-medium text-secondary">
+                GitHub CLI
+              </span>
+              {gh === null ? (
+                <small className="text-caption text-dim">checking…</small>
+              ) : gh.installed ? (
+                <>
+                  <small className="flex items-center gap-1.5 text-caption text-secondary">
+                    {gh.authenticated === false ? (
+                      <Warning size={12} aria-hidden className="shrink-0 text-warning" />
+                    ) : (
+                      <Check size={12} weight="bold" aria-hidden className="shrink-0 text-success" />
+                    )}{" "}
+                    {gh.authenticated === false
+                      ? "installed, not signed in"
+                      : gh.version
+                        ? `${gh.version} signed in`
+                        : "ready"}
+                  </small>
+                  {gh.authenticated === false && (
+                    gh.mcpToken ? (
+                      <Button size="sm" onClick={() => void syncGhAuth()}>
+                        Sign in via MCP token
+                      </Button>
+                    ) : (
+                      <small className="text-caption text-dim">
+                        run <code className="font-mono">gh auth login</code> in a terminal
+                      </small>
+                    )
+                  )}
+                </>
+              ) : ghInstalling ? (
+                <small className="text-caption text-muted">
+                  installing via winget/brew… (up to a few minutes)
+                </small>
+              ) : ghConfirm ? (
+                <>
+                  <small className="flex-1 text-caption leading-5 text-secondary">
+                    <b>Install GitHub CLI?</b> Runs <code className="font-mono">winget</code>
+                    (Windows) or <code className="font-mono">brew</code> (macOS) to install
+                    <code className="font-mono"> gh</code> on this machine. Pairs with the
+                    GitHub MCP server above: MCP tools drive issues/PRs from chat,
+                    the CLI runs the Actions build loop with your own gh login.
+                  </small>
+                  <Button size="sm" variant="primary" onClick={() => void installGh()}>
+                    Yes, install
+                  </Button>
+                  <Button size="sm" onClick={() => setGhConfirm(false)}>
+                    Cancel
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <small className="flex-1 text-caption leading-5 text-dim">
+                    Not installed. Needed for release builds via GitHub Actions
+                    (push, watch runs, download artifacts).
+                  </small>
+                  <Button size="sm" onClick={() => setGhConfirm(true)}>
+                    Install
+                  </Button>
+                </>
+              )}
+              {ghLog && (
+                <small className="text-caption text-dim">log: {ghLog}</small>
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2 rounded-md2 border border-line bg-inset px-3 py-2">

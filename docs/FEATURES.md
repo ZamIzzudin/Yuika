@@ -69,6 +69,7 @@ staging p_4ce99609. ✅ D127: kartu artefak kini persist - dibangun ulang dari r
 - [x] D145: build artifacts - attach_artifact tool + APK/AAB/build outputs jadi kartu artefak, skill flutter-build untuk dev loop lokal + release via CI - `e2e/artifact-card.spec.ts`
 - [x] D146: CI handoff - skill github-actions-build (push → watch → download → artifact card) + live dev loop flutter run di terminal dengan mirror emulator (parity localhost) - `packages/skills/*`
 - [x] D147: GitHub Actions jadi default release-build CI (codemagic fallback kondisional) - `packages/skills/flutter-build` + `packages/skills/github-actions-build`
+- [x] D148: GitHub CLI add-on card - install one-click + sync PAT server MCP GitHub ke gh auth (langsung terpakai) - `packages/core/src/mcp/gh.ts`, `e2e/emulator.spec.ts`
 - [x] Approvals remote (B8; approve/reject dari HP).
 - [x] Remote control UI + bukti e2e fake-relay 13/13.
 - [x] Pipeline build APK: GitHub Actions hijau + codemagic.yaml

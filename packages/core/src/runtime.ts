@@ -76,6 +76,7 @@ import { buildBackupBundle, restoreScriptText, type BackupBundle } from "./backu
 import { updateEnvFile } from "./env-file.js";
 import { env } from "./env.js";
 import { findUvx, installUv } from "./mcp/uv.js";
+import { ghStatus, installGh, syncGhFromMcp, findGithubMcpToken } from "./mcp/gh.js";
 import { buildModelRouter, loadModelOverrides, saveModelOverride } from "./model-router.js";
 import { smokeModel } from "./provider/smoke.js";
 import type { ModelSmokeResult } from "@yuika/contracts";
@@ -1606,6 +1607,15 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
     mcpUvxCheck: async () => ({ uvxPath: await findUvx() }),
     /** One-click install uv (installer resmi astral.sh), dipanggil UI dengan konfirmasi. */
     mcpInstallUv: async () => installUv(),
+    // ---- GitHub CLI (release build via GitHub Actions, D148) ----
+    /** Status gh: installed/version/authenticated (auth null bila gh tidak ada). */
+    ghCheck: async () => ghStatus(),
+    /** One-click install gh (winget/brew; linux hint manual), UI dengan konfirmasi. */
+    ghInstall: async () => installGh(),
+    /** Sinkronisasi PAT server MCP GitHub → gh auth (idempoten). */
+    ghSyncFromMcp: async () => syncGhFromMcp(paths.mcpConfigPath, paths.workspacePath),
+    /** Ada token MCP GitHub? (kehadiran saja — token tidak pernah keluar core). */
+    ghMcpTokenPresent: () => Boolean(findGithubMcpToken(paths.mcpConfigPath, paths.workspacePath)),
  // ---- Memory manager ----
     /** Baca dokumen memori (header dibuat bila belum ada). */
     readMemory: (scope: "user" | "project", projectId?: string | null) =>

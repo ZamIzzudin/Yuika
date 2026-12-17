@@ -82,6 +82,9 @@ test("D144: add-on card — Settings > MCP & Tools shows emulator ready + Open E
   // Env e2e memasang fake adb + fake emulator (dengan AVD fake-pixel) →
   // status ready + tombol Open Emulator dari card.
   await expect(page.getByText(/ready, 1 AVD/)).toBeVisible({ timeout: 15_000 });
+  // D148: card GitHub CLI (add-on, env fake gh) ter-install + signed in.
+  await expect(page.getByText("GitHub CLI", { exact: true })).toBeVisible();
+  await expect(page.getByText(/gh version 2.0.0-test \(fake\) signed in/)).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "Open Emulator" }).click();
   await expect(page.getByTestId("emulator-pip")).toBeVisible();
   await page.getByRole("button", { name: "Close the Emulator window" }).click();
