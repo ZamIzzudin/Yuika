@@ -18,37 +18,60 @@ export function sdkRoot(): string {
   return path.join(os.homedir(), ".yuika", "android-sdk");
 }
 
-/** Env ANDROID_HOME efektif untuk spawn emulator/avdmanager (setup SDK > user). */
-export function androidHomeEnv(): Record<string, string> {
-  const sdk = sdkRoot();
-  if (fs.existsSync(path.join(sdk, "platform-tools"))) return { ANDROID_HOME: sdk };
-  const home = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
-  return home ? { ANDROID_HOME: home } : {};
+/** Lokasi SDK standar pilihan Android Studio (auto-detect, tanpa env var). */
+function standardSdkRoots(): string[] {
+  if (process.platform === "win32") {
+    const la = process.env.LOCALAPPDATA;
+    return la ? [path.join(la, "Android", "Sdk")] : [];
+  }
+  if (process.platform === "darwin") {
+    return [path.join(os.homedir(), "Library", "Android", "sdk")];
+  }
+  return [path.join(os.homedir(), "Android", "Sdk"), "/opt/android-sdk"];
 }
 
-/** Path adb: env override (test/CI) → ANDROID_HOME → SDK setup D144 → PATH. */
+/** Semua kandidat root SDK, urut preferensi: env > ~/.yuika > standar. */
+export function sdkCandidateRoots(): string[] {
+  const out: string[] = [];
+  const home = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
+  if (home) out.push(home);
+  out.push(sdkRoot(), ...standardSdkRoots());
+  return out;
+}
+
+/** Root SDK efektif: kandidat pertama yang punya platform-tools. */
+export function detectSdkRoot(): string | null {
+  for (const r of sdkCandidateRoots()) {
+    if (fs.existsSync(path.join(r, "platform-tools"))) return r;
+  }
+  return null;
+}
+
+/** Env ANDROID_HOME efektif untuk spawn emulator/avdmanager (SDK terdeteksi > tanpa env). */
+export function androidHomeEnv(): Record<string, string> {
+  const root = detectSdkRoot();
+  return root ? { ANDROID_HOME: root } : {};
+}
+
+/** Path adb: env override (test/CI) → kandidat SDK (env > ~/.yuika > standar Android Studio) → PATH. */
 export function adbPath(): string {
   if (process.env.YUI_EMULATOR_ADB) return process.env.YUI_EMULATOR_ADB;
-  const home = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
-  if (home) {
-    const cand = path.join(home, "platform-tools", process.platform === "win32" ? "adb.exe" : "adb");
+  const exe = process.platform === "win32" ? "adb.exe" : "adb";
+  for (const r of sdkCandidateRoots()) {
+    const cand = path.join(r, "platform-tools", exe);
     if (fs.existsSync(cand)) return cand;
   }
-  const cand = path.join(sdkRoot(), "platform-tools", process.platform === "win32" ? "adb.exe" : "adb");
-  if (fs.existsSync(cand)) return cand;
   return "adb";
 }
 
-/** Path emulator binary (env override → ANDROID_HOME/emulator → SDK D144 → PATH). */
+/** Path emulator binary (env override → kandidat SDK → PATH). */
 export function emulatorPath(): string {
   if (process.env.YUI_EMULATOR_EMULATOR) return process.env.YUI_EMULATOR_EMULATOR;
-  const home = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
-  if (home) {
-    const cand = path.join(home, "emulator", process.platform === "win32" ? "emulator.exe" : "emulator");
+  const exe = process.platform === "win32" ? "emulator.exe" : "emulator";
+  for (const r of sdkCandidateRoots()) {
+    const cand = path.join(r, "emulator", exe);
     if (fs.existsSync(cand)) return cand;
   }
-  const cand = path.join(sdkRoot(), "emulator", process.platform === "win32" ? "emulator.exe" : "emulator");
-  if (fs.existsSync(cand)) return cand;
   return "emulator";
 }
 

@@ -35,7 +35,10 @@ describe("emulator setup (D144)", () => {
     expect(st.ready).toBe(true);
     // mesin dev yang sudah pernah setup akan true — assert konsisten dengan fs
     expect(st.sdkInstalled).toBe(fs.existsSync(path.join(os.homedir(), ".yuika", "android-sdk", "cmdline-tools")));
-    expect(st.sdkRoot).toBe(path.join(os.homedir(), ".yuika", "android-sdk"));
+    // machine-agnostic: sdkRoot = root terdeteksi (std Android Studio di mesin
+    // user, ~/.yuika di mesin bersih), bukan hard-coded ~/.yuika
+    const adb = await import("../emulator/adb.js");
+    expect(st.sdkRoot).toBe(adb.detectSdkRoot() ?? adb.sdkRoot());
   });
 
   it("status: adb tidak ada → not ready, tidak throw", async () => {
@@ -114,11 +117,23 @@ describe("emulator setup (D144)", () => {
     release();
   });
 
-  it("sdkRoot fixed di ~/.yuika/android-sdk — adb.ts resolver sepakat lokasi", async () => {
+  it("resolver: ANDROID_HOME dengan platform-tools → adbPath/emulatorPath kandidat pertama", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "emu-home-"));
+    fs.mkdirSync(path.join(tmp, "platform-tools"));
+    fs.mkdirSync(path.join(tmp, "emulator"));
+    const exe = process.platform === "win32" ? ".exe" : "";
+    // binary harus ada — kandidat hanya menang bila adb/emulator benar ada
+    fs.writeFileSync(path.join(tmp, "platform-tools", `adb${exe}`), "");
+    fs.writeFileSync(path.join(tmp, "emulator", `emulator${exe}`), "");
+    delete process.env.YUI_EMULATOR_ADB; // tanpa override — uji rantai kandidat asli
+    delete process.env.YUI_EMULATOR_EMULATOR;
+    process.env.ANDROID_HOME = tmp;
     const adb = await import("../emulator/adb.js");
-    const setup = await fresh();
-    const st = await setup.emulatorEnvStatus();
-    expect(st.sdkRoot).toBe(adb.sdkRoot());
+    expect(adb.detectSdkRoot()).toBe(tmp);
+    expect(adb.adbPath()).toBe(path.join(tmp, "platform-tools", `adb${exe}`));
+    expect(adb.emulatorPath()).toBe(path.join(tmp, "emulator", `emulator${exe}`));
+    expect(adb.androidHomeEnv()).toEqual({ ANDROID_HOME: tmp });
+    delete process.env.ANDROID_HOME;
   });
 });
 

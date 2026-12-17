@@ -56,6 +56,12 @@ menit tergantung jaringan):
 5. **Verify** — adb + emulator + AVD terdeteksi; tombol card berubah jadi
    **Open Emulator**.
 
+Deteksi otomatis (tanpa env var): SDK existing di `ANDROID_HOME` dipakai
+lebih dulu; lalu lokasi standar Android Studio —
+`%LOCALAPPDATA%\Android\Sdk` (Windows), `~/Library/Android/sdk` (macOS),
+`~/Android/Sdk` (Linux) — jadi machine yang sudah pasang Android Studio
+langsung tampil ready tanpa setup ulang. Java juga auto-detect termasuk
+JBR bundelan Android Studio.
 Semua file masuk `~/.yuika/android-sdk` (fixed location — adbPath()
 resolver otomatis menemukannya, tidak menyentuh PATH/shell rc milik
 user). SDK/AVD yang sudah ada di `ANDROID_HOME` tetap dipakai lebih dulu.

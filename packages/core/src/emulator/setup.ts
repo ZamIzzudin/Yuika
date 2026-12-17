@@ -20,7 +20,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { moduleLogger } from "../logger.js";
-import { adbPath, emulatorPath, execBin, sdkRoot, androidHomeEnv } from "./adb.js";
+import { adbPath, emulatorPath, execBin, sdkRoot, detectSdkRoot, androidHomeEnv } from "./adb.js";
 
 const log = moduleLogger("emulator:setup");
 
@@ -70,10 +70,20 @@ function javaCandidates(): string[] {
         if (fs.existsSync(cand)) out.push(cand);
       }
     }
+    // JBR bundelan Android Studio — java milik user tanpa PATH.
+    const jbr = path.join(programFiles, "Android", "Android Studio", "jbr", "bin", "java.exe");
+    if (fs.existsSync(jbr)) out.push(jbr);
   } else {
     const home = os.homedir();
     const base = path.join(home, ".sdkman", "candidates", "java");
     if (fs.existsSync(base)) for (const d of fs.readdirSync(base)) out.push(path.join(base, d, "bin", "java"));
+    // JBR Android Studio (linux/mac) — java milik user tanpa PATH.
+    const jbrs = [
+      "/opt/android-studio/jbr/bin/java",
+      path.join(home, "android-studio", "jbr", "bin", "java"),
+      "/Applications/Android Studio.app/Contents/jbr/Contents/Home/bin/java",
+    ];
+    for (const j of jbrs) if (fs.existsSync(j)) out.push(j);
   }
   return out;
 }
@@ -115,7 +125,7 @@ export async function emulatorEnvStatus(): Promise<EmuEnvStatus> {
     adb: adbOk,
     adbPath: adbPath(),
     sdkInstalled,
-    sdkRoot: sdkRoot(),
+    sdkRoot: detectSdkRoot() ?? sdkRoot(),
     avds,
     ready: adbOk && avds.length > 0,
   };
