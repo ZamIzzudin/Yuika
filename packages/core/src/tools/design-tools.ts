@@ -381,7 +381,7 @@ function summarize(file: ReturnType<typeof getDesignFile> & {}): Record<string, 
           ...(s.type === "image" ? { src: s.src, fit: s.fit ?? "cover" } : {}),
           ...(s.fills[0]?.image ? { backgroundImage: s.fills[0].image } : {}),
           ...(s.type === "group" ? { children: s.children.length } : {}),
-          ...(s.interaction ? { onClick: `navigate:${s.interaction.target}` } : {}),
+          ...(s.interaction && s.interaction.action === "navigate" ? { onClick: `navigate:${s.interaction.target}` } : {}),
           ...(s.type === "frame" && !s.parentId ? { isScreen: s.isScreen !== false } : {}),
         })),
     })),
@@ -467,7 +467,7 @@ export function registerDesignTools(workspacePath: string): void {
   registry.register({
     name: "design_update_shape",
     description:
-      "Ubah sebagian field shape (patch). Bisa dipakai untuk iterasi desain atau menyesuaikan hasil edit user. Untuk prototyping: patch.interaction = { action: 'navigate', target: <id frame root / id halaman> } meng-wire on-click; null menghapus wiring.",
+      "Ubah sebagian field shape (patch). Bisa dipakai untuk iterasi desain atau menyesuaikan hasil edit user. Untuk prototyping Figma-like: patch.interaction = { event: 'click'|'hover', action, ... } meng-wire interaksi (null menghapus). Action: (a) navigate: { action:'navigate', target:<id frame root|id halaman>, transition?:'instant'|'dissolve'|'slide-left'|'slide-right'|'slide-up'|'slide-down'|'zoom'|'reveal' }; (b) open overlay: { action:'open', target:<id shape frame — biasanya disembunyikan (hidden) di canvas>, style?:'sheet'|'modal'|'popover', transition? }; (c) toggle visibility: { action:'toggle', target:<id shape> } untuk dropdown/menu; (d) { action:'back' }; (e) { action:'url', href:'https://...' }. Frame scroll: patch.scroll = 'vertical' (container yang bisa discroll di prototype — konten melebihi tinggi frame).",
     parameters: z.object({
       fileId: z.string().min(1),
       pageId: z.string().min(1),
@@ -475,9 +475,42 @@ export function registerDesignTools(workspacePath: string): void {
       patch: shapeFields.partial().extend({
         locked: z.boolean().optional(),
         interaction: z
-          .object({ action: z.literal("navigate"), target: z.string().min(1) })
+          .union([
+            z.object({
+              event: z.enum(["click", "hover"]).optional(),
+              action: z.literal("navigate"),
+              target: z.string().min(1),
+              transition: z
+                .enum(["instant", "dissolve", "slide-left", "slide-right", "slide-up", "slide-down", "zoom", "reveal"])
+                .optional(),
+            }),
+            z.object({
+              event: z.enum(["click", "hover"]).optional(),
+              action: z.literal("open"),
+              target: z.string().min(1),
+              style: z.enum(["sheet", "modal", "popover"]).optional(),
+              transition: z
+                .enum(["instant", "dissolve", "slide-left", "slide-right", "slide-up", "slide-down", "zoom", "reveal"])
+                .optional(),
+            }),
+            z.object({
+              event: z.enum(["click", "hover"]).optional(),
+              action: z.literal("toggle"),
+              target: z.string().min(1),
+            }),
+            z.object({
+              event: z.enum(["click", "hover"]).optional(),
+              action: z.literal("back"),
+            }),
+            z.object({
+              event: z.enum(["click", "hover"]).optional(),
+              action: z.literal("url"),
+              href: z.string().min(8).max(500),
+            }),
+          ])
           .nullable()
           .optional(),
+        scroll: z.enum(["vertical"]).nullable().optional(),
       }),
     }),
     handler: async (args) => {

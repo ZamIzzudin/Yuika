@@ -2373,6 +2373,9 @@ function ShapeProps({
   const input =
     "w-full rounded border border-line bg-inset px-2 py-1.5 text-[13px]";
   const fill = shape.fills[0]?.color ?? "#000000";
+  const page = file.pages.find((p) => p.id === pageId) ?? null;
+  const pageShapes = page ? Object.values(page.shapes) : [];
+  const it = shape.interaction; // konst lokal supaya narrowing union bertahan di closure
   return (
     <div className="flex flex-col gap-3 text-[13px]">
       <div className="text-[11px] font-semibold uppercase tracking-wide text-accent">
@@ -2687,48 +2690,229 @@ function ShapeProps({
           />
         </label>
       ) : null}
-      {/* P3-PROTO: wiring on-click navigasi (dipakai tombol Try it) */}
-      <div>
-        <span className={label}>Prototype: on click</span>
+      {shape.type === "frame" ? (
+        <label
+          className="flex cursor-pointer items-center justify-between gap-2"
+          title="Scrollable in the prototype: content taller than the frame scrolls (wheel/touch). The editor still clips."
+        >
+          Scrollable (prototype)
+          <input
+            type="checkbox"
+            checked={(shape as { scroll?: string }).scroll === "vertical"}
+            onChange={(e) =>
+              onChange(
+                e.target.checked
+                  ? ({ scroll: "vertical" } as Partial<DesignShape>)
+                  : ({ scroll: null } as unknown as Partial<DesignShape>),
+              )}
+            />
+          </label>
+        ) : null}
+      {/* D141 (Figma-like): wiring interaksi prototype — event, action,
+          target/URL, transisi; per action field relevan saja. */}
+      <div className="space-y-1.5">
+        <span className={label}>Prototype interaction</span>
         <Dropdown
-          value={shape.interaction?.target ?? ""}
+          value={it ? `${it.event}:${it.action}` : ""}
           options={[
             { value: "", label: "(none)" },
-            ...file.pages.flatMap((pg) =>
-              pg.roots
-                .map((r) => pg.shapes[r])
-                .filter(
-                  (sh): sh is DesignShape =>
-                    Boolean(sh) && sh!.type === "frame",
-                )
-                .map((sh) => ({
-                  value: sh.id,
-                  label: `${pg.id === pageId ? "" : pg.name + " / "}${sh.name || "frame"}`,
-                  title: "Navigate to frame on click",
-                })),
-            ),
-            ...file.pages
-              .filter((pg) => pg.id !== pageId)
-              .map((pg) => ({
-                value: pg.id,
-                label: `page: ${pg.name}`,
-                title: "Navigate to page on click",
-              })),
+            { value: "click:navigate", label: "On click → Navigate" },
+            { value: "click:open", label: "On click → Open overlay" },
+            { value: "click:toggle", label: "On click → Toggle visibility" },
+            { value: "click:back", label: "On click → Back" },
+            { value: "click:url", label: "On click → Open URL" },
+            { value: "hover:navigate", label: "On hover → Navigate" },
+            { value: "hover:open", label: "On hover → Open overlay" },
+            { value: "hover:toggle", label: "On hover → Toggle visibility" },
+            { value: "hover:url", label: "On hover → Open URL" },
           ]}
-          onChange={(v) =>
-            onChange(
-              v
-                ? ({
+          onChange={(v) => {
+            if (!v) {
+              onChange({ interaction: null } as unknown as Partial<DesignShape>);
+              return;
+            }
+            const [ev, act] = v.split(":") as ["click" | "hover", string];
+            const keepTarget = it && "target" in it ? it.target : "";
+            const keepStyle = it && it.action === "open" ? it.style : undefined;
+            const keepTransition = it && "transition" in it ? it.transition : undefined;
+            const keepHref = it && it.action === "url" ? it.href : "";
+            if (act === "navigate") {
+              onChange({
+                interaction: {
+                  event: ev,
+                  action: "navigate",
+                  target: keepTarget,
+                  ...(keepTransition ? { transition: keepTransition } : {}),
+                },
+              } as Partial<DesignShape>);
+            } else if (act === "open") {
+              onChange({
+                interaction: {
+                  event: ev,
+                  action: "open",
+                  target: keepTarget,
+                  style: keepStyle ?? "sheet",
+                  ...(keepTransition ? { transition: keepTransition } : {}),
+                },
+              } as Partial<DesignShape>);
+            } else if (act === "toggle") {
+              onChange({
+                interaction: { event: ev, action: "toggle", target: keepTarget },
+              } as Partial<DesignShape>);
+            } else if (act === "back") {
+              onChange({ interaction: { event: ev, action: "back" } } as Partial<DesignShape>);
+            } else {
+              onChange({
+                interaction: { event: ev, action: "url", href: keepHref || "https://" },
+              } as Partial<DesignShape>);
+            }
+          }}
+        />
+        {it && it.action !== "back" ? (
+          it.action === "url" ? (
+            <input
+              className="w-full rounded-md2 border border-line bg-control px-2 py-1 text-caption text-primary"
+              placeholder="https://example.com"
+              defaultValue={it.href}
+              onBlur={(e) => {
+                const v = e.target.value.trim();
+                onChange({
+                  interaction: { event: it.event, action: "url", href: v },
+                } as Partial<DesignShape>);
+              }}
+            />
+          ) : it.action === "navigate" ? (
+            <>
+              <Dropdown
+                value={it.target}
+                options={[
+                  { value: "", label: "Target screen…" },
+                  ...file.pages.flatMap((pg) =>
+                    pg.roots
+                      .map((r) => pg.shapes[r])
+                      .filter(
+                        (sh): sh is DesignShape =>
+                          Boolean(sh) && sh!.type === "frame",
+                      )
+                      .map((sh) => ({
+                        value: sh.id,
+                        label: `${pg.id === pageId ? "" : pg.name + " / "}${sh.name || "frame"}`,
+                        title: "Navigate to frame",
+                      })),
+                  ),
+                  ...file.pages
+                    .filter((pg) => pg.id !== pageId)
+                    .map((pg) => ({
+                      value: pg.id,
+                      label: `page: ${pg.name}`,
+                      title: "Navigate to page",
+                    })),
+                ]}
+                onChange={(v) => {
+                  if (!v) return;
+                  onChange({
                     interaction: {
-                      event: "click",
+                      event: it.event,
                       action: "navigate",
                       target: v,
+                      ...(it.transition ? { transition: it.transition } : {}),
                     },
-                  } as Partial<DesignShape>)
-                : ({ interaction: null } as unknown as Partial<DesignShape>),
-            )
-          }
-        />
+                  } as Partial<DesignShape>);
+                }}
+              />
+              <Dropdown
+                value={it.transition ?? ""}
+                options={[
+                  { value: "", label: "Transition: dissolve (default)" },
+                  { value: "instant", label: "Transition: instant" },
+                  { value: "slide-left", label: "Transition: slide left" },
+                  { value: "slide-right", label: "Transition: slide right" },
+                  { value: "slide-up", label: "Transition: slide up" },
+                  { value: "slide-down", label: "Transition: slide down" },
+                  { value: "zoom", label: "Transition: zoom" },
+                  { value: "reveal", label: "Transition: reveal" },
+                ]}
+                onChange={(v) => {
+                  onChange({
+                    interaction: {
+                      event: it.event,
+                      action: "navigate",
+                      target: it.target,
+                      ...(v ? { transition: v } : {}),
+                    },
+                  } as Partial<DesignShape>);
+                }}
+              />
+            </>
+          ) : it.action === "open" ? (
+            <>
+              <Dropdown
+                value={it.target}
+                options={[
+                  { value: "", label: "Overlay frame…" },
+                  ...pageShapes.map((sh) => ({
+                    value: sh.id,
+                    label: `${sh.name || sh.type}${sh.hidden ? " (hidden)" : ""}`,
+                    title: "Frame shown as overlay on top of the screen (hidden frames work — designed then hidden in canvas)",
+                  })),
+                ]}
+                onChange={(v) => {
+                  if (!v) return;
+                  onChange({
+                    interaction: {
+                      event: it.event,
+                      action: "open",
+                      target: v,
+                      style: it.style,
+                      ...(it.transition ? { transition: it.transition } : {}),
+                    },
+                  } as Partial<DesignShape>);
+                }}
+              />
+              <Dropdown
+                value={it.style ?? "sheet"}
+                options={[
+                  { value: "sheet", label: "Style: sheet (slide up)" },
+                  { value: "modal", label: "Style: modal (zoom center)" },
+                  { value: "popover", label: "Style: popover (fade)" },
+                ]}
+                onChange={(v) => {
+                  onChange({
+                    interaction: {
+                      event: it.event,
+                      action: "open",
+                      target: it.target,
+                      style: v as "sheet" | "modal" | "popover",
+                      ...(it.transition ? { transition: it.transition } : {}),
+                    },
+                  } as Partial<DesignShape>);
+                }}
+              />
+            </>
+          ) : (
+            <Dropdown
+              value={it.target}
+              options={[
+                { value: "", label: "Target shape…" },
+                ...pageShapes.map((sh) => ({
+                  value: sh.id,
+                  label: `${sh.name || sh.type}${sh.hidden ? " (hidden)" : ""}`,
+                  title: "Shape to show/hide on trigger (author it hidden for dropdowns)",
+                })),
+              ]}
+              onChange={(v) => {
+                if (!v) return;
+                onChange({
+                  interaction: {
+                    event: it.event,
+                    action: "toggle",
+                    target: v,
+                  },
+                } as Partial<DesignShape>);
+              }}
+            />
+          )
+        ) : null}
       </div>
     </div>
   );

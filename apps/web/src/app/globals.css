@@ -769,3 +769,65 @@ main {
   to { opacity: 1; }
 }
 .screen-in { animation: screen-in 200ms ease-out; }
+
+/* D141 (Figma-like): transisi navigasi prototype — dipasang di wrapper
+   (di luar element yang di-scale), jadi transform aman. */
+@keyframes proto-slide-left-in {
+  from { transform: translateX(60%); opacity: 0.4; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes proto-slide-right-in {
+  from { transform: translateX(-60%); opacity: 0.4; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes proto-slide-up-in {
+  from { transform: translateY(14%); opacity: 0.4; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes proto-slide-down-in {
+  from { transform: translateY(-14%); opacity: 0.4; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes proto-zoom-in {
+  from { transform: scale(0.82); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+/* reveal: konten “terkuak” dari bawah (mask + geser) */
+@keyframes proto-reveal-in {
+  from { clip-path: inset(0 0 100% 0); transform: translateY(8%); opacity: 0.6; }
+  60% { clip-path: inset(0 0 0 0); }
+  to { clip-path: inset(0 0 0 0); transform: translateY(0); opacity: 1; }
+}
+.proto-slide-left-in { animation: proto-slide-left-in 260ms ease-out; }
+.proto-slide-right-in { animation: proto-slide-right-in 260ms ease-out; }
+.proto-slide-up-in { animation: proto-slide-up-in 260ms ease-out; }
+.proto-slide-down-in { animation: proto-slide-down-in 260ms ease-out; }
+.proto-zoom-in { animation: proto-zoom-in 240ms ease-out; }
+.proto-reveal-in { animation: proto-reveal-in 320ms ease-out; }
+
+/* D141: overlay prototype (sheet / modal / popover) */
+@keyframes proto-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes proto-sheet-in {
+  from { transform: translateY(48px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes proto-modal-in {
+  from { transform: scale(0.92); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes proto-pop-in {
+  from { transform: scale(0.96) translateY(-8px); opacity: 0; }
+  to { transform: scale(1) translateY(0); opacity: 1; }
+}
+@keyframes proto-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+.proto-backdrop-in { animation: proto-backdrop-in 180ms ease-out; }
+.proto-sheet-in { animation: proto-sheet-in 240ms ease-out; }
+.proto-modal-in { animation: proto-modal-in 220ms ease-out; }
+.proto-pop-in { animation: proto-pop-in 180ms ease-out; }
+.proto-out { animation: proto-out 140ms ease-in; }

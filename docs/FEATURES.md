@@ -62,6 +62,7 @@ staging p_4ce99609. ✅ D127: kartu artefak kini persist - dibangun ulang dari r
 - [x] D138: konsistensi iterasi desain in-session - consistency hints di design_add/update_shape + styleDigest design_analyze - `packages/core/src/design/analyze.ts`
 - [x] D139: interaksi kanvas ala Figma - marquee multi-select (drag area kosong), Space+drag pan, klik-tak-reset-seleksi - `e2e/design-marquee.spec.ts`
 - [x] D140: export ZIP terstruktur - full canvas per halaman + per screen + per komponen (frame non-root, prefix layar) - `e2e/design-export.spec.ts`
+- [x] D141: prototype Figma-like - scroll container, open overlay (sheet/modal/popover), toggle visibility, hover trigger, back, url, transisi navigasi + animasi reveal - `e2e/design-proto-rich.spec.ts`
 - [x] Approvals remote (B8; approve/reject dari HP).
 - [x] Remote control UI + bukti e2e fake-relay 13/13.
 - [x] Pipeline build APK: GitHub Actions hijau + codemagic.yaml

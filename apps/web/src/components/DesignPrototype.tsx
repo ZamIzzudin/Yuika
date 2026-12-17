@@ -1,14 +1,24 @@
 "use client";
 // P3-PROTO: prototype player — renderer kedua atas file desain yang sama
 // (canvas editor = renderer pertama). Edit di canvas → autosave → poll revn
-// → prototype ikut berubah (Figma-like). Wiring on-click via shape.interaction.
+// → prototype ikut berubah (Figma-like). Wiring interaksi via shape.interaction.
+// D141 (Figma-like): scroll container (frame.scroll), overlay open
+// (sheet/modal/popover + backdrop click close), toggle visibility (dropdown),
+// hover trigger, back, url, transisi navigasi + animasi reveal.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, Play, X } from "@phosphor-icons/react";
 import { apiUrl, authFetch } from "@/lib/api";
 import { getAssetUrl, useAssetNotify } from "@/lib/designAssets";
 import { iconUrl } from "@/lib/iconAssets";
 import { collectFontFamilies, ensureFont } from "@/lib/fontLoader";
-import type { DesignFile, DesignPage, DesignShape } from "@yuika/core/design";
+import type {
+  DesignFile,
+  DesignPage,
+  DesignShape,
+  ProtoInteraction,
+  ProtoOverlayStyle,
+  ProtoTransition,
+} from "@yuika/core/design";
 import { Button } from "./ui";
 
 interface Props {
@@ -26,18 +36,43 @@ function screenFrames(page: DesignPage): DesignShape[] {
   return roots.filter((s) => s.type === "frame" && (s as { isScreen?: boolean }).isScreen !== false);
 }
 
+function absPos(s: DesignShape, page: DesignPage): { x: number; y: number } {
+  let x = s.x;
+  let y = s.y;
+  let p = s.parentId ? page.shapes[s.parentId] : undefined;
+  while (p) {
+    x += p.x;
+    y += p.y;
+    p = p.parentId ? page.shapes[p.parentId] : undefined;
+  }
+  return { x, y };
+}
+
 function ShapeNode({
   shape,
   page,
-  onNavigate,
+  run,
+  off,
+  forceVisible = false,
 }: {
   shape: DesignShape;
   page: DesignPage;
-  onNavigate: (target: string) => void;
+  run: (i: ProtoInteraction) => void;
+  /** D141: override visibilitas runtime (toggle) — key = shape id. */
+  off: Record<string, boolean>;
+  /** Render meski shape.hidden (dipakai root overlay: hidden = bukan bagian flow normal). */
+  forceVisible?: boolean;
 }): React.ReactElement | null {
-  if (shape.hidden) return null;
+  // D141: toggle — hidden design-time XOR override runtime.
+  const isOff = off[shape.id] !== undefined ? off[shape.id]! : Boolean(shape.hidden);
+  if (isOff && !forceVisible) return null;
   const fill = shape.fills[0];
-  const clickable = Boolean(shape.interaction);
+  const it = shape.interaction;
+  const clickable = Boolean(it && it.event === "click");
+  const hoverable = Boolean(it && it.event === "hover");
+  const onAct = () => {
+    if (it) run(it);
+  };
   // D103: icon di prototype — <img> data URL pre-warna
   if (shape.type === "icon") {
     const u = iconUrl(shape.icon, fill?.color ?? "#a1a1aa");
@@ -50,10 +85,11 @@ function ShapeNode({
           width: shape.width,
           height: shape.height,
           opacity: shape.opacity ?? 1,
-          cursor: clickable ? "pointer" : undefined,
+          cursor: clickable ? "pointer" : hoverable ? "pointer" : undefined,
         }}
-        className={clickable ? "transition hover:brightness-125 active:brightness-90" : undefined}
-        onClick={clickable ? () => onNavigate(shape.interaction!.target) : undefined}
+        className={clickable || hoverable ? "transition hover:brightness-125 active:brightness-90" : undefined}
+        onClick={clickable ? onAct : undefined}
+        onMouseEnter={hoverable ? onAct : undefined}
       >
         {u ? <img src={u} alt="" draggable={false} style={{ width: "100%", height: "100%", display: "block" }} /> : null}
       </div>
@@ -77,17 +113,11 @@ function ShapeNode({
             background: fill?.color ?? "#1c1c24",
           },
           overflow: "hidden",
-          cursor: clickable ? "pointer" : undefined,
+          cursor: clickable || hoverable ? "pointer" : undefined,
         }}
-        className={clickable ? "transition hover:brightness-110 active:brightness-90" : undefined}
-        onClick={
-          clickable
-            ? (e) => {
-                e.stopPropagation();
-                onNavigate(shape.interaction!.target);
-              }
-            : undefined
-        }
+        className={clickable || hoverable ? "transition hover:brightness-110 active:brightness-90" : undefined}
+        onClick={clickable ? (e) => { e.stopPropagation(); onAct(); } : undefined}
+        onMouseEnter={hoverable ? onAct : undefined}
       >
         {url ? (
           <img
@@ -134,10 +164,11 @@ function ShapeNode({
           display: "flex",
           flexDirection: "column",
           justifyContent: "center",
-          cursor: clickable ? "pointer" : undefined,
+          cursor: clickable || hoverable ? "pointer" : undefined,
         }}
-        className={clickable ? "transition hover:brightness-125 active:brightness-90" : undefined}
-        onClick={clickable ? () => onNavigate(shape.interaction!.target) : undefined}
+        className={clickable || hoverable ? "transition hover:brightness-125 active:brightness-90" : undefined}
+        onClick={clickable ? onAct : undefined}
+        onMouseEnter={hoverable ? onAct : undefined}
       >
         {shape.text}
       </div>
@@ -145,18 +176,22 @@ function ShapeNode({
   }
   const children = hasChildren(shape) ? shape.children : [];
   const bgUrl = shape.type === "frame" && fill?.image ? getAssetUrl(fill.image) : null;
+  // D141: scroll container — frame.scroll "vertical" → konten melebihi tinggi
+  // frame bisa discroll (wheel/touch) di prototype; editor tetap meng-clip.
+  const scrollable = shape.type === "frame" && (shape as { scroll?: string }).scroll === "vertical";
   return (
     <div
-      style={{ ...base, overflow: shape.type === "frame" ? "hidden" : undefined, cursor: clickable ? "pointer" : undefined }}
-      className={clickable ? "transition hover:brightness-110 active:brightness-90" : undefined}
-      onClick={
-        clickable
-          ? (e) => {
-              e.stopPropagation();
-              onNavigate(shape.interaction!.target);
-            }
-          : undefined
-      }
+      data-proto={scrollable ? "scroll" : undefined}
+      style={{
+        ...base,
+        overflow: shape.type === "frame" ? (scrollable ? "visible" : "hidden") : undefined,
+        overflowY: scrollable ? "auto" : undefined,
+        WebkitOverflowScrolling: scrollable ? "touch" : undefined,
+        cursor: clickable || hoverable ? "pointer" : undefined,
+      }}
+      className={clickable || hoverable ? "transition hover:brightness-110 active:brightness-90" : undefined}
+      onClick={clickable ? (e) => { e.stopPropagation(); onAct(); } : undefined}
+      onMouseEnter={hoverable ? onAct : undefined}
     >
       {bgUrl ? (
         <img
@@ -168,10 +203,43 @@ function ShapeNode({
       ) : null}
       {children.map((cid) => {
         const c = page.shapes[cid];
-        return c ? <ShapeNode key={cid} shape={c} page={page} onNavigate={onNavigate} /> : null;
+        return c ? <ShapeNode key={cid} shape={c} page={page} run={run} off={off} /> : null;
       })}
     </div>
   );
+}
+
+interface OverlayState {
+  frameId: string;
+  style: ProtoOverlayStyle;
+  transition?: ProtoTransition;
+  fromHover: boolean;
+  closing?: boolean;
+}
+
+function overlayAnim(o: OverlayState): string {
+  if (o.closing) return "proto-out";
+  if (o.transition === "slide-up") return "proto-sheet-in";
+  if (o.transition === "zoom") return "proto-modal-in";
+  if (o.transition === "dissolve" || o.transition === undefined) {
+    return o.style === "modal" ? "proto-modal-in" : o.style === "popover" ? "proto-pop-in" : "proto-sheet-in";
+  }
+  if (o.transition === "instant") return "";
+  return o.style === "modal" ? "proto-modal-in" : o.style === "popover" ? "proto-pop-in" : "proto-sheet-in";
+}
+
+function screenAnimClass(t: ProtoTransition | undefined): string {
+  switch (t) {
+    case "instant": return "";
+    case "dissolve": return "screen-in";
+    case "slide-left": return "proto-slide-left-in";
+    case "slide-right": return "proto-slide-right-in";
+    case "slide-up": return "proto-slide-up-in";
+    case "slide-down": return "proto-slide-down-in";
+    case "zoom": return "proto-zoom-in";
+    case "reveal": return "proto-reveal-in";
+    default: return "screen-in";
+  }
 }
 
 export function DesignPrototype({ fileId, onClose }: Props): React.ReactElement {
@@ -179,6 +247,11 @@ export function DesignPrototype({ fileId, onClose }: Props): React.ReactElement 
   const [cur, setCur] = useState<{ pageId: string; frameId: string | null }>({ pageId: "", frameId: null });
   const [history, setHistory] = useState<Array<{ pageId: string; frameId: string | null }>>([]);
   const [scale, setScale] = useState(1);
+  // D141: overlay stack (open action), toggle override, urutan navigasi
+  const [overlays, setOverlays] = useState<OverlayState[]>([]);
+  const [off, setOff] = useState<Record<string, boolean>>({});
+  const [navSeq, setNavSeq] = useState(0);
+  const [navTransition, setNavTransition] = useState<ProtoTransition | undefined>(undefined);
   useAssetNotify(); // D92: re-render saat aset image selesai dimuat
   const [, setFontTick] = useState(0);
   // D102: load Google Fonts yang dipakai file (prototype = DOM render)
@@ -241,47 +314,185 @@ export function DesignPrototype({ fileId, onClose }: Props): React.ReactElement 
     return () => window.removeEventListener("resize", measure);
   }, [screen?.width, screen?.height, screen, page?.id]);
 
-  const navigate = (target: string) => {
-    if (!file) return;
-    setHistory((h) => [...h, cur]);
-    const pg = file.pages.find((p) => p.id === target);
-    if (pg) {
-      setCur({ pageId: pg.id, frameId: screenFrames(pg)[0]?.id ?? null });
-      return;
-    }
-    // target = frame; cari di halaman aktif dulu, lalu halaman lain
-    const inCurrent = page?.shapes[target];
-    if (inCurrent) {
-      setCur({ pageId: page.id, frameId: target });
-      return;
-    }
-    for (const p of file.pages) {
-      if (p.shapes[target]) {
-        setCur({ pageId: p.id, frameId: target });
+  // D141: tutup overlay teratas (dengan animasi keluar singkat).
+  const closeTop = useCallback(() => {
+    setOverlays((ov) => {
+      if (ov.length === 0) return ov;
+      const top = ov[ov.length - 1]!;
+      if (top.closing) return ov;
+      const marked = ov.slice(0, -1);
+      const out = [...marked, { ...top, closing: true }];
+      setTimeout(() => {
+        setOverlays((cur2) => cur2.filter((o) => o.frameId !== top.frameId || o.closing !== true));
+      }, 150);
+      return out;
+    });
+  }, []);
+
+  // D141: dispatch interaksi (Figma-like).
+  const run = useCallback(
+    (i: ProtoInteraction) => {
+      if (!file) return;
+      const a = i;
+      if (a.action === "navigate") {
+        setHistory((h) => [...h, cur]);
+        setOverlays([]);
+        setOff({});
+        setNavTransition(a.transition);
+        setNavSeq((n) => n + 1);
+        const pg = file.pages.find((p) => p.id === a.target);
+        if (pg) {
+          setCur({ pageId: pg.id, frameId: screenFrames(pg)[0]?.id ?? null });
+          return;
+        }
+        // target = frame; cari di halaman aktif dulu, lalu halaman lain
+        const inCurrent = page?.shapes[a.target];
+        if (inCurrent && page) {
+          setCur({ pageId: page.id, frameId: a.target });
+          return;
+        }
+        for (const p of file.pages) {
+          if (p.shapes[a.target]) {
+            setCur({ pageId: p.id, frameId: a.target });
+            return;
+          }
+        }
         return;
       }
-    }
-  };
+      if (a.action === "open") {
+        const o: OverlayState = {
+          frameId: a.target,
+          style: a.style ?? "sheet",
+          transition: a.transition,
+          fromHover: i.event === "hover",
+        };
+        setOverlays((ov) => [...ov, o]);
+        return;
+      }
+      if (a.action === "toggle") {
+        setOff((m) => {
+          const cur2 = m[a.target] ?? Boolean(page?.shapes[a.target]?.hidden);
+          return { ...m, [a.target]: !cur2 };
+        });
+        return;
+      }
+      if (a.action === "back") {
+        if (overlays.length > 0) {
+          closeTop();
+          return;
+        }
+        setHistory((h) => {
+          if (h.length === 0) return h;
+          setCur(h[h.length - 1]!);
+          return h.slice(0, -1);
+        });
+        return;
+      }
+      if (a.action === "url") {
+        window.open(a.href, "_blank", "noopener");
+      }
+    },
+    [file, cur, page, overlays.length, closeTop],
+  );
+
+  // hover-open overlay: tutup saat pointer meninggalkan area stage (natural
+  // untuk popover/tooltip); click-open hanya via backdrop/back/Esc.
+  const onStageLeave = useCallback(() => {
+    setOverlays((ov) => {
+      const top = ov[ov.length - 1];
+      if (!top || !top.fromHover || top.closing) return ov;
+      setTimeout(closeTop, 60);
+      return ov;
+    });
+  }, [closeTop]);
 
   const back = () => {
+    if (overlays.length > 0) {
+      closeTop();
+      return;
+    }
     setHistory((h) => {
       if (h.length === 0) return h;
       setCur(h[h.length - 1]!);
+      setNavSeq((n) => n + 1);
       return h.slice(0, -1);
     });
   };
 
-  // Esc menutup player
+  // Esc: tutup overlay dulu, baru player
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        if (overlays.length > 0) closeTop();
+        else onClose();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, overlays.length, closeTop]);
 
   const screens = page ? screenFrames(page) : [];
   const screensOtherPages = file ? file.pages.filter((p) => p.id !== page?.id && screenFrames(p).length > 0) : [];
+
+  // posisi overlay frame relatif layar (abs chain), render subtree-nya
+  const renderOverlay = (o: OverlayState, idx: number): React.ReactElement | null => {
+    if (!page || !screen) return null;
+    const f = page.shapes[o.frameId];
+    if (!f) return null;
+    const rel = (() => {
+      const fa = absPos(f, page);
+      const sa = absPos(screen, page);
+      return { x: fa.x - sa.x, y: fa.y - sa.y };
+    })();
+    const anim = overlayAnim(o);
+    return (
+      <div
+        key={`${o.frameId}:${idx}`}
+        data-proto-overlay={o.closing ? "closing" : "open"}
+        data-proto-style={o.style}
+        className="absolute inset-0 z-40"
+        onClick={closeTop}
+      >
+        <div className={`absolute inset-0 bg-black/45 ${o.closing ? "proto-out" : "proto-backdrop-in"}`} />
+        <div
+          className={`absolute ${anim}`}
+          style={{
+            left: rel.x,
+            top: rel.y,
+            width: f.width,
+            height: f.height,
+            background: f.type === "group" ? undefined : f.fills[0]?.color,
+            borderRadius: f.type === "circle" ? "50%" : f.radius ? f.radius : undefined,
+            border: f.stroke && f.stroke.width > 0 ? `${f.stroke.width}px solid ${f.stroke.color}` : undefined,
+            overflow: "hidden",
+            boxShadow: "0 24px 64px rgba(0,0,0,0.5)",
+            opacity: f.opacity ?? 1,
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {f.type === "frame" && f.fills[0]?.image
+            ? (() => {
+                const u = getAssetUrl(f.fills[0]!.image!);
+                return u ? (
+                  <img
+                    src={u}
+                    alt=""
+                    draggable={false}
+                    style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                  />
+                ) : null;
+              })()
+            : null}
+          {hasChildren(f)
+            ? f.children.map((cid) => {
+                const c = page.shapes[cid];
+                return c ? <ShapeNode key={cid} shape={c} page={page} run={run} off={off} /> : null;
+              })
+            : null}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-black/80 backdrop-blur-sm">
@@ -293,7 +504,7 @@ export function DesignPrototype({ fileId, onClose }: Props): React.ReactElement 
           {page?.name} / {screen?.name ?? "empty"}
         </span>
         <span className="ml-auto text-white/40">revn {file?.revn ?? 0} · live sync 2.5s</span>
-        <Button variant="ghost" className="!px-2 !py-1 !text-white/80" title="Back" onClick={back} disabled={history.length === 0}>
+        <Button variant="ghost" className="!px-2 !py-1 !text-white/80" title="Back" onClick={back} disabled={history.length === 0 && overlays.length === 0}>
           <ArrowLeft size={15} />
         </Button>
         <Button variant="ghost" className="!px-2 !py-1 !text-white/80" title="Close (Esc)" onClick={onClose}>
@@ -302,12 +513,14 @@ export function DesignPrototype({ fileId, onClose }: Props): React.ReactElement 
       </div>
 
       {/* stage */}
-      <div ref={viewportRef} className="relative grid min-h-0 flex-1 place-items-center overflow-hidden p-2">
+      <div ref={viewportRef} className="relative grid min-h-0 flex-1 place-items-center overflow-hidden p-2" onMouseLeave={onStageLeave}>
         {page && screen ? (
           <div
-            key={`${page.id}:${screen.id}`}
-            className="screen-in relative"
+            key={`${page.id}:${screen.id}:${navSeq}`}
+            data-proto-screen="1"
+            className={`relative ${navSeq === 0 ? "screen-in" : screenAnimClass(navTransition)}`}
             style={{ width: screen.width * scale, height: screen.height * scale }}
+            onMouseLeave={onStageLeave}
           >
             <div
               ref={screenRef}
@@ -337,8 +550,10 @@ export function DesignPrototype({ fileId, onClose }: Props): React.ReactElement 
               {/* anak-anak layar (koordinat relatif layar) */}
               {((screen as { children?: string[] }).children ?? []).map((cid) => {
                 const c = page.shapes[cid];
-                return c ? <ShapeNode key={cid} shape={c} page={page} onNavigate={navigate} /> : null;
+                return c ? <ShapeNode key={cid} shape={c} page={page} run={run} off={off} /> : null;
               })}
+              {/* D141: overlay stack (sheet/modal/popover) di atas layar */}
+              {overlays.map((o, i) => renderOverlay(o, i))}
             </div>
           </div>
         ) : (
@@ -367,7 +582,7 @@ export function DesignPrototype({ fileId, onClose }: Props): React.ReactElement 
           <button
             key={p.id}
             onClick={() => setCur({ pageId: p.id, frameId: screenFrames(p)[0]?.id ?? null })}
-            className="rounded-full border border-white/15 px-3 py-1 text-xs text-white/50 hover:bg-white/10"
+            className={`rounded-full border border-white/15 px-3 py-1 text-xs text-white/50 hover:bg-white/10`}
             title={`Switch to page ${p.name}`}
           >
             {p.name}

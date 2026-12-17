@@ -9,6 +9,9 @@ import {
   type DesignPage,
   type DesignShape,
   type DesignShapeType,
+  type ProtoEvent,
+  type ProtoOverlayStyle,
+  type ProtoTransition,
   hasChildren,
   isHexColor,
   normalizeHex,
@@ -185,10 +188,11 @@ export function deleteDesignPage(
   if (idx < 0) throw new Error(`Page not found: ${pageId}`);
   if (file.pages.length <= 1) throw new Error("cannot delete the last page of a design file");
   file.pages.splice(idx, 1);
-  // bersihkan wiring navigate yang menarget halaman terhapus
+  // bersihkan wiring interaksi yang menarget halaman terhapus
   for (const pg of file.pages) {
     for (const sh of Object.values(pg.shapes)) {
-      if (sh.interaction?.target === pageId) delete sh.interaction;
+      const t = (sh.interaction as { target?: string } | undefined)?.target;
+      if (t === pageId) delete sh.interaction;
     }
   }
   file.revn += 1;
@@ -378,6 +382,7 @@ const MUTABLE_COMMON = [
   "icon",
   "interaction",
   "isScreen",
+  "scroll",
   "src",
   "fit",
 ] as const;
@@ -407,28 +412,83 @@ export function updateDesignShape(
     }
     s.isScreen = Boolean((patch as Record<string, unknown>).isScreen);
   }
-  // Prototyping: interaction {action navigate, target frame-root/page} | null (hapus)
+  // D141: scroll (prototype container) — hanya frame.
+  if ("scroll" in patch) {
+    if (s.type !== "frame") throw new Error('scroll can only be set on frames');
+    const v = (patch as Record<string, unknown>).scroll;
+    if (v === null || v === undefined || v === false) delete s.scroll;
+    else if (v !== "vertical") throw new Error('scroll must be "vertical" or null');
+    else s.scroll = "vertical";
+  }
+  // D141 (Figma-like): interaction union — navigate (transisi), open overlay
+  // (sheet/modal/popover), toggle visibility, back, url. null menghapus.
   if ("interaction" in patch) {
     const raw = (patch as Record<string, unknown>).interaction as
-      | { event?: string; action?: string; target?: unknown }
+      | { event?: string; action?: string; target?: unknown; style?: unknown; transition?: unknown; href?: unknown }
       | null
       | undefined;
     if (raw === null || raw === undefined) {
       delete s.interaction;
     } else {
-      const target = String(raw.target ?? "");
-      if (raw.action !== "navigate" || !target) {
-        throw new Error('interaction must be { action: "navigate", target: <frameId or pageId> }');
+      const event: ProtoEvent = raw.event === "hover" ? "hover" : "click";
+      const transitionOk = (t: unknown): ProtoTransition | undefined =>
+        t === undefined || t === null ? undefined :
+        ["instant", "dissolve", "slide-left", "slide-right", "slide-up", "slide-down", "zoom", "reveal"].includes(String(t))
+          ? (t as ProtoTransition)
+          : undefined;
+      switch (raw.action) {
+        case "navigate": {
+          const target = String(raw.target ?? "");
+          if (!target) throw new Error('interaction navigate requires target (frameId or pageId)');
+          const targetOk =
+            file.pages.some((pg) => pg.id === target) ||
+            (page.roots.includes(target) && page.shapes[target]?.type === "frame");
+          if (!targetOk) {
+            throw new Error(
+              `interaction target not found: "${target}" (must be a root frame on this page, or a page id in the same file)`,
+            );
+          }
+          s.interaction = { event, action: "navigate", target, ...(transitionOk(raw.transition) ? { transition: transitionOk(raw.transition) } : {}) };
+          break;
+        }
+        case "open": {
+          const target = String(raw.target ?? "");
+          if (!target) throw new Error('interaction open requires target (frameId to show as overlay)');
+          const tShape = page.shapes[target];
+          if (!tShape) {
+            throw new Error(
+              `interaction target not found: "${target}" (must be a shape on this page — usually a hidden frame component)`,
+            );
+          }
+          const style: ProtoOverlayStyle =
+            raw.style === "modal" ? "modal" : raw.style === "popover" ? "popover" : "sheet";
+          s.interaction = { event, action: "open", target, style, ...(transitionOk(raw.transition) ? { transition: transitionOk(raw.transition) } : {}) };
+          break;
+        }
+        case "toggle": {
+          const target = String(raw.target ?? "");
+          if (!target) throw new Error('interaction toggle requires target (shapeId to show/hide)');
+          if (!page.shapes[target]) {
+            throw new Error(`interaction target not found: "${target}" (must be a shape on this page)`);
+          }
+          s.interaction = { event, action: "toggle", target };
+          break;
+        }
+        case "back": {
+          s.interaction = { event, action: "back" };
+          break;
+        }
+        case "url": {
+          const href = String(raw.href ?? "");
+          if (!/^https?:\/\//.test(href)) throw new Error('interaction url requires href starting with http:// or https://');
+          s.interaction = { event, action: "url", href: href.slice(0, 500) };
+          break;
+        }
+        default:
+          throw new Error(
+            'interaction must be one of: { action: "navigate", target }, { action: "open", target, style? }, { action: "toggle", target }, { action: "back" }, { action: "url", href } (or null to remove)',
+          );
       }
-      const targetOk =
-        file.pages.some((pg) => pg.id === target) ||
-        (page.roots.includes(target) && page.shapes[target]?.type === "frame");
-      if (!targetOk) {
-        throw new Error(
-          `interaction target not found: "${target}" (must be a root frame on this page, or a page id in the same file)`,
-        );
-      }
-      s.interaction = { event: "click", action: "navigate", target };
     }
   }
   if (p.name !== undefined) s.name = String(p.name).trim().slice(0, 120) || s.name;
@@ -517,10 +577,11 @@ export function deleteDesignShape(workspacePath: string, fileId: string, pageId:
   for (const sh of Object.values(page.shapes)) {
     if (hasChildren(sh)) sh.children = sh.children.filter((c) => !removed.includes(c));
   }
-  // bersihkan wiring prototyping yang mengarah ke shape terhapus (semua halaman)
+  // bersihkan wiring interaksi yang mengarah ke shape terhapus (semua halaman)
   for (const pg of file.pages) {
     for (const sh of Object.values(pg.shapes)) {
-      if (sh.interaction && removed.includes(sh.interaction.target)) delete sh.interaction;
+      const t = (sh.interaction as { target?: string } | undefined)?.target;
+      if (sh.interaction && t !== undefined && removed.includes(t)) delete sh.interaction;
     }
   }
   file.revn += 1;

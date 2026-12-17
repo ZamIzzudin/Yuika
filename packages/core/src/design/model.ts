@@ -40,10 +40,37 @@ export interface DesignShapeCommon {
   stroke?: DesignStroke;
   radius?: number; // sudut membulat (px)
   parentId: string | null; // null = root halaman; id frame = anak frame
-  /** Prototyping: wiring navigasi (Figma-style). target = id frame root di
-   *  halaman yang sama, atau id halaman lain dalam file yang sama. */
-  interaction?: { event: "click"; action: "navigate"; target: string };
+  /** Prototyping (Figma-style): wiring interaksi. navigate → layar/halaman
+   *  lain; open → overlay (sheet/modal/popover) di atas layar aktif; toggle →
+   *  show/hide shape target (dropdown); back; url (external). */
+  interaction?: ProtoInteraction;
 }
+
+/** D141: event pemicu interaksi prototype. */
+export type ProtoEvent = "click" | "hover";
+
+/** D141: transisi animasi (paritas mental model Figma). */
+export type ProtoTransition =
+  | "instant"
+  | "dissolve"
+  | "slide-left"
+  | "slide-right"
+  | "slide-up"
+  | "slide-down"
+  | "zoom"
+  | "reveal";
+
+/** D141: gaya overlay — menentukan animasi masuk + posisi render. */
+export type ProtoOverlayStyle = "sheet" | "modal" | "popover";
+
+/** D141: interaksi prototype — flat & backward-compatible (file lama
+ *  {event:"click",action:"navigate",target} tetap valid). */
+export type ProtoInteraction =
+  | { event: ProtoEvent; action: "navigate"; target: string; transition?: ProtoTransition }
+  | { event: ProtoEvent; action: "open"; target: string; style?: ProtoOverlayStyle; transition?: ProtoTransition }
+  | { event: ProtoEvent; action: "toggle"; target: string }
+  | { event: ProtoEvent; action: "back" }
+  | { event: ProtoEvent; action: "url"; href: string };
 
 export interface DesignFrameShape extends DesignShapeCommon {
   type: "frame";
@@ -53,6 +80,10 @@ export interface DesignFrameShape extends DesignShapeCommon {
    * di prototype. Loose shapes (rect/text di level halaman) tidak pernah jadi
    * layar — mereka elemen kanvas dekoratif/annotasi. */
   isScreen?: boolean;
+  /** D141 (Figma-like): container yang bisa di-scroll di prototype
+   *  ("vertical"). Konten anak melebihi tinggi frame tetap tersimpan penuh;
+   *  editor meng-clip, prototype scroll (wheel/touch). undefined = clip. */
+  scroll?: "vertical";
 }
 
 export interface DesignRectShape extends DesignShapeCommon {

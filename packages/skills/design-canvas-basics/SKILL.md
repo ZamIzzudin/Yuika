@@ -170,7 +170,7 @@ design_update_shape { fileId, pageId: p1, id: c1,
 - Handoff ke Coder: sebut fileId; Coder membaca `design_get_file` untuk
   struktur (nama, tipe, posisi, ukuran, warna) lalu generate komponen.
 
-## Prototyping (wiring on-click)
+## Prototyping (interaksi Figma-like, D141)
 
 Satu frame root per halaman = satu **layar prototype**. Frame root baru
 otomatis ditandai `isScreen: true` (uncheck "Screen (prototype)" di panel
@@ -179,18 +179,72 @@ Shape lepas di level halaman (bukan frame) TIDAK pernah jadi layar. Tombol
 "Try it" di tab Design menjalankan prototype; user melihat perubahan desain
 live ~2.5 dtk.
 
-Wire navigasi antar layar lewat update patch `interaction`:
+Semua interaksi via patch `interaction` pada shape pemicu (tombol/bar/ikon):
 
 ```
-design_update_shape { fileId, pageId, id: tombol-login,
-  patch: { interaction: { action: "navigate", target: <id frame root / id halaman> } } }
+design_update_shape { fileId, pageId, id: <pemicu>,
+  patch: { interaction: { event: "click"|"hover", action: ..., ... } } }
 ```
 
-Aturan: target harus frame ROOT di halaman yang sama atau id halaman lain
-dalam file yang sama; null menghapus wiring. Gunakan untuk flow multi-layar
-(mis. "Sign in" → Dashboard). Semua tombol penting sebaiknya ter-wire agar
-prototype terasa hidup. Ringkasan `design_get_file` menampilkan wiring
-sebagai `onClick: navigate:<target>` dan penanda `isScreen` per frame root.
+**Navigate** (pindah layar/halaman; target = frame ROOT di halaman yang sama
+atau id halaman lain; `transition` = instant | dissolve | slide-left |
+slide-right | slide-up | slide-down | zoom | reveal):
+
+```
+patch: { interaction: { event: "click", action: "navigate",
+  target: <id frame root>, transition: "slide-left" } }
+```
+
+**Open overlay** (popup sheet/modal/popover — AKSI paling umum untuk action
+sheet, dialog konfirmasi, popup menu): desain overlay sebagai frame biasa
+DI DALAM layar pada posisi finalnya (mis. sheet 390x300 menempel bawah
+layar), lalu SEMBUNYIKAN (`patch: { hidden: true }`) supaya tidak ikut
+render normal, lalu wire tombolnya:
+
+```
+patch: { interaction: { event: "click", action: "open",
+  target: <id frame overlay>, style: "sheet"|"modal"|"popover" } }
+```
+
+`style` menentukan animasi masuk: sheet = slide-up dari posisinya, modal =
+zoom, popover = fade. Overlay muncul di ATAS layar dengan backdrop gelap;
+klik backdrop / Esc / aksi `back` menutupnya. Tombol di DALAM overlay bisa
+di-wire seperti biasa (navigate, back untuk tombol Cancel, dsb).
+
+**Toggle visibility** (dropdown menu, drawer, expand/collapse): desain
+konten target, sembunyikan (`hidden: true`), lalu:
+
+```
+patch: { interaction: { event: "click", action: "toggle", target: <id shape> } }
+```
+
+Tiap klik membalik visibilitas runtime (state awal = hidden design-time).
+Menu dropdown = frame menu disembunyikan + tombol trigger toggle.
+
+**Back** (tutup overlay teratas / kembali ke layar sebelumnya):
+
+```
+patch: { interaction: { action: "back" } }
+```
+
+**Open URL** (tautan eksternal): `patch: { interaction: { action: "url",
+href: "https://..." } }`.
+
+**Hover** (tooltip, menu hover, preview): event `"hover"` bekerja untuk
+open (popover tutup otomatis saat pointer keluar stage), toggle, navigate,
+dan url.
+
+**Scroll container** (feed panjang dalam layar): set `patch: { scroll:
+"vertical" }` pada frame; konten anak melebihi tinggi frame tetap
+disimpan penuh — editor meng-clip, prototype bisa discroll (wheel/touch).
+Null menghapus. Pola: frame konten tinggi 844+px di dalam layar.
+
+Aturan: target navigate harus frame ROOT; target open/toggle shape apa pun
+di halaman yang sama; null menghapus wiring. Wiring target yang dihapus
+(bentrok cleanup otomatis) ikut terhapus. Semua tombol penting sebaiknya
+ter-wire agar prototype terasa hidup. Ringkasan `design_get_file`
+menampilkan wiring navigate sebagai `onClick: navigate:<target>` dan
+penanda `isScreen` per frame root.
 
 ## Font bank (Google Fonts, D102)
 

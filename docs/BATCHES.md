@@ -1313,3 +1313,26 @@ Detail:
 3. e2e/design-export.spec.ts: seed 1 layar + 3 kartu komponen; verifikasi download via event; ZIP store di-parse manual (EOCD/central/local) di Node; assert struktur nama, magic PNG, dimensi IHDR (2x scale); regression tombol PNG halaman.
 
 Verifikasi: design-export 1/1; regresi design-canvas + dbg-design + design-radius + design-marquee 8/8; typecheck 6/6; web build hijau.
+
+## Batch D141 - Prototype player Figma-like (scroll, overlay, toggle, hover, transisi)
+
+Request user: prototype lebih rich ala Figma - scroll container, popup sheet sebagai action, hover, action umum, animasi reveal.
+
+Model (packages/core/src/design/model.ts):
+- ProtoInteraction union FLAT (backward-compat): {event: click|hover, action: navigate|open|toggle|back|url, target/href, style?: sheet|modal|popover, transition?: instant|dissolve|slide-left|slide-right|slide-up|slide-down|zoom|reveal}.
+- DesignFrameShape.scroll: "vertical".
+- store.ts: validasi per action (navigate = root frame/page; open/toggle = shape halaman sama; url harus http), transisi invalid di-drop, scroll hanya frame, cleanup wiring flat saat shape/halaman dihapus.
+
+Player (apps/web/src/components/DesignPrototype.tsx):
+- ShapeNode: run(i) handler click + onMouseEnter hover; off map (toggle: hidden design-time = state awal).
+- Scroll container: overflowY auto + data-proto=scroll.
+- Overlay stack di atas layar: frame target di posisi desain (abs-chain relatif layar; hidden design-time tetap dirender overlay), backdrop klik = close, anim proto-sheet-in/modal/pop + proto-out; back/Esc menutup overlay dulu.
+- Navigasi: kelas anim di wrapper luar scale (slide/zoom/reveal keyframes globals.css); hover-open auto-close keluar stage.
+
+UI editor (DesignCanvas.tsx): panel Prototype interaction (dropdown event+action, target relevan per action, style, transition, URL) + checkbox Scrollable (prototype) per frame.
+
+Tool design_update_shape: zod union interaction + scroll + deskripsi pola (open = frame hidden di posisi final; toggle = dropdown hidden).
+
+Skill design-canvas-basics: seksi Prototyping di-rewrite dengan pola-pola.
+
+Verifikasi: unit proto-interaction 5/5; e2e design-proto-rich 1/1 (scroll wheel, sheet open/backdrop-close, toggle 2x, hover popover auto-close, navigate slide-left + kelas anim); regresi design suite 9/9; core vitest 526 passed | 19 skipped; typecheck 6/6; web build hijau.
