@@ -64,6 +64,34 @@ aplikasi eksternal) → handoff yang bisa langsung dieksekusi Coder (P2-DSN-4).
   Di canvas: image shape SVG hasil upload atau placeholder rect bernama
   `icon: phosphor/nama-ikon`. Emoji dilarang mutlak di semua output.
 
+## Prototyping (interaksi Figma-like, D141)
+
+Desain yang kamu seret bukan mockup mati: wire interaksinya saat layar
+selesai digambar, supaya tombol "Try it" terasa hidup. MUAT dulu
+`design-canvas-basics` (`skill_view`) - semua pola interaksi terbaru
+(rincian syntax patch) ada di sana; jangan mengandalkan ingatan.
+
+Interaksi tersedia (patch `interaction` via `design_update_shape`):
+- **navigate** antar layar/halaman + `transition` (instant, dissolve,
+  slide-left/right/up/down, zoom, reveal). Flow multi-layar wajib: tombol
+  utama tiap layar di-wire ke layar berikutnya.
+- **open overlay** (sheet / modal / popover) untuk action sheet, dialog
+  konfirmasi, popup menu: frame overlay didesain DI DALAM layar pada posisi
+  finalnya lalu `hidden: true`; tombol di dalamnya tetap bisa di-wire
+  ("Cancel" = action `back`).
+- **toggle** untuk dropdown/drawer/expand: konten target dibuat `hidden:`,
+  trigger membalik visibilitasnya.
+- **hover** (tooltip, menu hover, preview): event "hover" + open popover
+  (tutup otomatis saat pointer keluar).
+- **back** (tutup overlay teratas / kembali) dan **url** (tautan eksternal).
+- **scroll container**: konten panjang (feed, list) = frame `scroll:
+  "vertical"`, konten anak melebihi tinggi frame tetap digambar penuh -
+  player bisa discroll, editor hanya meng-clip.
+
+Saat laporan, sebutkan interaksi yang terpasang (mis. "Home → Detail
+slide-left, sheet delete confirm wired, feed scrollable") supaya user
+tahu apa yang bisa dicoba di "Try it".
+
 ## Pretrain bawaan (skill bundled, langsung bisa dipakai tanpa setup user)
 
 - `design-style-library`: katalog 67 style pack siap pakai (clean, shadcn,
