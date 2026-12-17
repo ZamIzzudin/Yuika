@@ -20,7 +20,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { moduleLogger } from "../logger.js";
-import { adbPath, emulatorPath, execBin, sdkRoot, detectSdkRoot, androidHomeEnv } from "./adb.js";
+import { adbPath, emulatorPath, execBin, sdkRoot, detectSdkRoot, androidHomeEnv, kvmAvailable } from "./adb.js";
 
 const log = moduleLogger("emulator:setup");
 
@@ -55,12 +55,22 @@ export interface EmuEnvStatus {
   sdkRoot: string;
   /** Nama AVD yang dikenal emulator binary. */
   avds: string[];
+  /** KVM tersedia (linux server/container — prasyarat boot emulator). */
+  kvm: boolean;
   /** adb hidup + minimal satu AVD → emulator siap dipakai. */
   ready: boolean;
 }
 
-function javaCandidates(): string[] {
+function javaCandidates(home: string = os.homedir()): string[] {
   const out = ["java"];
+  // JDK ter-manage D149 (linux self-hosted: tarball Temurin di ~/.yuika/java).
+  const managed = path.join(home, ".yuika", "java");
+  if (fs.existsSync(managed)) {
+    for (const d of fs.readdirSync(managed)) {
+      const cand = path.join(managed, d, "bin", isWin() ? "java.exe" : "java");
+      if (fs.existsSync(cand)) out.push(cand);
+    }
+  }
   if (isWin()) {
     const programFiles = process.env.ProgramFiles ?? "C:\\Program Files";
     const adoptium = path.join(programFiles, "Eclipse Adoptium");
@@ -127,6 +137,7 @@ export async function emulatorEnvStatus(): Promise<EmuEnvStatus> {
     sdkInstalled,
     sdkRoot: detectSdkRoot() ?? sdkRoot(),
     avds,
+    kvm: kvmAvailable(),
     ready: adbOk && avds.length > 0,
   };
   statusCache = { at: Date.now(), value };
@@ -339,7 +350,27 @@ async function installJava(): Promise<string> {
     const out = await run("brew", ["install", "--cask", "temurin@17"], { timeoutMs: 15 * 60_000 });
     return out || "temurin@17 installed";
   }
-  throw new Error("install JDK 17 manually (e.g. sudo apt-get install -y openjdk-17-jdk-headless), then run setup again");
+  // Linux (desktop lokal ATAU self-hosted container): download tarball Temurin
+  // ke ~/.yuika/java — tanpa root, tanpa apt (konsep tapflow: setup self-hosted
+  // memasang sendiri JDK-nya, bukan minta user sudo apt-get).
+  const arch = process.arch === "arm64" ? "aarch64" : "x64";
+  const url = `https://api.adoptium.net/v3/binary/latest/17/ga/linux/${arch}/jdk/hotspot/normal/eclipse`;
+  const tmp = path.join(os.homedir(), ".yuika", "tmp");
+  fs.mkdirSync(tmp, { recursive: true });
+  const tgz = path.join(tmp, "temurin17.tar.gz");
+  setLog(`downloading Temurin 17 JDK (linux ${arch})…`);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`JDK download failed: ${res.status} ${url}`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  fs.writeFileSync(tgz, buf);
+  setLog(`downloaded ${(buf.length / 1024 / 1024).toFixed(0)} MB — extracting…`);
+  const dest = path.join(os.homedir(), ".yuika", "java");
+  fs.mkdirSync(dest, { recursive: true });
+  await run("tar", ["-xf", tgz, "-C", dest], { timeoutMs: 5 * 60_000 });
+  fs.rmSync(tgz, { force: true });
+  const j = await findJava();
+  if (!j) throw new Error("JDK extracted but java not detected at ~/.yuika/java — run setup again");
+  return `Temurin 17 ready at ${j.path}`;
 }
 
 async function installCmdlineTools(): Promise<string> {

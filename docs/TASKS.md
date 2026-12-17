@@ -2188,3 +2188,10 @@ Fix: (1) core packages/core/src/hosted.ts — isHostedDeployment() = env YUI_HOS
 Studio lokal native (node di mesin user) tidak terpengaruh: tombol Set Up/Install tetap tampil seperti sediakala.
 
 Test: hosted.test.ts 3/3 (env flag seam, non-hosted); gh-install.test tetap 9/9; typecheck web+turbo; e2e emulator+artifact+smoke 5/5.
+## D149 - Android QA self-hosted ala tapflow (JDK tarball + KVM)
+
+Laporan user: "tapflow itu self hosted, gunakan konsep yang sama" — tapflow self-hosted menjalankan emulator DI MESIN yang di-host (setup memasang JDK+SDK sendiri di sana; browser cuma layar). Yuika D148-fix salah arah dengan meng-gate card machine-local di hosted; yang benar adalah kapabilitas: self-hosted Yuika BOLEH memasang JDK+SDK+emulator di server itu, tanpa root.
+
+Implementasi: (1) setup.ts installJava linux — download tarball Temurin 17 (Adoptium API, x64/aarch64) ke ~/.yuika/java, ekstrak tar, root-free (mengganti hint "sudo apt-get openjdk"); javaCandidates() membaca ~/.yuika/java/*/bin/java (managed, param home untuk test) → findJava + javaHomeEnv otomatis menemukannya. (2) adb.ts — kvmAvailable() (linux: /dev/kvm; override test YUI_EMULATOR_FAKE_KVM; non-linux true) + buildEmulatorArgs linux memakai -gpu swiftshader_indirect (software rendering, aman di container tanpa GPU host; KVM tetap untuk akselerasi CPU). (3) manager.ts boot(): guard fail-fast bila linux tanpa KVM — pesan mount /dev/kvm (docker devices) atau QA di Studio lokal. (4) EmuEnvStatus + kvm; card McpPanel hosted: kvm ada → tawarkan Set Up ("This server can host Android QA (KVM detected), about 2 GB"); tanpa KVM → pesan mount /dev/kvm, tanpa tombol. gh card tetap di-gate (loop build jalan di mesin repo).
+
+Test: emulator-setup.test +3 (kvm override, args headless+gpu mode, status kvm); full core 577; turbo typecheck; web build; e2e emulator 2/2.

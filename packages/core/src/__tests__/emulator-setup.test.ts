@@ -144,3 +144,32 @@ describe("fixtures", () => {
     expect(fs.existsSync(FAKE_EMU)).toBe(true);
   });
 });
+
+// D149: self-hosted ala tapflow — KVM seam + argumen boot container-safe.
+describe("self-hosted (D149)", () => {
+  it("kvmAvailable: override env 1/0 menang, deterministik di test", async () => {
+    const { kvmAvailable } = await import("../emulator/adb.js");
+    const prev = process.env.YUI_EMULATOR_FAKE_KVM;
+    process.env.YUI_EMULATOR_FAKE_KVM = "1";
+    expect(kvmAvailable()).toBe(true);
+    process.env.YUI_EMULATOR_FAKE_KVM = "0";
+    expect(kvmAvailable()).toBe(false);
+    process.env.YUI_EMULATOR_FAKE_KVM = prev;
+  });
+
+  it("buildEmulatorArgs: headless + GPU mode container-safe (linux swiftshader, lainnya host)", async () => {
+    const { buildEmulatorArgs } = await import("../emulator/adb.js");
+    const args = buildEmulatorArgs("avd-x");
+    expect(args[0]).toBe("-avd");
+    expect(args[1]).toBe("avd-x");
+    expect(args).toContain("-no-window");
+    const gpu = args[args.indexOf("-gpu") + 1]!;
+    expect(["host", "swiftshader_indirect"]).toContain(gpu);
+  });
+
+  it("status menyertakan kvm (boolean)", async () => {
+    const { emulatorEnvStatus } = await import("../emulator/setup.js");
+    const st = await emulatorEnvStatus();
+    expect(typeof st.kvm).toBe("boolean");
+  });
+});

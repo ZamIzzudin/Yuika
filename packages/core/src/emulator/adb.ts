@@ -157,9 +157,26 @@ export async function listAvds(): Promise<string[]> {
     .filter(Boolean);
 }
 
-/** Argumen boot headless (port konsep tapflow, tanpa -grpc v1). */
+/** /dev/kvm ada? (linux server/container — dibutuhkan emulator x86_64).
+ *  Override test: YUI_EMULATOR_FAKE_KVM=1|0. */
+export function kvmAvailable(): boolean {
+  const o = process.env.YUI_EMULATOR_FAKE_KVM;
+  if (o === "1") return true;
+  if (o === "0") return false;
+  if (process.platform !== "linux") return true; // win/mac: akselerasi hypervisor host
+  try {
+    return fs.existsSync("/dev/kvm");
+  } catch {
+    return false;
+  }
+}
+
+/** Argumen boot headless (port konsep tapflow, tanpa -grpc v1).
+ *  Linux (termasuk container server): software rendering swiftshader —
+ *  aman tanpa GPU host; akselerasi CPU tetap lewat KVM. */
 export function buildEmulatorArgs(avdName: string): string[] {
-  return ["-avd", avdName, "-no-audio", "-no-snapshot", "-no-window", "-gpu", "host"];
+  const gpu = process.platform === "linux" ? "swiftshader_indirect" : "host";
+  return ["-avd", avdName, "-no-audio", "-no-snapshot", "-no-window", "-gpu", gpu];
 }
 
 /** Boot AVD detached (tidak menunggu); gunakan waitForDevice/waitForBoot.

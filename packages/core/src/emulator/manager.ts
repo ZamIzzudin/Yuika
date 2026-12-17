@@ -10,7 +10,7 @@
 //     floating window; persona tool input menandai holder otomatis
 import { moduleLogger } from "../logger.js";
 import {
-  listDevices, listAvds, launchAvd, waitForBoot, screencap, inputText,
+  listDevices, listAvds, launchAvd, waitForBoot, screencap, inputText, kvmAvailable,
   keyEvent, swipe, installApk, launchApp, shutdown as adbShutdown,
   uiDump, type AndroidDevice,
 } from "./adb.js";
@@ -114,6 +114,13 @@ class EmulatorManager {
   // ── boot / shutdown ──────────────────────────────────────────────────
   /** Boot AVD → resolve serial device yang baru muncul (untuk event/emit). */
   async boot(avd: string): Promise<string> {
+    // Linux tanpa KVM (mis. container tanpa devices /dev/kvm): emulator
+    // x86_64 tidak bisa jalan sama sekali — gagal cepat dengan pesan jelas.
+    if (process.platform === "linux" && !kvmAvailable()) {
+      throw new Error(
+        "this host has no /dev/kvm — Android emulators need KVM; mount it into the container (docker: devices: [/dev/kvm]) or run QA on your machine with local Studio",
+      );
+    }
     if (this.booting.has(avd)) {
       await new Promise<void>((r) => setTimeout(r, 500));
       return this.avdSerial.get(avd) ?? "";

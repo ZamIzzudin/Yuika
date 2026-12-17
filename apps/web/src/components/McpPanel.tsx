@@ -67,7 +67,9 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
     sdkRoot: string;
     avds: string[];
     ready: boolean;
-    /** Deployment hosted (web server/container) → setup machine-local tidak ditawarkan. */
+    /** KVM tersedia (linux server — prasyarat boot emulator; win/mac true). */
+    kvm?: boolean;
+    /** Deployment hosted (web server/container) — copy disesuaikan, setup tetap ditawarkan bila KVM ada. */
     hosted?: boolean;
   }
   interface EmuJob {
@@ -545,12 +547,23 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
                     Cancel
                   </Button>
                 </>
-              ) : emuStatus?.hosted && !emuStatus.sdkInstalled ? (
-                <small className="flex-1 text-caption leading-5 text-dim">
-                  Hosted web server: Android setup runs on your machine, not
-                  here. Run Studio locally (or the desktop app) for emulator
-                  QA — this server only serves the workspace.
+              ) : emuStatus.hosted && emuStatus.kvm === false ? (
+                <small className="flex-1 text-caption leading-5 text-secondary">
+                  This server has no <code className="font-mono">/dev/kvm</code> —
+                  the emulator cannot boot here. Mount it into the container
+                  (docker: <code className="font-mono">devices: ["/dev/kvm"]</code>)
+                  or run QA on your machine with local Studio.
                 </small>
+              ) : emuStatus.hosted ? (
+                <>
+                  <small className="flex-1 text-caption leading-5 text-dim">
+                    Not set up. This server can host Android QA (KVM detected) —
+                    one-time setup installs JDK + SDK here, about 2 GB.
+                  </small>
+                  <Button size="sm" onClick={() => setEmuConfirm(true)}>
+                    Set up
+                  </Button>
+                </>
               ) : (
                 <>
                   <small className="flex-1 text-caption leading-5 text-dim">

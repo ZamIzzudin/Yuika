@@ -1432,3 +1432,14 @@ Laporan user dari web host: install gh gagal toast generik + setup emulator gaga
 - docker-compose.prod.yml: YUI_HOSTED=1.
 
 Verifikasi: core 12 (hosted 3 + gh 9), typecheck turbo, e2e 5/5 (emulator+artifact+smoke).
+
+## Batch D149 - Android QA self-hosted ala tapflow
+
+Arahan user: tapflow self-hosted menjalankan emulator di mesin yang di-host — Yuika pakai konsep yang sama, bukan gate hosted.
+
+- installJava linux: tarball Temurin 17 → ~/.yuika/java (root-free, container-friendly), javaCandidates baca managed dir.
+- kvmAvailable() (/dev/kvm + override test); buildEmulatorArgs linux -gpu swiftshader_indirect.
+- manager boot: fail-fast tanpa KVM + pesan docker devices /dev/kvm.
+- Status +kvm; card hosted: KVM ada → Set Up di server; tanpa KVM → pesan mount.
+
+Verifikasi: core 577 (3 baru), typecheck, web build, e2e emulator 2/2.
