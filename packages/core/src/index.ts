@@ -112,3 +112,15 @@ export { registerQaTools } from "./tools/qa-tools.js";
 export { registerEmulatorTools } from "./tools/emulator-tools.js";
 export { getEmulator, type EmuSubscriber, type UIElement } from "./emulator/manager.js";
 export type { EmuDeviceInfo, EmuAvd, EmuServerMsg, EmuClientMsg, EmuInputMsg } from "./emulator/envelope.js";
+export {
+  emulatorEnvStatus,
+  invalidateEmulatorEnvCache,
+  startEmulatorSetup,
+  cancelEmulatorSetup,
+  getEmulatorSetup,
+  findJava,
+  DEFAULT_AVD,
+  type EmuEnvStatus,
+  type EmuSetupJob,
+  type EmuSetupStep,
+} from "./emulator/setup.js";

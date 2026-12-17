@@ -52,15 +52,52 @@ export function registerEmulatorTools(): void {
     description:
       "Boot an Android AVD headless (no window on this machine; the screen streams to the Yuika Emulator window). Waits until the system is fully booted. AVD names come from emulator_list_devices.",
     parameters: z.object({ avd: z.string().min(1).max(80).describe("AVD name, e.g. Pixel_8_API_34") }),
-    handler: async (args: { avd: string }): Promise<ToolResult> => {
+    handler: async (args: { avd: string }, ctx): Promise<ToolResult> => {
       try {
         const names = await listAvds();
         if (!names.includes(args.avd)) {
-          return fail(new Error(`AVD '${args.avd}' not found. Available: ${names.join(", ") || "(none; create one with avdmanager first)"}`));
+          if (names.length === 0) {
+            return fail(
+              new Error(
+                "no AVDs on this machine. If the Android SDK is not set up yet, tell the user to run the Emulator setup card (Settings > MCP & Tools) once, then retry",
+              ),
+            );
+          }
+          return fail(new Error(`AVD '${args.avd}' not found. Available: ${names.join(", ")}`));
         }
-        await emu().boot(args.avd);
+        if (ctx.projectId)
+          ctx.emit({
+            type: "emulator.state",
+            projectId: ctx.projectId,
+            personaId: actorOf(ctx),
+            status: "booting",
+            deviceId: "pending",
+            avd: args.avd,
+            holder: actorOf(ctx),
+          });
+        const serial = await emu().boot(args.avd);
+        if (ctx.projectId)
+          ctx.emit({
+            type: "emulator.state",
+            projectId: ctx.projectId,
+            personaId: actorOf(ctx),
+            status: "streaming",
+            deviceId: serial,
+            avd: args.avd,
+            holder: actorOf(ctx),
+          });
         return ok({ booted: args.avd, hint: "call emulator_list_devices to get the device id" });
       } catch (e) {
+        if (ctx.projectId)
+          ctx.emit({
+            type: "emulator.state",
+            projectId: ctx.projectId,
+            personaId: actorOf(ctx),
+            status: "failed",
+            deviceId: "pending",
+            avd: args.avd,
+            holder: actorOf(ctx),
+          });
         return fail(e);
       }
     },
@@ -70,9 +107,19 @@ export function registerEmulatorTools(): void {
     name: "emulator_shutdown",
     description: "Shut down an emulator device (stops the stream too). Physical devices are refused; unplug those instead.",
     parameters: z.object({ deviceId }),
-    handler: async (args: { deviceId: string }): Promise<ToolResult> => {
+    handler: async (args: { deviceId: string }, ctx): Promise<ToolResult> => {
       try {
         await emu().shutdown(args.deviceId);
+        if (ctx.projectId)
+          ctx.emit({
+            type: "emulator.state",
+            projectId: ctx.projectId,
+            personaId: actorOf(ctx),
+            status: "stopped",
+            deviceId: args.deviceId,
+            avd: null,
+            holder: actorOf(ctx),
+          });
         return ok({ shutDown: args.deviceId });
       } catch (e) {
         return fail(e);

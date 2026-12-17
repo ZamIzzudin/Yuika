@@ -70,6 +70,7 @@ export interface ChatItem {
     | "takeover"
     | "login"
     | "screen"
+    | "emulator"
     | "error"
     | "noted"
     | "skill"
@@ -118,6 +119,9 @@ export interface ChatItem {
  // screen (++): bubble "persona membuka browser" → Open Browser.
   screenUrl?: string;
   screenOpen?: boolean | null;
+ // emulator (D144): bubble "persona boot emulator Android" → Open Emulator.
+  emuDevice?: string;
+  emuAvd?: string | null;
  // artifact (D125): file dok/report hasil write_file persona → kartu download.
   artifactPath?: string;
   artifactBytes?: number;
@@ -386,6 +390,7 @@ export function ChatView({
   onToggleApprovalMode,
   workflow,
   onOpenScreen,
+  onOpenEmulator,
   sessionKey,
   hasEarlier = false,
   loadingEarlier: loadingEarlierProp = false,
@@ -414,6 +419,8 @@ export function ChatView({
   workflow?: WorkflowChatCtx | null;
   /** Buka floating live screen persona (bubble "Open Browser" + kartu takeover). */
   onOpenScreen?: (personaId: string) => void;
+  /** D144: buka floating window Emulator (bubble "Open Emulator"). */
+  onOpenEmulator?: () => void;
   /** Identitas sesi utk reset window (ganti sesi → kembali ke 8 terakhir). */
   sessionKey: string;
   busy: boolean;
@@ -1230,6 +1237,36 @@ export function ChatView({
                         title="Open this screen in a floating window"
                       >
                         Open Browser
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              );
+            }
+            if (it.kind === "emulator") {
+              // D144: persona boot/mengemudikan emulator Android → bubble
+              // "Open Emulator" membuka floating window (parity CDP).
+              const label =
+                it.emuAvd || it.emuDevice ? `${it.emuAvd ?? ""}${it.emuDevice ? ` (${it.emuDevice})` : ""}` : "";
+              return (
+                <div
+                  key={`r${i}`}
+                  className="msg-in grid grid-cols-[36px_minmax(0,1fr)] gap-x-3"
+                >
+                  <div className="col-start-2 rounded-card border border-line bg-inset px-4 py-3">
+                    <b className="text-body font-medium text-primary">
+                      {it.name} is driving an Android emulator
+                    </b>
+                    <p className="mt-0.5 truncate text-caption text-dim">
+                      {label || "starting the device…"}
+                    </p>
+                    <div className="mt-3">
+                      <Button
+                        size="sm"
+                        onClick={() => onOpenEmulator?.()}
+                        title="Open the Android emulator in a floating window"
+                      >
+                        Open Emulator
                       </Button>
                     </div>
                   </div>

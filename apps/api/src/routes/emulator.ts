@@ -14,7 +14,7 @@ import type { WebSocket } from "ws";
 import { WebSocketServer } from "ws";
 import { z } from "zod";
 import type { EmuSubscriber, EmuServerMsg, EmuInputMsg } from "@yuika/core";
-import { getEmulator } from "@yuika/core";
+import { getEmulator, emulatorEnvStatus, startEmulatorSetup, cancelEmulatorSetup, getEmulatorSetup } from "@yuika/core";
 import { bearerToken } from "./auth.js";
 import { validateToken, authUserCount } from "../auth/store.js";
 import { moduleLogger } from "@yuika/core";
@@ -38,6 +38,20 @@ export function registerEmulatorRoutes(app: FastifyInstance): void {
     const [devices, avds] = await Promise.all([emu().devices(), emu().avds()]);
     return { devices, avds };
   });
+
+  // ── D144: one-click setup (add-on card di panel MCP & Tools) ──
+  app.get("/api/emulator/setup", async () => ({
+    status: await emulatorEnvStatus(),
+    job: getEmulatorSetup(),
+  }));
+
+  app.post("/api/emulator/setup", async (req, reply) => {
+    const r = startEmulatorSetup();
+    if (!r.ok) return reply.code(409).send({ error: "setup already running" });
+    return { started: true };
+  });
+
+  app.post("/api/emulator/setup/cancel", async () => ({ cancelled: cancelEmulatorSetup() }));
 
   app.post("/api/emulator/boot", async (req, reply) => {
     const parsed = bootBody.safeParse(req.body ?? {});

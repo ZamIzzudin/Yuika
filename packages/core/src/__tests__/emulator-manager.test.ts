@@ -41,6 +41,7 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<To
 beforeAll(() => {
   logFile = path.join(os.tmpdir(), `fake-adb-mgr-${Date.now()}.log`);
   process.env.YUI_EMULATOR_ADB = FIXTURE;
+  process.env.YUI_EMULATOR_EMULATOR = path.resolve(__dirname, "fixtures/fake-emulator.mjs");
   process.env.FAKE_ADB_LOG = logFile;
   process.env.FAKE_ADB_SERIAL = SERIAL;
   process.env.YUI_EMULATOR_NO_SCRCPY = "1"; // paksa jalur JPEG
@@ -51,6 +52,7 @@ beforeAll(() => {
 
 afterAll(() => {
   delete process.env.YUI_EMULATOR_ADB;
+  delete process.env.YUI_EMULATOR_EMULATOR;
   delete process.env.FAKE_ADB_LOG;
   delete process.env.YUI_EMULATOR_NO_SCRCPY;
   try {

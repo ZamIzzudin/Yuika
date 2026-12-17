@@ -62,3 +62,29 @@ test("D143: Emulator window — device list, Use + JPEG stream, input tap/button
   await page.getByRole("button", { name: "Close the Emulator window" }).click();
   await expect(win).not.toBeVisible();
 });
+
+test("D144: add-on card — Settings > MCP & Tools shows emulator ready + Open Emulator", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).click();
+  await page.getByPlaceholder("Project Name").fill(`EmuAddOn ${Date.now()}`);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "Neo Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByPlaceholder(/Describe a task/)).toBeVisible({ timeout: 30_000 });
+
+  // Settings → MCP & Tools → card add-on Android emulator.
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "MCP & Tools" }).click();
+  const card = page.getByText("Android emulator", { exact: true });
+  await expect(card).toBeVisible();
+  // Env e2e memasang fake adb + fake emulator (dengan AVD fake-pixel) →
+  // status ready + tombol Open Emulator dari card.
+  await expect(page.getByText(/ready, 1 AVD/)).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Open Emulator" }).click();
+  await expect(page.getByTestId("emulator-pip")).toBeVisible();
+  await page.getByRole("button", { name: "Close the Emulator window" }).click();
+  await expect(page.getByTestId("emulator-pip")).not.toBeVisible();
+  await page.keyboard.press("Escape");
+});

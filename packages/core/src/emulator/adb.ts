@@ -3,6 +3,7 @@
 // daftar device, boot AVD headless, tunggu boot, screencap, input,
 // install/launch app, shutdown. Tanpa network-control/fold/posture.
 import { spawn } from "node:child_process";
+import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
 import { moduleLogger } from "../logger.js";
@@ -11,7 +12,21 @@ const log = moduleLogger("emulator:adb");
 
 const EXEC_TIMEOUT_MS = 30_000;
 
-/** Path adb: env override (test/CI) → ANDROID_HOME → PATH. */
+/** Root SDK hasil one-click setup (D144): `~/.yuika/android-sdk`.
+ *  Fixed location — adbPath/emulatorPath/setup saling menemukan tanpa konfigurasi. */
+export function sdkRoot(): string {
+  return path.join(os.homedir(), ".yuika", "android-sdk");
+}
+
+/** Env ANDROID_HOME efektif untuk spawn emulator/avdmanager (setup SDK > user). */
+export function androidHomeEnv(): Record<string, string> {
+  const sdk = sdkRoot();
+  if (fs.existsSync(path.join(sdk, "platform-tools"))) return { ANDROID_HOME: sdk };
+  const home = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
+  return home ? { ANDROID_HOME: home } : {};
+}
+
+/** Path adb: env override (test/CI) → ANDROID_HOME → SDK setup D144 → PATH. */
 export function adbPath(): string {
   if (process.env.YUI_EMULATOR_ADB) return process.env.YUI_EMULATOR_ADB;
   const home = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
@@ -19,10 +34,12 @@ export function adbPath(): string {
     const cand = path.join(home, "platform-tools", process.platform === "win32" ? "adb.exe" : "adb");
     if (fs.existsSync(cand)) return cand;
   }
+  const cand = path.join(sdkRoot(), "platform-tools", process.platform === "win32" ? "adb.exe" : "adb");
+  if (fs.existsSync(cand)) return cand;
   return "adb";
 }
 
-/** Path emulator binary (env override → ANDROID_HOME/emulator → PATH). */
+/** Path emulator binary (env override → ANDROID_HOME/emulator → SDK D144 → PATH). */
 export function emulatorPath(): string {
   if (process.env.YUI_EMULATOR_EMULATOR) return process.env.YUI_EMULATOR_EMULATOR;
   const home = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
@@ -30,6 +47,8 @@ export function emulatorPath(): string {
     const cand = path.join(home, "emulator", process.platform === "win32" ? "emulator.exe" : "emulator");
     if (fs.existsSync(cand)) return cand;
   }
+  const cand = path.join(sdkRoot(), "emulator", process.platform === "win32" ? "emulator.exe" : "emulator");
+  if (fs.existsSync(cand)) return cand;
   return "emulator";
 }
 
@@ -120,12 +139,14 @@ export function buildEmulatorArgs(avdName: string): string[] {
   return ["-avd", avdName, "-no-audio", "-no-snapshot", "-no-window", "-gpu", "host"];
 }
 
-/** Boot AVD detached (tidak menunggu); gunakan waitForDevice/waitForBoot. */
+/** Boot AVD detached (tidak menunggu); gunakan waitForDevice/waitForBoot.
+ *  ANDROID_HOME di-set ke SDK one-click agar AVD/imagery ketemu tanpa shell rc. */
 export function launchAvd(avdName: string): void {
   const { cmd, pre } = cmdOf(emulatorPath());
   const p = spawn(cmd, [...pre, ...buildEmulatorArgs(avdName)], {
     detached: true,
     stdio: "ignore",
+    env: { ...process.env, ...androidHomeEnv() },
   });
   p.on("error", (e) => log.warn({ avdName, err: e.message }, "emulator launch failed"));
   p.unref();

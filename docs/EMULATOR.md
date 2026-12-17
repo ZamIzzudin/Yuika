@@ -38,7 +38,33 @@ EmulatorPip (apps/web) — floating window, ukuran FIXED ke rasio layar
 - Jalur scrcpy gagal (mis. API level device tua) → fallback otomatis ke
   polling `adb exec-out screencap` JPEG (3-10fps, tap via `adb input`).
 
-## Prasyarat (sekali di mesin emulator)
+## Setup satu-klik (D144)
+
+Tanpa SDK terpasang, buka **Settings > MCP & Tools > Add-ons > Android
+emulator > Set up**. Konfirmasi sekali, lalu setup berjalan sebagai job
+background (progress per langkah di card, download total ±1.5-2 GB, 5-15
+menit tergantung jaringan):
+
+1. **Java (JDK 17)** — deteksi PATH/Adoptium; bila tidak ada, install
+   Temurin 17 (Windows: winget, macOS: Homebrew; Linux: instruksi manual).
+2. **Command-line tools** — download resmi `dl.google.com` → ekstrak ke
+   `~/.yuika/android-sdk/cmdline-tools/latest`.
+3. **SDK** — `sdkmanager` install `platform-tools`, `emulator`, dan
+   `system-images;android-35;google_apis;x86_64` (license otomatis).
+4. **AVD** — `avdmanager create avd yuika-phone` (profil pixel_8,
+   fallback hardware default).
+5. **Verify** — adb + emulator + AVD terdeteksi; tombol card berubah jadi
+   **Open Emulator**.
+
+Semua file masuk `~/.yuika/android-sdk` (fixed location — adbPath()
+resolver otomatis menemukannya, tidak menyentuh PATH/shell rc milik
+user). SDK/AVD yang sudah ada di `ANDROID_HOME` tetap dipakai lebih dulu.
+
+Paritas pemakaian ala CDP browser: persona (Watson/Neo/Hiro) yang boot
+device memunculkan bubble chat "is driving an Android emulator" dengan
+tombol **Open Emulator** — user menonton/mengambil alih dari floating
+window, sama seperti pola browser live.
+## Prasyarat manual (alternatif setup satu-klik)
 
 1. Android SDK: `ANDROID_HOME` (atau adb di PATH) + minimal satu AVD
    (`avdmanager create avd -n Pixel_8_API_34 -k "system-images;android-34;google_apis;x86_64"`).

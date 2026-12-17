@@ -63,7 +63,7 @@ const compact = (n: number) =>
     maximumFractionDigits: 1,
   }).format(n);
 
-export function SettingsModal({ onClose }: { onClose: () => void }) {
+export function SettingsModal({ onClose, onOpenEmulator }: { onClose: () => void; onOpenEmulator?: () => void }) {
   const [section, setSection] = useState<Section>("provider");
   const [cfg, setCfg] = useState<ProviderSettings | null>(null);
   const [baseUrl, setBaseUrl] = useState("");
@@ -269,7 +269,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
           )}
           {section === "mcp" && (
             <div className="max-w-[640px]">
-              <McpPanel />
+              <McpPanel onOpenEmulator={onOpenEmulator} />
             </div>
           )}
           {section === "usage" && (

@@ -37,7 +37,7 @@ const RISK_LABEL: Record<
   tinggi: { label: "account access", tone: "danger" },
 };
 
-export function McpPanel() {
+export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {}) {
   const [servers, setServers] = useState<McpServerStatus[]>([]);
   const [audit, setAudit] = useState<McpAuditEntry[]>([]);
   const [catalog, setCatalog] = useState<McpCatalogEntry[]>([]);
@@ -51,6 +51,71 @@ export function McpPanel() {
   const [confirmUn, setConfirmUn] = useState<McpCatalogEntry | null>(null);
   const [uvInstalling, setUvInstalling] = useState(false);
   const [uvLog, setUvLog] = useState<string | null>(null);
+
+  // D144: add-on Android emulator — status lingkungan + job setup.
+  interface EmuStep {
+    id: string;
+    label: string;
+    status: "pending" | "running" | "ok" | "fail";
+    detail?: string;
+  }
+  interface EmuStatus {
+    java: boolean;
+    javaVersion: string | null;
+    adb: boolean;
+    sdkInstalled: boolean;
+    sdkRoot: string;
+    avds: string[];
+    ready: boolean;
+  }
+  interface EmuJob {
+    running: boolean;
+    steps: EmuStep[];
+    logTail: string;
+    error: string | null;
+  }
+  const [emuStatus, setEmuStatus] = useState<EmuStatus | null>(null);
+  const [emuJob, setEmuJob] = useState<EmuJob | null>(null);
+  const [emuConfirm, setEmuConfirm] = useState(false);
+
+  const refreshEmu = useCallback(async () => {
+    try {
+      const res = await authFetch(apiUrl("/api/emulator/setup"));
+      const j = (await res.json()) as { status: EmuStatus; job: EmuJob | null };
+      setEmuStatus(j.status);
+      setEmuJob(j.job);
+    } catch {
+      /* panel tetap hidup bila endpoint emulator belum siap */
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshEmu();
+  }, [refreshEmu]);
+
+  // Saat job setup berjalan: poll cepat 2 dtk (progress + log step).
+  const jobRunning = emuJob?.running === true;
+  useEffect(() => {
+    if (!jobRunning) return;
+    const t = setInterval(() => void refreshEmu(), 2_000);
+    return () => clearInterval(t);
+  }, [jobRunning, refreshEmu]);
+
+  /** Mulai setup emulator (POST) — UI konfirmasi eksplisit dulu. */
+  async function startEmuSetup() {
+    setEmuConfirm(false);
+    try {
+      const res = await authFetch(apiUrl("/api/emulator/setup"), { method: "POST" });
+      if (!res.ok) {
+        toastErr("setup already running");
+        return;
+      }
+      toastOk("emulator setup started — downloads about 1.5 GB, this can take 5-15 minutes");
+      void refreshEmu();
+    } catch {
+      toastErr("failed to start the setup");
+    }
+  }
 
   const refresh = useCallback(async () => {
     try {
@@ -322,6 +387,95 @@ export function McpPanel() {
             <SectionTitle>
               Catalog {booting ? "" : `(${catalog.length})`}
             </SectionTitle>
+            {/* D144: add-on Android emulator — setup satu-klik (ala tapflow),
+                status siap → tombol buka floating window. */}
+            <SectionTitle>Add-ons</SectionTitle>
+            <div className="flex flex-wrap items-center gap-2 rounded-md2 border border-line bg-inset px-3 py-2">
+              <span className="text-caption font-medium text-secondary">
+                Android emulator
+              </span>
+              {emuStatus === null ? (
+                <small className="text-caption text-dim">checking…</small>
+              ) : emuJob?.running ? (
+                <div className="flex w-full flex-col gap-1.5">
+                  {emuJob.steps.map((s) => (
+                    <small key={s.id} className="flex items-center gap-1.5 text-caption text-secondary">
+                      {s.status === "ok" ? (
+                        <Check size={12} weight="bold" aria-hidden className="shrink-0 text-success" />
+                      ) : s.status === "running" ? (
+                        <Dot className="shrink-0 animate-pulse" />
+                      ) : s.status === "fail" ? (
+                        <X size={12} weight="bold" aria-hidden className="shrink-0 text-danger" />
+                      ) : (
+                        <span className="w-3 shrink-0" aria-hidden />
+                      )}
+                      <span className={s.status === "pending" ? "text-dim" : ""}>
+                        {s.label}
+                        {s.detail ? <span className="text-dim"> — {s.detail}</span> : null}
+                      </span>
+                    </small>
+                  ))}
+                  {emuJob.logTail && (
+                    <small className="truncate font-mono text-[11px] text-dim">
+                      {emuJob.logTail.split("\n").pop()}
+                    </small>
+                  )}
+                  <Button size="sm" onClick={() => void authFetch(apiUrl("/api/emulator/setup/cancel"), { method: "POST" })}>
+                    Cancel
+                  </Button>
+                </div>
+              ) : emuStatus.ready ? (
+                <>
+                  <small className="flex items-center gap-1.5 text-caption text-secondary">
+                    <Check size={12} weight="bold" aria-hidden className="text-success" />{" "}
+                    ready, {emuStatus.avds.length} AVD(s)
+                    {emuStatus.sdkInstalled ? ", one-click SDK" : ""
+                    }
+                  </small>
+                  {onOpenEmulator && (
+                    <Button size="sm" onClick={onOpenEmulator}>
+                      Open Emulator
+                    </Button>
+                  )}
+                </>
+              ) : emuJob?.error ? (
+                <>
+                  <small className="flex-1 truncate text-caption text-danger">
+                    setup failed: {emuJob.error}
+                  </small>
+                  <Button size="sm" onClick={() => setEmuConfirm(true)}>
+                    Try again
+                  </Button>
+                </>
+              ) : emuConfirm ? (
+                <>
+                  <small className="flex-1 text-caption leading-5 text-secondary">
+                    <b>Set up the Android emulator?</b> Installs JDK 17 (Temurin,
+                    if missing), the Android SDK (platform-tools, emulator,
+                    android-35 system image) into{" "}
+                    <code className="font-mono">~/.yuika/android-sdk</code>{" "}
+                    and creates the <code className="font-mono">yuika-phone</code>{" "}
+                    AVD. About 2 GB of downloads, 5-15 minutes.
+                  </small>
+                  <Button size="sm" variant="primary" onClick={() => void startEmuSetup()}>
+                    Yes, set up
+                  </Button>
+                  <Button size="sm" onClick={() => setEmuConfirm(false)}>
+                    Cancel
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <small className="flex-1 text-caption leading-5 text-dim">
+                    Not set up. Drive Android apps on this machine with Watson,
+                    Neo or Hiro after a one-time setup.
+                  </small>
+                  <Button size="sm" onClick={() => setEmuConfirm(true)}>
+                    Set up
+                  </Button>
+                </>
+              )}
+            </div>
             <div className="flex flex-wrap items-center gap-2 rounded-md2 border border-line bg-inset px-3 py-2">
               {uvx === "loading" ? (
                 <small className="text-caption text-dim">

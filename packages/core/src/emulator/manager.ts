@@ -112,13 +112,17 @@ class EmulatorManager {
   }
 
   // ── boot / shutdown ──────────────────────────────────────────────────
-  async boot(avd: string): Promise<void> {
-    if (this.booting.has(avd)) return; // boot in flight
+  /** Boot AVD → resolve serial device yang baru muncul (untuk event/emit). */
+  async boot(avd: string): Promise<string> {
+    if (this.booting.has(avd)) {
+      await new Promise<void>((r) => setTimeout(r, 500));
+      return this.avdSerial.get(avd) ?? "";
+    }
     const before = new Set((await this.devices()).map((d) => d.id));
     launchAvd(avd);
     const startedAt = Date.now();
     this.dirty = true;
-    await new Promise<void>((resolve, reject) => {
+    const serial = await new Promise<string>((resolve, reject) => {
       const t = setInterval(() => {
         void (async () => {
           const now = new Set((await this.devices()).map((d) => d.id));
@@ -137,7 +141,7 @@ class EmulatorManager {
           this.avdSerial.set(avd, serial);
           try {
             await waitForBoot(serial);
-            resolve();
+            resolve(serial);
           } catch (e) {
             reject(e instanceof Error ? e : new Error(String(e)));
           }
@@ -146,6 +150,7 @@ class EmulatorManager {
       this.booting.set(avd, t);
     });
     this.dirty = true;
+    return serial;
   }
 
   async shutdown(deviceId: string): Promise<void> {

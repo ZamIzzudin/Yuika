@@ -334,6 +334,18 @@ export const ScreenStateEvent = EventMeta.extend({
   leaseOwner: z.string().nullable(),
 });
 
+/** (D144): persona boot/mengemudikan emulator Android — bubble chat
+ *  "Open Emulator" membuka floating window (parity screen.state CDP). */
+export const EmulatorStateEvent = EventMeta.extend({
+  type: z.literal("emulator.state"),
+  projectId: z.string(),
+  personaId: z.string(),
+  status: z.enum(["booting", "streaming", "stopped", "failed"]),
+  deviceId: z.string(),
+  avd: z.string().nullable(),
+  holder: z.string(),
+});
+
 /** (SCR-4): persona minta user ambil alih / serahkan kontrol,
  *  kartu NON-BLOCKING (chat tetap hidup; deadline auto-expired). */
 export const TakeoverRequestedEvent = EventMeta.extend({
@@ -446,6 +458,7 @@ export const YuiEvent = z.discriminatedUnion("type", [
   VaultResolvedEvent,
   VaultUsedEvent,
   ScreenStateEvent,
+  EmulatorStateEvent,
   TakeoverRequestedEvent,
   TakeoverResolvedEvent,
   LoginRequestedEvent,

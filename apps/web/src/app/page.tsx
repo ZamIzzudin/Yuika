@@ -616,6 +616,30 @@ export default function Home() {
           });
         }
         break;
+      case "emulator.state":
+        // D144: persona boot/mengemudikan emulator → bubble "Open Emulator"
+        // (satu per persona, di-update, tidak menumpuk — pola screen.state).
+        if (e.status === "booting" || e.status === "streaming") {
+          setItems((prev) => {
+            const i = prev.findIndex(
+              (it) => it.kind === "emulator" && it.name === e.personaId,
+            );
+            if (i === -1)
+              return [
+                ...prev,
+                {
+                  kind: "emulator" as const,
+                  name: e.personaId,
+                  emuDevice: e.deviceId,
+                  emuAvd: e.avd,
+                },
+              ];
+            const next = [...prev];
+            next[i] = { ...next[i]!, emuDevice: e.deviceId, emuAvd: e.avd };
+            return next;
+          });
+        }
+        break;
       case "vault.requested":
         setItems((prev) => [
           ...prev,
@@ -1496,7 +1520,7 @@ export default function Home() {
           )}
         </aside>
         {settingsOpen && (
-          <SettingsModal onClose={() => setSettingsOpen(false)} />
+          <SettingsModal onClose={() => setSettingsOpen(false)} onOpenEmulator={() => setEmuPip(true)} />
         )}
         {/* badge compact sidebar kolaps → buka tab Portal */}
         <main className="flex min-w-0 flex-1 flex-col">
@@ -1781,6 +1805,7 @@ export default function Home() {
                                 personaId: pid,
                               });
                           }}
+                          onOpenEmulator={() => setEmuPip(true)}
                           designRefs={designRefs}
                           onRemoveDesignRef={(i) =>
                             setDesignRefs((prev) => prev.filter((_, j) => j !== i))
@@ -1861,6 +1886,7 @@ export default function Home() {
                                 personaId: pid,
                               });
                           }}
+                          onOpenEmulator={() => setEmuPip(true)}
                           designRefs={designRefs}
                           onRemoveDesignRef={(i) =>
                             setDesignRefs((prev) => prev.filter((_, j) => j !== i))

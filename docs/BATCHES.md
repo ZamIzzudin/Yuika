@@ -1367,3 +1367,16 @@ Perubahan arsitektur dari D142:
 - docs/EMULATOR.md (arsitektur, prasyarat SDK, env, batasan v1).
 
 Verifikasi: core vitest 18+13+5 emulator tests + 526 lainnya; turbo typecheck; web build; e2e emulator 1/1 (fake adb via env di playwright.config webServer).
+
+## Batch D144 - Emulator add-on (setup satu-klik + bubble chat ala CDP)
+
+Request: setup otomatis ala tapflow; card Emulator di MCP & Tools; pemakaian seperti CDP browser.
+
+- core/src/emulator/setup.ts: job background 5 langkah (java → cmdline-tools → sdk → avd → verify), sdk fixed ~/.yuika/android-sdk, cancel/retry, status pollable; deps injectable untuk unit test.
+- adb.ts: sdkRoot() + kandidat path D144 + androidHomeEnv() di spawn; manager.boot resolve serial.
+- contracts: EmulatorStateEvent (emulator.state); emulator-tools emit booting/streaming/stopped/failed; boot tanpa AVD → arahkan ke card setup.
+- API: GET/POST /api/emulator/setup, POST /setup/cancel.
+- Web: card Add-ons di McpPanel (ready → Open Emulator; setup → confirm + progress + cancel; fail → retry), prop onOpenEmulator page→SettingsModal→McpPanel; bubble chat 'driving an Android emulator' + tombol Open Emulator (parity screen.state CDP).
+- fixture fake-emulator.mjs (list-avds) + env e2e; Watson PERSONA hint setup; docs/EMULATOR.md section setup satu-klik.
+
+Verifikasi: core vitest 557 (setup 8 baru), turbo typecheck, web build, e2e emulator 2/2 (D143 window + D144 card).

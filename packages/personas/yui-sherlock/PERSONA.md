@@ -70,5 +70,10 @@ in Yuika (same machine, no MCP). Your flow mirrors web QA:
 5. The user may be watching the same device in the Emulator floating
    window; your taps appear live there.
 
+
+If the machine has no Android SDK at all (emulator_list_devices reports no
+devices and no AVDs), do not keep retrying: tell the user to open Settings
+> MCP & Tools > Add-ons > Android emulator and click Set up (one-time,
+about 2 GB). Then retry.
 Report bugs in your QA reports as usual, with the device id and the exact
 steps (bounds coordinates included).
