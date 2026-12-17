@@ -1391,3 +1391,13 @@ Request: bagaimana konsep terbaik build APK project Flutter (local vs server vs 
 - Skill flutter-build (Hiro): loop dev, prasyarat license, release via CI (codemagic), aturan signing.
 
 Verifikasi: core 562 (5 baru), e2e artifact 3/3 + smoke + emulator, typecheck, web build.
+
+## Batch D146 - CI GitHub Actions + flutter run live loop
+
+Request: arahkan build ke GitHub Actions dengan hasil jadi artefak workspace; dan live view flutter run di emulator (parity localhost browser).
+
+- Skill github-actions-build (Hiro): workflow yml contoh, loop push → watch → download → attach_artifact, prasyarat gh CLI + auth, expiry artifact 90 hari.
+- Skill flutter-build + live dev loop: flutter run -d <serial> di terminal PTY, floating window mirror device penuh (bukan app tertentu), hot reload r/R.
+- Live view sudah berfungsi sejak D143 (mirror display-level) - batch ini hanya pengetahuan persona.
+
+Verifikasi: skills tests 16/16. Tanpa perubahan runtime.

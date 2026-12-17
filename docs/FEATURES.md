@@ -67,6 +67,7 @@ staging p_4ce99609. ✅ D127: kartu artefak kini persist - dibangun ulang dari r
 - [x] D143: emulator Android embedded (bongkar MCP tapflow) - floating window fixed-aspect, scrcpy-server port, tools emulator_* (Watson/Neo/Hiro) - `e2e/emulator.spec.ts`
 - [x] D144: emulator add-on - card setup satu-klik di MCP & Tools (JDK/SDK/AVD, job progress) + bubble chat Open Emulator ala CDP - `e2e/emulator.spec.ts`
 - [x] D145: build artifacts - attach_artifact tool + APK/AAB/build outputs jadi kartu artefak, skill flutter-build untuk dev loop lokal + release via CI - `e2e/artifact-card.spec.ts`
+- [x] D146: CI handoff - skill github-actions-build (push → watch → download → artifact card) + live dev loop flutter run di terminal dengan mirror emulator (parity localhost) - `packages/skills/*`
 - [x] Approvals remote (B8; approve/reject dari HP).
 - [x] Remote control UI + bukti e2e fake-relay 13/13.
 - [x] Pipeline build APK: GitHub Actions hijau + codemagic.yaml

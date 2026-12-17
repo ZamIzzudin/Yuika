@@ -51,6 +51,25 @@ Do not sign locally unless the user explicitly asks. Default path:
 If the user insists on a local release build: use their existing keystore,
 never generate a keystore for them, and attach the APK/AAB with `attach_artifact`.
 
+## Live dev loop (flutter run) — the localhost-preview equivalent
+
+The Yuika Android emulator window mirrors the WHOLE device screen (not a
+specific app), so a live `flutter run` shows up there just like a web app
+on localhost shows up in the browser view:
+
+1. Boot the emulator (emulator_boot or the user opens the window).
+2. Run `flutter devices` to confirm the device id (e.g. emulator-5554).
+3. Start the live session in the Yuika terminal: `flutter run -d
+emulator-5554`. It is a long-running interactive process — run it in the
+terminal tab, never as a one-shot command.
+4. The app installs in debug mode and launches; the floating window shows
+it live.
+5. Hot reload: press `r` in the terminal (hot restart `R`). First run is
+slow (gradle); after that, reloads take seconds.
+6. Stop with `q` in the terminal when the loop is done.
+
+Tell the user they can watch the floating window while you develop, and
+that they can also take over input on the device themselves.
 ## Web build
 
 `flutter build web --release`, then attach `build/web` as a zip artifact or
