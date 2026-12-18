@@ -129,7 +129,7 @@ services:
   # Tanpa binder, container ini akan restart-loop — hentikan/hapus bila
   # server dipakai tanpa QA Android. Akan dipakai api via YUI_EMULATOR_REMOTE.
   redroid:
-    image: redroid/redroid:15.0.0-250627
+    image: redroid/redroid:16.0.0-250627
     # D157: default OFF — host harus punya cgroup v2 memory controller
     # (cek: grep memory /sys/fs/cgroup/cgroup.controllers) + binder_linux.
     # Aktif: docker compose --profile redroid up -d (atau COMPOSE_PROFILES=redroid).
@@ -151,7 +151,7 @@ services:
       - redroid-data:/data
     command:
       - androidboot.redroid_width=720
-      - androidboot.redroid_height=1280
+      - androidboot.redroid_height=1600
     networks:
       - edge
 

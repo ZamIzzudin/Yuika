@@ -1520,3 +1520,8 @@ Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catat
 
 - redroid: cgroup: host + cpus 2 + mem_limit 4g semua compose; YUI_EMULATOR_REMOTE parameterized (Dokploy env: COMPOSE_PROFILES=redroid + YUI_EMULATOR_REMOTE=redroid:5555); EMULATOR.md prasyarat+aktivasi baru.
 
+
+## Batch D159 - redroid 16 + 20:9
+
+- image 16.0.0-250627 (pin) + height 1600 semua compose; EMULATOR.md catatan rasio; wipe volume wajib (major bump).
+

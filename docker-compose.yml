@@ -138,7 +138,7 @@ services:
   # punya binder linux). Prasyarat host linux: modprobe binder_linux.
   #   COMPOSE_PROFILES=android docker compose up -d
   redroid:
-    image: redroid/redroid:15.0.0-250627
+    image: redroid/redroid:16.0.0-250627
     # D157: default OFF — host harus punya cgroup v2 memory controller
     # (cek: grep memory /sys/fs/cgroup/cgroup.controllers) + binder_linux.
     # Aktif: docker compose --profile redroid up -d (atau COMPOSE_PROFILES=redroid).
@@ -161,7 +161,7 @@ services:
       - redroid-data:/data
     command:
       - androidboot.redroid_width=720
-      - androidboot.redroid_height=1280
+      - androidboot.redroid_height=1600
 
 volumes:
   yui-data:

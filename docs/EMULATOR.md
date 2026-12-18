@@ -173,7 +173,7 @@ Compose:
       YUI_EMULATOR_REMOTE: redroid:5555
 
   redroid:
-    image: redroid/redroid:15.0.0-250627
+    image: redroid/redroid:16.0.0-250627
     profiles:
       - redroid
     privileged: true
@@ -187,7 +187,8 @@ Compose:
       - redroid-data:/data
     command:
       - androidboot.redroid_width=720
-      - androidboot.redroid_height=1280
+      - androidboot.redroid_height=1600   # 20:9 — rasio ponsel modern
+      # (1280 dulu terasa cebol; 1600 = 20:9 seperti AVD 1080x2400; dpi default 320 = 360x800dp)
 ```
 
 Card Android di Settings > MCP & Tools mendeteksi mode remote: Set Up hanya

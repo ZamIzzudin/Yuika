@@ -2339,3 +2339,16 @@ keputusan tetap 15.0.0-250627 dulu untuk konfirmasi mekanisme, 16.0.0-250627
 tinggal satu baris image setelahnya.
 
 YAML 5 compose tervalidasi (js-yaml). Tanpa perubahan kode TypeScript.
+## D159 - redroid naik Android 16 + rasio 20:9
+
+Konfirmasi user: D158 bekerja — redroid 15 boot mulus dengan cgroup: host
+(diagnosis cgroupns benar). Kedua perubahan:
+
+- Image 15.0.0-250627 → 16.0.0-250627 (tetap pinned, bukan latest; Android 16
+  = API 36 — flutter job D154 sudah install platforms/build-tools 36, dan
+  scrcpy 3.3.4 (D155) memang diuji di AVD API 36.1). Ganti MAJOR = wajib
+  wipe volume redroid-data (aturan D156).
+- Resolusi 720x1280 (9:16, terlihat cebol) → 720x1600 (20:9, rasio ponsel
+  modern; scrcpy baca ukuran device dinamis, window web tetap scale).
+
+YAML 5 compose tervalidasi. Tanpa perubahan kode TypeScript.
