@@ -20,26 +20,35 @@ import { moduleLogger } from "../logger.js";
 
 const log = moduleLogger("emulator:scrcpy");
 
-const SCRCPY_SERVER_VERSION = "3.3";
+const SCRCPY_SERVER_VERSION = "3.3.4";
 const DEVICE_PATH = "/data/local/tmp/scrcpy-server.jar";
 
-// 3.0+ parameter supaya mid-stream joiner bisa gate keyframe dengan benar.
-const SERVER_ARGS = [
-  `CLASSPATH=${DEVICE_PATH} app_process / com.genymobile.scrcpy.Server`,
-  SCRCPY_SERVER_VERSION,
-  "tunnel_forward=true",
-  "video_codec=h264",
-  "video_encoder=OMX.google.h264.encoder", // software: stabil di bawah beban
-  "video_bit_rate=4000000",
-  "max_fps=30",
-  "audio=false",
-  "stay_awake=true",
-  "capture_orientation=@0", // kunci portrait; rotasi via CSS client
-  "send_device_meta=true",
-  "send_frame_meta=true",
-  "send_dummy_byte=false",
-  "video_codec_options=profile:int=1,i-frame-interval:int=1",
-];
+// Args per-sesi (scid unik → socket name scrcpy_<scid> harus dikirim ke
+// server; tanpa ini server bind socket "scrcpy" polos dan adb forward kita
+// tidak pernah nyambung — bug tersembunyi sejak D143, JPEG polling yang
+// menutupi; ketahuan saat redroid Android 16 D155).
+function serverArgs(scid: string): string[] {
+  return [
+    `CLASSPATH=${DEVICE_PATH} app_process / com.genymobile.scrcpy.Server`,
+    SCRCPY_SERVER_VERSION,
+    `scid=${scid}`,
+    "tunnel_forward=true",
+    "video_codec=h264",
+    // c2 = Codec2 software, ada di SEMUA Android 12+ (emulator, redroid, hp).
+    // OMX.google.h264.encoder (pilihan tapflow utk fleet hp fisik) sudah
+    // DIHAPUS di Android modern → server exit(1) di redroid Android 16.
+    "video_encoder=c2.android.avc.encoder",
+    "video_bit_rate=4000000",
+    "max_fps=30",
+    "audio=false",
+    "stay_awake=true",
+    "capture_orientation=@0", // kunci portrait; rotasi via CSS client
+    "send_device_meta=true",
+    "send_frame_meta=true",
+    "send_dummy_byte=false",
+    "video_codec_options=profile:int=1,i-frame-interval:int=1",
+  ];
+}
 
 // Header meta perangkat: [0..63] nama (null-padded), [64..67] codec ASCII,
 // [68..71] width u32be, [72..75] height u32be.
@@ -112,8 +121,27 @@ export class ScrcpySession {
     this.socketName = `scrcpy_${this.scid}`;
   }
 
+  /** stderr server (adb shell menggabung stdout+stderr lokal) — ekor
+   *  ring buffer ini disertakan di pesan error supaya crash server
+   *  (mis. encoder hilang) terbaca dari log api, tidak cuma exit code. */
+  private stderrTail = "";
+
   /** Mulai sesi di device `serial`; resolve setelah meta header terbaca. */
   async start(serial: string): Promise<ScrcpyDeviceInfo> {
+    try {
+      return await this.startInner(serial);
+    } catch (e) {
+      // Gagal → bersihkan TOTAL (proc, socket, adb forward) supaya tidak
+      // ada event socket sisa yang memicu restartStream berulang (spam log
+      // "scrcpy failed; falling back to JPEG polling" tiap beberapa detik).
+      this.stop(serial);
+      const tail = this.stderrTail.trim();
+      if (tail && e instanceof Error) e.message += `; server: ${tail.slice(-300)}`;
+      throw e;
+    }
+  }
+
+  private async startInner(serial: string): Promise<ScrcpyDeviceInfo> {
     const adb = adbPath();
     const port = 32000 + Math.floor(Math.random() * 20000);
     this.port = port;
@@ -121,10 +149,15 @@ export class ScrcpySession {
     await execFileAsync(adb, ["-s", serial, "push", jarPath(), DEVICE_PATH]);
 
     const { cmd, pre } = cmdOf(adb);
-    const proc = spawn(cmd, [...pre, "-s", serial, "shell", SERVER_ARGS.join(" ")], {
-      stdio: ["ignore", "ignore", "ignore"],
+    const proc = spawn(cmd, [...pre, "-s", serial, "shell", serverArgs(this.scid).join(" ")], {
+      stdio: ["ignore", "pipe", "ignore"],
     });
     this.serverProc = proc;
+    proc.stdout?.on("data", (d: Buffer) => {
+      const s = d.toString();
+      // ring kecil: simpan ~2 KB terakhir saja
+      this.stderrTail = (this.stderrTail + s).slice(-2048);
+    });
     proc.on("error", (e) => log.warn({ serial, err: e.message }, "scrcpy server spawn failed"));
     proc.unref();
 
@@ -138,9 +171,35 @@ export class ScrcpySession {
 
     // Dua koneksi berurutan ke port forward yang sama:
     // accept #1 = video, accept #2 = control (semantik scrcpy tunnel_forward).
-    this.videoSocket = await this.connectTcp(port);
-    const info = await this.readMetaHeader();
-    this.controlSocket = await this.connectTcp(port);
+    // KEDUA-DUANYA terhubung dulu, baru meta dibaca: DesktopConnection.open()
+    // server v3.3 blocking sampai SEMUA socket ter-accept — meta device hanya
+    // dikirim SETELAH control socket connect (port awal kita baca meta dulu
+    // = deadlock, JPEG polling menutupinya sejak D143; ketahuan D155).
+    // Retry sampai deadline: cold start server (JIT + class loading) kadang
+    // > 1.5 dtk — connect pertama bisa kena socket belum ter-bind (adb
+    // terima TCP lalu tutup diam-diam).
+    let info: ScrcpyDeviceInfo | null = null;
+    let lastErr: unknown = null;
+    const deadline = Date.now() + 12_000;
+    while (Date.now() < deadline && !this.stopped && !info) {
+      try {
+        this.videoSocket = await this.connectTcp(port);
+        this.controlSocket = await this.connectTcp(port);
+        info = await this.readMetaHeader(5_000);
+      } catch (e) {
+        this.videoSocket?.destroy();
+        this.controlSocket?.destroy();
+        this.videoSocket = null;
+        this.controlSocket = null;
+        lastErr = e;
+        await new Promise((r) => setTimeout(r, 350));
+      }
+    }
+    if (!info) {
+      throw new Error(
+        `scrcpy video connect/meta failed: ${lastErr instanceof Error ? lastErr.message : String(lastErr)}`,
+      );
+    }
     log.info({ serial }, `scrcpy ready: ${info.deviceName} ${info.width}x${info.height}`);
     return info;
   }
@@ -228,14 +287,24 @@ export class ScrcpySession {
     })();
   }
 
-  private readMetaHeader(): Promise<ScrcpyDeviceInfo> {
+  private readMetaHeader(timeoutMs = 10_000): Promise<ScrcpyDeviceInfo> {
     return new Promise((resolve, reject) => {
       const sock = this.videoSocket!;
-      const timer = setTimeout(() => reject(new Error("scrcpy meta header timeout")), 10_000);
+      const timer = setTimeout(() => reject(new Error("scrcpy meta header timeout")), timeoutMs);
+      const onEarlyClose = (): void => {
+        if (!this.headerConsumed) {
+          clearTimeout(timer);
+          reject(new Error("video socket closed before meta header"));
+        }
+      };
+      sock.once("close", onEarlyClose);
+      sock.once("error", onEarlyClose);
       const onData = (chunk: Buffer): void => {
         this.pending = Buffer.concat([this.pending, chunk]);
         if (this.pending.length < META_HEADER_SIZE) return;
         sock.off("data", onData);
+        sock.off("close", onEarlyClose);
+        sock.off("error", onEarlyClose);
         clearTimeout(timer);
         const header = this.pending.subarray(0, META_HEADER_SIZE);
         this.pending = this.pending.subarray(META_HEADER_SIZE);

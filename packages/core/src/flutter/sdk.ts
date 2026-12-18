@@ -108,8 +108,9 @@ export async function flutterStatus(): Promise<FlutterStatus> {
 export interface FlutterInstallDeps {
   /** Baca manifest rilis (default: fetch). Dipakai test. */
   fetchManifest?: () => Promise<string>;
-  /** Download tarball (default: fetch). Dipakai test. */
-  fetchTarball?: (url: string) => Promise<Buffer>;
+  /** Download tarball → file di disk (default: fetch + stream; buffer 700 MB
+   *  di RAM bisa OOM container kecil). Dipakai test: tulis stub. */
+  fetchTarball?: (url: string, destFile: string) => Promise<void>;
   /** Ekstrak tar.xz → harus menghasilkan <cwd>/flutter/ (default: tar -xJf). Dipakai test. */
   extract?: (file: string, cwd: string) => Promise<void>;
   /** Verifikasi pasca-install (default: flutter --version). Dipakai test. */
@@ -128,15 +129,21 @@ export async function installFlutterLinux(deps: FlutterInstallDeps = {}): Promis
     });
   const fetchTarball =
     deps.fetchTarball ??
-    (async (url: string) => {
+    (async (url: string, destFile: string) => {
       const res = await fetch(url, { redirect: "follow" });
-      if (!res.ok) throw new Error(`download failed: ${res.status} ${url}`);
-      return Buffer.from(await res.arrayBuffer());
+      if (!res.ok || !res.body) throw new Error(`download failed: ${res.status} ${url}`);
+      // Streaming ke disk: tarball ~700 MB — jangan buffer di RAM.
+      const { Readable } = await import("node:stream");
+      const { pipeline } = await import("node:stream/promises");
+      await pipeline(Readable.fromWeb(res.body as import("node:stream/web").ReadableStream), fs.createWriteStream(destFile));
     });
   const extract =
     deps.extract ??
     (async (file: string, cwd: string) => {
-      // GNU tar: -J = xz. Nama relatif + cwd (trap D150: "C:" dibaca remote host).
+      // GNU tar: -J = xz. Nama relatif + cwd (trap D150: "C:" dibaca remote
+      // host). FILE HARUS DI DALAM cwd: tar jalan dengan cwd=staging — file
+      // di luar cwd tidak pernah ketemu (bug D155: "Cannot open: No such file
+      // or directory").
       await new Promise<void>((resolve, reject) => {
         execFile("tar", ["-xJf", file], { timeout: 20 * 60_000, windowsHide: true, cwd }, (err) => {
           if (err) reject(new Error(`tar failed: ${err.message}`));
@@ -147,15 +154,14 @@ export async function installFlutterLinux(deps: FlutterInstallDeps = {}): Promis
   const verify = deps.verify ?? (async () => (await flutterStatus()).installed);
 
   const { version, url } = parseFlutterManifest(await fetchManifest());
-  const buf = await fetchTarball(url);
 
   const tmp = path.join(flutterHome(), ".yuika", "tmp");
-  fs.mkdirSync(tmp, { recursive: true });
-  const file = path.join(tmp, "flutter-sdk.tar.xz");
-  fs.writeFileSync(file, buf);
   const staging = path.join(tmp, "flutter-sdk-extract");
   fs.rmSync(staging, { recursive: true, force: true });
   fs.mkdirSync(staging, { recursive: true });
+  const file = path.join(staging, "flutter-sdk.tar.xz");
+  await fetchTarball(url, file);
+  if (!fs.existsSync(file)) throw new Error("flutter tarball missing after download");
   await extract("flutter-sdk.tar.xz", staging);
   const inner = path.join(staging, "flutter");
   if (!fs.existsSync(inner)) throw new Error("flutter archive layout unexpected (no flutter/ folder)");
@@ -175,7 +181,6 @@ export async function installFlutterLinux(deps: FlutterInstallDeps = {}): Promis
     }
   }
   fs.rmSync(staging, { recursive: true, force: true });
-  fs.rmSync(file, { force: true });
   invalidateFlutterCache();
   if (!(await verify())) throw new Error("flutter installed but not detected — run setup again");
   return `Flutter ${version} ready at ${dest}`;

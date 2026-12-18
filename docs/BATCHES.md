@@ -1498,3 +1498,9 @@ Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catat
 - API /api/flutter/sdk GET+POST; McpPanel card; skill flutter-build section server.
 - Dockerfile + xz-utils unzip zip; compose semua: redroid 16.0.0-latest (Android 16).
 
+
+## Batch D155 - scrcpy nyata + flutter tar
+
+- scrcpy: scid, connect order (video+control dulu), c2.android.avc.encoder, jar v3.3.4 (Android 16 binder fix), retry+cleanup+stderr capture.
+- flutter: tarball dalam staging + download streaming; regression test path.
+

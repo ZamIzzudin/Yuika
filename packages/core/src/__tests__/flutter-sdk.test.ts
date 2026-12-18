@@ -16,12 +16,16 @@ const fakeManifest = JSON.stringify({
 });
 
 function fakeExtract(file: string, cwd: string): Promise<void> {
+  // Regression D155: tarball HARUS ada DI DALAM cwd extract (tar berjalan
+  // dengan cwd=staging; file di luar = "Cannot open: No such file").
+  if (!fs.existsSync(path.join(cwd, file))) {
+    return Promise.reject(new Error(`regression D155: tarball ${file} tidak ada di dalam cwd ${cwd}`));
+  }
   // Layout tarball resmi: <cwd>/flutter/bin/{flutter,dart}
   const bin = path.join(cwd, "flutter", "bin");
   fs.mkdirSync(bin, { recursive: true });
   fs.writeFileSync(path.join(bin, "flutter"), "#!/bin/sh\necho flutter\n");
   fs.writeFileSync(path.join(bin, "dart"), "#!/bin/sh\necho dart\n");
-  fs.writeFileSync(file, Buffer.from("fake tar.xz bytes"));
   return Promise.resolve();
 }
 
@@ -69,7 +73,7 @@ describe("flutter sdk (D154)", () => {
     const mod = await import("../flutter/sdk.js");
     const out = await mod.installFlutterLinux({
       fetchManifest: async () => fakeManifest,
-      fetchTarball: async () => Buffer.from("fake tar.xz bytes"),
+      fetchTarball: async (_url, dest) => fs.writeFileSync(dest, Buffer.from("fake tar.xz bytes")),
       extract: fakeExtract,
       verify: async () => true,
     });
@@ -77,9 +81,8 @@ describe("flutter sdk (D154)", () => {
     const bin = path.join(home, ".yuika", "flutter", "bin", "flutter");
     expect(fs.existsSync(bin)).toBe(true);
     expect(fs.existsSync(path.join(home, ".yuika", "flutter", "bin", "dart"))).toBe(true);
-    // tmp dibersihkan (staging + tarball).
+    // staging (termasuk tarball di dalamnya) dibersihkan.
     expect(fs.existsSync(path.join(home, ".yuika", "tmp", "flutter-sdk-extract"))).toBe(false);
-    expect(fs.existsSync(path.join(home, ".yuika", "tmp", "flutter-sdk.tar.xz"))).toBe(false);
   });
 
   it("installFlutterLinux: layout tak terduga → error jelas", async () => {
@@ -87,10 +90,9 @@ describe("flutter sdk (D154)", () => {
     await expect(
       mod.installFlutterLinux({
         fetchManifest: async () => fakeManifest,
-        fetchTarball: async () => Buffer.from("x"),
+        fetchTarball: async (_url, dest) => fs.writeFileSync(dest, Buffer.from("x")),
         extract: async (f, cwd) => {
           fs.mkdirSync(cwd, { recursive: true });
-          fs.writeFileSync(f, Buffer.from("x"));
         },
         verify: async () => true,
       }),
@@ -101,7 +103,7 @@ describe("flutter sdk (D154)", () => {
     const mod = await import("../flutter/sdk.js");
     const start = mod.startFlutterSetup({
       fetchManifest: async () => fakeManifest,
-      fetchTarball: async () => Buffer.from("fake"),
+      fetchTarball: async (_url, dest) => fs.writeFileSync(dest, Buffer.from("fake")),
       extract: fakeExtract,
       verify: async () => true,
       findJava: async () => ({ path: "/fake/java", version: 'openjdk version "17.0.12"' }),
@@ -129,7 +131,7 @@ describe("flutter sdk (D154)", () => {
     // job baru dengan android yang gagal.
     mod.startFlutterSetup({
       fetchManifest: async () => fakeManifest,
-      fetchTarball: async () => Buffer.from("fake"),
+      fetchTarball: async (_url, dest) => fs.writeFileSync(dest, Buffer.from("fake")),
       extract: fakeExtract,
       verify: async () => true,
       findJava: async () => ({ path: "/fake/java", version: "17" }),

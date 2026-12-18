@@ -2255,3 +2255,19 @@ User: "saya mau flutter run server side untuk emulator android" (koreksi dari we
 7) redroid di SEMUA compose + EMULATOR.md: 14.0.0-latest → 16.0.0-latest (Android 16, snapshot 250627 — verifikasi tag Docker Hub; API 36 match SDK build chain).
 
 Test: flutter-sdk.test.ts 6/6 (manifest parse, candidates, install layout+cleanup, job ok+guard already, job fail). Regresi: core 592 passed | 20 skipped; typecheck fresh; web build hijau.
+## D155 - scrcpy server-side jalan beneran (3 bug tersembunyi + inkompat Android 16) + fix tar flutter
+
+Trigger: log VPS user "scrcpy server exited immediately (1) / meta header timeout; falling back to JPEG polling" setelah redroid 16. Investigasi ground-truth vs AVD lokal API 36.1 (Android 16):
+
+1) scrcpy TIDAK PERNAH jalan sejak D143 — JPEG polling menutupi (di Android 14 user lihat "aman"). Tiga bug port:
+   a. `scid=` tidak dikirim ke server → server bind socket "scrcpy" polos (default scid=-1), forward kita ke scrcpy_<hex> tidak pernah nyambung (tapflow mengirim scid; port kita menjatuhkannya).
+   b. urutan connect TERBALIK: kita connect video → tunggu meta → connect control; padahal DesktopConnection.open() v3.3 blocking sampai SEMUA socket (video+control) ter-accept, meta baru dikirim SETELAH control connect → deadlock. Fix: connect keduanya dulu, baru baca meta.
+   c. `OMX.google.h264.encoder` sudah dihapus di Android modern → server exit(1) di redroid 16. Fix: c2.android.avc.encoder (Codec2 software, ada di semua Android 12+).
+
+2) scrcpy-server.jar v3.3 INKOMPATIBEL Android 16: binder IDisplayWindowListener dapat method baru onDisplayAnimationsDisabledChanged; stub v3.3 tidak implementasi → ART SIGABRT (JNI FatalError) saat DisplaySizeMonitor kena callback. Fix: upgrade jar ke v3.3.4 + SCRCPY_SERVER_VERSION 3.3.4. Terverifikasi AVD Android 16: meta h264 1080x2400, keyevent APP_SWITCH frames 12→36, touch tap +26 frame, control socket writable 12 detik, proc hidup.
+
+3) Hardening: retry loop connect+meta (cold start > 1.5 dtk, adb terima TCP lalu tutup diam-diam), deteksi early-close socket video, capture stderr adb-shell (ekor 300 char disertakan di error), cleanup total saat start gagal (proc+socket+forward — matikan spam retry "falling back to JPEG").
+
+4) Fix flutter (laporan VPS: "tar failed: Cannot open flutter-sdk.tar.xz"): tarball ditulis di tmp/ tapi tar jalan cwd=staging → file tidak ketemu. Fix: tarball ditulis DI DALAM staging; download kini STREAMING ke disk (700 MB di RAM bisa OOM container). fetchTarball signature (url, destFile). Regression test: extract menolak bila tarball tidak ada di dalam cwd.
+
+Test: emulator-scrcpy 5/5 (fake adb kompatibel urutan baru), flutter-sdk 6/6. Regresi: core 592 passed | 20 skipped; typecheck fresh; web build hijau.
