@@ -1525,3 +1525,8 @@ Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catat
 
 - image 16.0.0-250627 (pin) + height 1600 semua compose; EMULATOR.md catatan rasio; wipe volume wajib (major bump).
 
+
+## Batch D160 - redroid rollback 15
+
+- image 15.0.0-250627 kembali semua compose (16 SF broken, dokumen di EMULATOR.md); 720x1600 tetap; wipe volume dua arah saat ganti major.
+

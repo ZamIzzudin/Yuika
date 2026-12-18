@@ -173,7 +173,10 @@ Compose:
       YUI_EMULATOR_REMOTE: redroid:5555
 
   redroid:
-    image: redroid/redroid:16.0.0-250627
+    image: redroid/redroid:15.0.0-250627
+    # (D160: 16.0.0-250627 broken — surfaceflinger crash-loop
+    #  "Could not find 'aidl/SurfaceFlingerAIDL'"; satu-satunya build 16.
+    #  15.0.0-250627 terbukti boot di host produksi.)
     profiles:
       - redroid
     privileged: true

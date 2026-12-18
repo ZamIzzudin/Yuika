@@ -2352,3 +2352,16 @@ Konfirmasi user: D158 bekerja — redroid 15 boot mulus dengan cgroup: host
   modern; scrcpy baca ukuran device dinamis, window web tetap scale).
 
 YAML 5 compose tervalidasi. Tanpa perubahan kode TypeScript.
+## D160 - rollback redroid ke 15.0.0-250627 (16 broken), keep 20:9
+
+Percobaan Android 16 di VPS user: surfaceflinger crash-loop — "Could not
+find 'aidl/SurfaceFlingerAIDL'" berulang, SF tidak pernah ambil alih
+framebuffer (window streaming hanya menampilkan console text kernel:
+"press any key to wake"). Berbeda dari insiden cgroup (D157): zygote kini
+sehat (fix cgroup: host terbukti lewat boot mulus 15) — yang mati khusus
+surfaceflinger. 16.0.0 hanya punya satu build (250627), tanpa varian
+alternatif → rollback ke 15.0.0-250627 (terbukti). Rasio 720x1600 (20:9,
+D159) DIPERTAHANKAN — resolusi tidak terkait versi image.
+
+Downgrade major juga wajib wipe volume redroid-data (aturan D156, dua arah).
+YAML 5 compose tervalidasi. Tanpa perubahan kode TypeScript.
