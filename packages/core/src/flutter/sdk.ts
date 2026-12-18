@@ -81,9 +81,18 @@ function runFlutter(bin: string, args: string[], timeoutMs = 60_000): Promise<{ 
     execFile(cmd, [...pre, ...args], { timeout: timeoutMs, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (err, so, se) => {
       const out = `${so ?? ""}${se ?? ""}`.trim();
       const code = err ? (typeof err.code === "number" ? err.code : 1) : 0;
-      resolve({ code, out });
+      // Timeout/spawn-failure messages otherwise invisible to callers.
+      resolve({ code, out: err && code !== 0 ? `${out}\n[exec] ${err.message}`.trim() : out });
     });
   });
+}
+
+/** Diagnostik kegagalan `--version` terakhir (D156: "installed but not
+ *  detected" tanpa penyebab — output asli ditelan). Dipakai pesan error. */
+let lastStatusDiag: string | null = null;
+
+export function flutterLastDiag(): string | null {
+  return lastStatusDiag;
 }
 
 /** Status flutter: kandidat pertama yang `--version`-nya jalan. */
@@ -98,8 +107,10 @@ export async function flutterStatus(): Promise<FlutterStatus> {
       value.path = c === "flutter" ? null : c;
       const line = r.out.split(/\r?\n/).find((l) => l.startsWith("Flutter ")) ?? "";
       value.version = line.replace(/^Flutter\s+/, "").split(/\s+-\s+/)[0]?.trim() ?? null;
+      lastStatusDiag = null;
       break;
     }
+    lastStatusDiag = `${c} --version exit ${r.code}: ${r.out.slice(-300)}`;
   }
   statusCache = { at: Date.now(), value };
   return value;
@@ -115,6 +126,10 @@ export interface FlutterInstallDeps {
   extract?: (file: string, cwd: string) => Promise<void>;
   /** Verifikasi pasca-install (default: flutter --version). Dipakai test. */
   verify?: () => Promise<boolean>;
+  /** Sudah-terpasang → skip download 700 MB (default: bin managed + `--version`
+   *  exit 0; khusus bin managed, bukan PATH — Flutter lokal developer di PATH
+   *  tidak boleh membuat server skip install). Dipakai test. */
+  alreadyInstalled?: () => Promise<boolean>;
 }
 
 /** Install Flutter SDK linux via tarball resmi (root-free, ~700 MB download).
@@ -144,14 +159,31 @@ export async function installFlutterLinux(deps: FlutterInstallDeps = {}): Promis
       // host). FILE HARUS DI DALAM cwd: tar jalan dengan cwd=staging — file
       // di luar cwd tidak pernah ketemu (bug D155: "Cannot open: No such file
       // or directory").
+      // --no-same-owner (D156): tar as ROOT mempertahankan uid pemilik dari
+      // arsip → file flutter bukan milik uid api → git menolak "dubious
+      // ownership" → flutter --version gagal (laporan VPS: "installed but not
+      // detected"). Opsi ini membuat semua file milik uid extractor.
       await new Promise<void>((resolve, reject) => {
-        execFile("tar", ["-xJf", file], { timeout: 20 * 60_000, windowsHide: true, cwd }, (err) => {
+        execFile("tar", ["-xJf", file, "--no-same-owner"], { timeout: 20 * 60_000, windowsHide: true, cwd }, (err) => {
           if (err) reject(new Error(`tar failed: ${err.message}`));
           else resolve();
         });
       });
     });
   const verify = deps.verify ?? (async () => (await flutterStatus()).installed);
+  const alreadyInstalled =
+    deps.alreadyInstalled ??
+    (async () => {
+      // Khusus bin managed (bukan PATH): kalau `--version` jalan, "Set Up"
+      // ulang tidak perlu download 700 MB lagi.
+      const managed = path.join(flutterManagedRoot(), "bin", "flutter");
+      if (!fs.existsSync(managed)) return false;
+      const r = await runFlutter(managed, ["--version"], 5 * 60_000);
+      return r.code === 0;
+    });
+
+  // Re-run "Set Up" setelah install sukses → deteksi dulu (murah, detik).
+  if (await alreadyInstalled()) return `Flutter already installed at ${flutterManagedRoot()}`;
 
   const { version, url } = parseFlutterManifest(await fetchManifest());
 
@@ -180,9 +212,18 @@ export async function installFlutterLinux(deps: FlutterInstallDeps = {}): Promis
       }
     }
   }
+  // Belt-and-braces (D156): git "dubious ownership" bila uid file ≠ uid
+  // proses (ekstraksi lama tanpa --no-same-owner, atau kontainer non-root).
+  // best-effort: git tidak wajib ada.
+  await new Promise<void>((resolve) => {
+    execFile("git", ["config", "--global", "--add", "safe.directory", dest], { windowsHide: true }, () => resolve());
+  });
   fs.rmSync(staging, { recursive: true, force: true });
   invalidateFlutterCache();
-  if (!(await verify())) throw new Error("flutter installed but not detected — run setup again");
+  if (!(await verify())) {
+    const diag = flutterLastDiag() ?? "no output captured";
+    throw new Error(`flutter installed but not detected — run setup again (${diag})`);
+  }
   return `Flutter ${version} ready at ${dest}`;
 }
 
@@ -300,7 +341,7 @@ async function runFlutterJob(deps: FlutterSetupDeps): Promise<void> {
       await runFlutter(bin, ["config", "--android-sdk", sdkRoot()], 60_000);
       return true;
     }))();
-    if (!ok) throw new Error("flutter verify failed — run setup again");
+    if (!ok) throw new Error(`flutter verify failed — run setup again (${flutterLastDiag() ?? "no output captured"})`);
     step("verify")!.status = "ok";
     const st = await flutterStatus();
     step("verify")!.detail = st.version ? `flutter ${st.version}` : "flutter ready";

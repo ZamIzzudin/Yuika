@@ -143,7 +143,7 @@ services:
   # Tanpa binder, container ini akan restart-loop — hentikan/hapus bila
   # server dipakai tanpa QA Android. Akan dipakai api via YUI_EMULATOR_REMOTE.
   redroid:
-    image: redroid/redroid:16.0.0-latest
+    image: redroid/redroid:15.0.0-250627
     restart: unless-stopped
     privileged: true
     volumes:

@@ -2271,3 +2271,14 @@ Trigger: log VPS user "scrcpy server exited immediately (1) / meta header timeou
 4) Fix flutter (laporan VPS: "tar failed: Cannot open flutter-sdk.tar.xz"): tarball ditulis di tmp/ tapi tar jalan cwd=staging → file tidak ketemu. Fix: tarball ditulis DI DALAM staging; download kini STREAMING ke disk (700 MB di RAM bisa OOM container). fetchTarball signature (url, destFile). Regression test: extract menolak bila tarball tidak ada di dalam cwd.
 
 Test: emulator-scrcpy 5/5 (fake adb kompatibel urutan baru), flutter-sdk 6/6. Regresi: core 592 passed | 20 skipped; typecheck fresh; web build hijau.
+## D156 - root-cause flutter VPS (git dubious ownership) + redroid 16→15
+
+Laporan VPS dua masalah, keduanya ketemu akarnya:
+
+1) Flutter "installed but not detected": tarball flutter berisi .git dengan uid pemilik arsip; `tar -xJf` as root MEMPERTAHANKAN uid itu → file /data/.yuika/flutter bukan milik uid api → git menolak "dubious ownership" → `flutter --version` fatal. Fix: (a) `tar --no-same-owner` (semua file jadi milik uid extractor — akar masalah); (b) belt-and-braces `git config --global --add safe.directory` pasca-install (best-effort, persist di /data/.gitconfig); (c) "Set Up" ulang sekarang deteksi sudah-terpasang dulu via bin managed + --version exit 0 (khusus managed, bukan PATH — Flutter lokal developer tidak boleh membuat server skip) → tidak download 700 MB lagi; (d) pesan error verify kini menyertakan diagnostik asli (D156: output --version sebelumnya tertelan).
+
+2) Redroid Android 16 di VPS user: window streaming hitam (redroid 14 sebelumnya menampilkan home). Android 16 image hanya punya satu snapshot (250627, sama deng yang dipakai). Keputusan user: turun ke Android 15 → `redroid/redroid:15.0.0-250627` (pin snapshot, bukan latest) di semua compose + EMULATOR.md. Catatan: ganti major version = WAJIB wipe volume redroid-data (data Android lama bikin boot/migrasi hang).
+
+Catatan tarball ownership juga relevan untuk ekstraksi JDK/gh sebelumnya (zip tidak preserve uid — aman; tar JDK Temurin? D149 pakai unzip → aman).
+
+Test: flutter-sdk 8/8 (skip-download + verify-diag baru). Regresi: core 594 passed | 20 skipped; typecheck fresh; web build hijau.

@@ -1504,3 +1504,9 @@ Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catat
 - scrcpy: scid, connect order (video+control dulu), c2.android.avc.encoder, jar v3.3.4 (Android 16 binder fix), retry+cleanup+stderr capture.
 - flutter: tarball dalam staging + download streaming; regression test path.
 
+
+## Batch D156 - flutter ownership + redroid 15
+
+- flutter: tar --no-same-owner, git safe.directory, skip-download bila managed bin jalan, diagnostik error verify.
+- redroid: 16.0.0-latest -> 15.0.0-250627 (pin) semua compose + EMULATOR.md; wipe volume saat ganti major wajib.
+

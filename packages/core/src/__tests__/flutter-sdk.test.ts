@@ -69,6 +69,35 @@ describe("flutter sdk (D154)", () => {
     expect(cands[cands.length - 1]).toBe("flutter");
   });
 
+  it("installFlutterLinux: sudah terpasang (bin managed jalan) → skip download 700 MB", async () => {
+    const mod = await import("../flutter/sdk.js");
+    const out = await mod.installFlutterLinux({
+      alreadyInstalled: async () => true,
+      fetchManifest: async () => {
+        throw new Error("manifest should not be fetched when already installed");
+      },
+      fetchTarball: async () => {
+        throw new Error("should not download when already installed");
+      },
+      extract: fakeExtract,
+      verify: async () => true,
+    });
+    expect(out).toContain("already installed");
+  });
+
+  it("installFlutterLinux: verify gagal → error menyertakan penyebab (D156: output asli tidak boleh tertelan)", async () => {
+    const mod = await import("../flutter/sdk.js");
+    await expect(
+      mod.installFlutterLinux({
+        alreadyInstalled: async () => false,
+        fetchManifest: async () => fakeManifest,
+        fetchTarball: async (_url, dest) => fs.writeFileSync(dest, Buffer.from("fake")),
+        extract: fakeExtract,
+        verify: async () => false,
+      }),
+    ).rejects.toThrow(/installed but not detected.*\(/);
+  });
+
   it("installFlutterLinux: ekstrak → ~/.yuika/flutter, bin executable-ish, tmp bersih", async () => {
     const mod = await import("../flutter/sdk.js");
     const out = await mod.installFlutterLinux({
