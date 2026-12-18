@@ -133,9 +133,14 @@ dengan pesan yang sama). gh CLI (D150) tidak butuh KVM — tarball root-free ke
 `~/.yuika/gh`, login via sync PAT server MCP GitHub (card "Sign in via MCP
 token"), loop CI Actions jalan di workspace server.
 
-## Remote Android container (D151, redroid)
+## Remote Android container (D151, redroid; D157: opt-in via profile)
 
-Untuk server TANPA KVM (VPS cloud umum tidak mengekspos nested virt): jalankan
+OPT-IN sejak D157: redroid tidak jalan default (profile compose `redroid`).
+Trigger: host VPS user tanpa cgroup v2 memory controller — zygote/surfaceflinger
+crash-loop sebelum boot (init: "Activation of cgroup controller +memory failed"),
+beban CPU tinggi sampai host tidak responsif. Redroid WAJIB cgroup v2 memory.
+
+Untuk server TANPA KVM dengan cgroup v2 memory + binder: jalankan
 Android ASLI di container redroid — service sendiri di compose, pola sama
 dengan chromium CDP (`YUI_SCREEN_CDP_URL`). api terhubung via `adb connect`
 di network docker; mirror scrcpy, input, install APK, QA semuanya tetap
@@ -146,7 +151,16 @@ Prasyarat host (satu kali, di VPS):
 ```
 sudo apt install -y linux-modules-extra-$(uname -r)
 sudo modprobe binder_linux        # cek: grep binder /proc/filesystems
+grep memory /sys/fs/cgroup/cgroup.controllers   # WAJIB ada (cgroup v2)
 ```
+
+Aktifkan (compose ship dengan profile, default off):
+
+```
+docker compose --profile redroid up -d   # atau COMPOSE_PROFILES=redroid
+```
+
+dan hapus `#` pada env `YUI_EMULATOR_REMOTE` di service api.
 
 Compose:
 
@@ -157,6 +171,8 @@ Compose:
 
   redroid:
     image: redroid/redroid:15.0.0-250627
+    profiles:
+      - redroid
     privileged: true
     volumes:
       - redroid-data:/data

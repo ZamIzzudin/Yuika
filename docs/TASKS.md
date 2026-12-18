@@ -2282,3 +2282,32 @@ Laporan VPS dua masalah, keduanya ketemu akarnya:
 Catatan tarball ownership juga relevan untuk ekstraksi JDK/gh sebelumnya (zip tidak preserve uid — aman; tar JDK Temurin? D149 pakai unzip → aman).
 
 Test: flutter-sdk 8/8 (skip-download + verify-diag baru). Regresi: core 594 passed | 20 skipped; typecheck fresh; web build hijau.
+## D157 - redroid default OFF (profile compose) — host VPS tanpa cgroup v2 memory
+
+Laporan VPS: setelah ganti redroid 15, host DOWN. Log device:
+- "process 'zygote' exited 4 times before boot completed"
+- "process 'surfaceflinger' exited 4 times before boot completed"
+- "Activation of cgroup controller +memory failed ... No such file or directory"
+- "failed to set task profiles" (akibat cgroup)
+- "Could not find 'aidl/activity'" (system_server mati karena zygote mati)
+
+Kesimpulan: host kernel tidak mengekspos cgroup v2 memory controller (VPS
+terkontainerisasi konfigurasi cgroup tidak lengkap) — Android modern tidak bisa
+boot tanpa itu, zygote crash-loop + restart policy membebani CPU sampai host
+tidak responsif. Kemungkinan besar ini JUGA akar layar hitam Android 16 kemarin
+(zygote/surfaceflinger mati = tak ada yang digambar).
+
+Keputusan user: matikan redroid default. Semua compose: service redroid kini
+gated `profiles: [redroid]` (dev compose juga mempertahankan profile `android`
+yang sudah ada), env `YUI_EMULATOR_REMOTE` dikomentari. Aktifkan kembali di
+host yang benar: `docker compose --profile redroid up -d` + buka komentar env
++ prasyarat: binder_linux DAN `grep memory /sys/fs/cgroup/cgroup.controllers`.
+EMULATOR.md diupdate (opt-in + prasyarat cgroup).
+
+Catatan deploy: container redroid LAMA tidak otomatis hilang saat redeploy
+(orphan tanpa --remove-orphans) — user diminta `docker rm -f` manual + volume
+redroid-data boleh dihapus untuk reclaim space. Efek samping: tab Android di
+deployment user kembali ke mode "no devices" (normal; QA Android pindah ke
+GitHub Actions/mobile lokal sampai host yang layak tersedia).
+
+YAML 5 compose tervalidasi. Tanpa perubahan kode TypeScript (compose + docs saja).

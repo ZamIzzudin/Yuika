@@ -89,7 +89,7 @@ services:
       # (±2 GB) hilang setiap kali image di-rebuild.
       HOME: /data
       # D151: Android QA via redroid (service di bawah) — butuh binder host.
-      YUI_EMULATOR_REMOTE: redroid:5555
+      # YUI_EMULATOR_REMOTE: redroid:5555   # D157: redroid opt-in (profile redroid); aktifkan bersama service di bawah
     # (alternatif D149: emulator klasik butuh devices /dev/kvm di host —
     #  banyak VPS cloud tidak punya; jangan tambahkan tanpa `ls /dev/kvm`.)
     volumes:
@@ -128,6 +128,11 @@ services:
   # server dipakai tanpa QA Android. Akan dipakai api via YUI_EMULATOR_REMOTE.
   redroid:
     image: redroid/redroid:15.0.0-250627
+    # D157: default OFF — host harus punya cgroup v2 memory controller
+    # (cek: grep memory /sys/fs/cgroup/cgroup.controllers) + binder_linux.
+    # Aktif: docker compose --profile redroid up -d (atau COMPOSE_PROFILES=redroid).
+    profiles:
+      - redroid
     restart: unless-stopped
     privileged: true
     volumes:

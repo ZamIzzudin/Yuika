@@ -41,7 +41,7 @@ services:
       YUI_LOG_PRETTY: "0"
       # D151: Android QA via redroid — aktifkan service-nya dengan profile:
       #   COMPOSE_PROFILES=android docker compose up -d (atau --profile android)
-      YUI_EMULATOR_REMOTE: redroid:5555
+      # YUI_EMULATOR_REMOTE: redroid:5555   # D157: redroid opt-in (profile redroid); aktifkan bersama service di bawah
       HOME: /data
     ports:
       - "3211:3211"
@@ -137,10 +137,14 @@ services:
   #   COMPOSE_PROFILES=android docker compose up -d
   redroid:
     image: redroid/redroid:15.0.0-250627
+    # D157: default OFF — host harus punya cgroup v2 memory controller
+    # (cek: grep memory /sys/fs/cgroup/cgroup.controllers) + binder_linux.
+    # Aktif: docker compose --profile redroid up -d (atau COMPOSE_PROFILES=redroid).
+    profiles:
+      - redroid
+      - android
     restart: unless-stopped
     privileged: true
-    profiles:
-      - android
     volumes:
       - redroid-data:/data
     command:

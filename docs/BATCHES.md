@@ -1510,3 +1510,8 @@ Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catat
 - flutter: tar --no-same-owner, git safe.directory, skip-download bila managed bin jalan, diagnostik error verify.
 - redroid: 16.0.0-latest -> 15.0.0-250627 (pin) semua compose + EMULATOR.md; wipe volume saat ganti major wajib.
 
+
+## Batch D157 - redroid off default
+
+- redroid gated profile compose semua file; YUI_EMULATOR_REMOTE dikomentari; EMULATOR.md prasyarat cgroup v2 memory + binder; docs deploy note (docker rm -f orphan).
+
