@@ -1515,3 +1515,8 @@ Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catat
 
 - redroid gated profile compose semua file; YUI_EMULATOR_REMOTE dikomentari; EMULATOR.md prasyarat cgroup v2 memory + binder; docs deploy note (docker rm -f orphan).
 
+
+## Batch D158 - redroid cgroup host
+
+- redroid: cgroup: host + cpus 2 + mem_limit 4g semua compose; YUI_EMULATOR_REMOTE parameterized (Dokploy env: COMPOSE_PROFILES=redroid + YUI_EMULATOR_REMOTE=redroid:5555); EMULATOR.md prasyarat+aktivasi baru.
+

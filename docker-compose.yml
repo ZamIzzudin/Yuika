@@ -41,7 +41,9 @@ services:
       YUI_LOG_PRETTY: "0"
       # D151: Android QA via redroid — aktifkan service-nya dengan profile:
       #   COMPOSE_PROFILES=android docker compose up -d (atau --profile android)
-      # YUI_EMULATOR_REMOTE: redroid:5555   # D157: redroid opt-in (profile redroid); aktifkan bersama service di bawah
+      # D158: redroid opt-in — aktif via env deployment (Dokploy / .env):
+      #   COMPOSE_PROFILES=redroid  YUI_EMULATOR_REMOTE=redroid:5555
+      YUI_EMULATOR_REMOTE: ${YUI_EMULATOR_REMOTE:-}
       HOME: /data
     ports:
       - "3211:3211"
@@ -145,6 +147,16 @@ services:
       - android
     restart: unless-stopped
     privileged: true
+    # D158: docker default cgroupns PRIVATE — controller memory tidak
+    # diteruskan ke cgroup container (runc hanya enable controller yang
+    # dipakai; tanpa limit, memory tidak aktif) → init Android 15/16 gagal
+    # aktivasi "+memory" (ENOENT) → zygote/surfaceflinger crash-loop →
+    # beban host melonjak sampai down (insiden VPS D157).
+    # cgroup host = container melihat root cgroup host yang asli.
+    cgroup: host
+    # Guard beban: crash-loop Android terkurung di container.
+    cpus: 2
+    mem_limit: 4g
     volumes:
       - redroid-data:/data
     command:

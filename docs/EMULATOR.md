@@ -154,13 +154,16 @@ sudo modprobe binder_linux        # cek: grep binder /proc/filesystems
 grep memory /sys/fs/cgroup/cgroup.controllers   # WAJIB ada (cgroup v2)
 ```
 
-Aktifkan (compose ship dengan profile, default off):
+Aktifkan (compose ship dengan profile, default off — cukup lewat env, tanpa edit file):
 
 ```
-docker compose --profile redroid up -d   # atau COMPOSE_PROFILES=redroid
-```
+# Dokploy: Environment Variables deployment, atau .env di root compose:
+COMPOSE_PROFILES=redroid
+YUI_EMULATOR_REMOTE=redroid:5555
 
-dan hapus `#` pada env `YUI_EMULATOR_REMOTE` di service api.
+# CLI alternatif:
+docker compose --profile redroid up -d
+```
 
 Compose:
 
@@ -174,6 +177,12 @@ Compose:
     profiles:
       - redroid
     privileged: true
+    # D158: WAJIB — docker default cgroupns private tidak meneruskan
+    # controller memory → init Android 15/16 gagal aktivasi "+memory" →
+    # zygote crash-loop. cgroup host + caps = aman.
+    cgroup: host
+    cpus: 2
+    mem_limit: 4g
     volumes:
       - redroid-data:/data
     command:

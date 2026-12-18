@@ -2311,3 +2311,31 @@ deployment user kembali ke mode "no devices" (normal; QA Android pindah ke
 GitHub Actions/mobile lokal sampai host yang layak tersedia).
 
 YAML 5 compose tervalidasi. Tanpa perubahan kode TypeScript (compose + docs saja).
+## D158 - redroid cgroupns fix (cgroup: host + caps) + env opt-in via Dokploy
+
+Diagnosis lanjutan host VPS user (semua read-only): cgroup2fs (v2 unified),
+virt kvm (VM asli), memory controller ADA di root host, CONFIG_MEMCG=y — host
+sehat. Akar masalah ada DI DALAM container: docker default cgroup namespace
+PRIVATE sejak v20.10 (host v2) → /sys/fs/cgroup di dalam container = cgroup
+container sendiri sebagai "root"; controller memory hanya muncul kalau parent
+(runc/docker) meng-enable-nya di subtree_control — tanpa limit di compose,
+runc tidak enable memory → init Android 15/16 gagal aktivasi "+memory"
+(ENOENT) → zygote/surfaceflinger crash-loop → beban host sampai down.
+(Android 14 kemarin toleran init tanpa memory controller — makanya sempat
+boot; layar hitam Android 16 = zygote/surfaceflinger mati, pola sama.)
+
+Fix (redroid service, semua compose):
+- `cgroup: host` — container melihat root cgroup HOST yang asli (memory
+  tersedia, sudah dibuktikan output host user).
+- `cpus: 2` + `mem_limit: 4g` — guard: crash-loop Android apapun terkurung,
+  host tidak bisa dimakan lagi.
+- env `YUI_EMULATOR_REMOTE` kini parameterized `${YUI_EMULATOR_REMOTE:-}`:
+  aktifasi tanpa edit file — cukup set di environment deployment Dokploy
+  `COMPOSE_PROFILES=redroid` + `YUI_EMULATOR_REMOTE=redroid:5555` (empty =
+  off, remoteAndroid() trim → null). EMULATOR.md diupdate.
+
+Android 16: kemungkinan besar juga bisa dengan fix ini (akar masalah sama);
+keputusan tetap 15.0.0-250627 dulu untuk konfirmasi mekanisme, 16.0.0-250627
+tinggal satu baris image setelahnya.
+
+YAML 5 compose tervalidasi (js-yaml). Tanpa perubahan kode TypeScript.
