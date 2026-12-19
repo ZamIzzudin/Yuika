@@ -195,7 +195,7 @@ Urutan = prioritas, bukan urutan pengerjaan mutlak (lihat §4).
 
 ### P2 — maintainability (dikerjakan saat momentum fitur tenang)
 
-- [ ] **P2-QUA-1** Pecah file monster · _B · per file, jangan sekaligus_ → PROGRES: file #1 DesignCanvas.tsx 2948 → 1554 (Q7: modul design/{geometry,ops,render,Ruler,ShapeProps} + 31 unit test vitest web; bug paste-nested ditemukan & difix). file #2 page.tsx 2048→1395 (Q8: home/{messages,useApplyEvent,useChatHistory} + 13 test). Tersisa: runtime.ts (1746), ChatView.tsx (1700) →
+- [ ] **P2-QUA-1** Pecah file monster · _B · per file, jangan sekaligus_ → PROGRES: file #1 DesignCanvas.tsx 2948 → 1554 (Q7: modul design/{geometry,ops,render,Ruler,ShapeProps} + 31 unit test vitest web; bug paste-nested ditemukan & difix). file #2 page.tsx 2048→1395 (Q8: home/{messages,useApplyEvent,useChatHistory} + 13 test). file #3 core runtime.ts 1779→1419 (Q9: runtime/{mcp (lifecycle MCP),personas (F1/F2)} factory; suite mcp-*/persona-* existing sebagai gate). Tersisa: ChatView.tsx (1700) →
   urutan berdasar rasa sakit: `DesignCanvas.tsx` (2948) → `page.tsx` (2041)
   → `runtime.ts` (1746) → `ChatView.tsx` (1700). Untuk canvas: pisahkan
   state machine/reducer, interaksi (resize 8-handle, reparent, smart

@@ -20,19 +20,13 @@ import { AgentLoop } from "./loop.js";
 import { registry } from "./registry.js";
 import { ApprovalEngine, resolvePendingApproval, getApprovalMode, setApprovalMode, type ApprovalMode } from "./approval/engine.js";
 import { listPersonas } from "./personas/loader.js";
-import { buildPersonaGrowth } from "./personas/growth.js";
-import { loadPersonaShapes, savePersonaShape } from "./personas/shapes.js";
+
 import type { PersonaRename, PersonaRenamesResponse } from "@yuika/contracts";
-import { loadPersonaRenames, savePersonaRename, clearPersonaRename as clearPersonaRenameWs } from "./personas/rename.js";
-import {
-  createCustomPersona as createCustomPersonaWs,
-  updateCustomPersona as updateCustomPersonaWs,
-  deleteCustomPersona as deleteCustomPersonaWs,
-  exportPersona as exportPersonaWs,
-  importPersona as importPersonaWs,
-} from "./personas/custom.js";
+
 import { CUSTOM_ALLOWED_TOOLS, CustomPersonaResult, PersonaShareFile, type CreateCustomPersonaRequest, type ForgeKit, type UpdateCustomPersonaRequest } from "@yuika/contracts";
 import { createSessionWithPrompt } from "./runtime-helpers.js";
+import { createMcpRuntime } from "./runtime/mcp.js";
+import { createPersonaRuntime } from "./runtime/personas.js";
 import { WorkflowEngine } from "./workflow/engine.js";
 import { loadSkillBindings, saveSkillBindings, applyBindingAction, effectiveSkillNames, type SkillBinding, type SkillBindingsFile } from "./skills/bindings.js";
 import { registerFileTools } from "./tools/file-tools.js";
@@ -52,9 +46,9 @@ import * as terminal from "./terminal/manager.js";
 import { registerDelegateTool } from "./tools/delegate-tool.js";
 import { registerConsultTool } from "./tools/consult-tool.js";
 import { registerTodoTools } from "./tools/todo-tools.js";
-import { connectMcpFromConfig, connectMcpServer, type McpCallInfo, type McpRegistry } from "./mcp/client.js";
+import type { McpCallInfo } from "./mcp/client.js";
 import { MCP_CATALOG } from "./mcp/catalog.js";
-import { installFromCatalog, uninstallFromConfig, mergeMcpConfig, readUserConfig } from "./mcp/install.js";
+import { installFromCatalog, uninstallFromConfig } from "./mcp/install.js";
 import { McpAuditStore } from "./mcp/audit.js";
 import { UsageLedger } from "./usage/ledger.js";
 import { loadPriceBook, saveModelPrice } from "./model-prices.js";
@@ -64,7 +58,7 @@ import { buildProjectDashboard, scanProjectSignals } from "./project/dashboard.j
 import { WorkshopManager } from "./workshop/manager.js";
 import { WorkshopStore } from "./workshop/store.js";
 import type { ModelPrice } from "@yuika/contracts";
-import { loadTrust, trustOf, upsertTrust, pinForServer, pinMatches } from "./mcp/trust.js";
+import { trustOf, upsertTrust, pinForServer } from "./mcp/trust.js";
 import { appendUserPreferenceNote } from "./memory/usermd.js";
 import { memoryPromptSection, readMemory, saveMemory } from "./memory/manager.js";
 import { registerMemoryTools } from "./tools/memory-tools.js";
@@ -74,7 +68,7 @@ import { registerDesignTools } from "./tools/design-tools.js";
 import { registerDiagramTools } from "./tools/diagram-tools.js";
 import { runPostTurnRubric } from "./personas/post-turn.js";
 import { resolvePaths, resolveRepoRoot, type YuiPaths } from "./paths.js";
-import { buildBackupBundle, restoreScriptText, type BackupBundle } from "./backup/bundle.js";
+
 import { updateEnvFile } from "./env-file.js";
 import { env } from "./env.js";
 import { findUvx, installUv } from "./mcp/uv.js";
@@ -394,185 +388,11 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
   const budgetFile = path.join(path.dirname(paths.dbPath), "budget.json");
   const admission = new AdmissionControl(usageLedger, modelPricesFile, budgetFile);
   const onMcpCall = (info: McpCallInfo) => mcpAudit.log(info);
-  let mcpConfig: McpRegistry | null = null;
-  // P2-QUA-4: salinan PRE-substitusi (placeholder {workspace} apa adanya) —
-  // dipakai menghitung pin trust supaya hash stabil lintas mesin/path.
-  let mcpRawConfig: McpRegistry | null = null;
-  const reloadMcpConfig = (): McpRegistry | null => {
-    // Base (mcp.json, layer image) ∪ overlay user (workspace/mcp.user.json,
-    // volume persist): instalasi + token user selamat lintas redeploy.
-    const base =
-      paths.mcpConfigPath && fs.existsSync(paths.mcpConfigPath)
-        ? (JSON.parse(fs.readFileSync(paths.mcpConfigPath, "utf-8")) as McpRegistry)
-        : null;
-    const merged = mergeMcpConfig(base, readUserConfig(paths.workspacePath));
-    if (!base && Object.keys(merged.mcpServers).length === 0) return null;
-    mcpRawConfig = merged; // simpan raw SEBELUM substitusi
-    for (const cfg of Object.values(merged.mcpServers)) {
-      cfg.args = cfg.args?.map((a) => a.replaceAll("{workspace}", paths.workspacePath));
-    }
-    return merged;
-  };
-  mcpConfig = reloadMcpConfig();
-  /** Connection state: connected -> (down) reconnecting with backoff -> parked
-   *  (manual retry); deliberate close (uninstall/toggle) never retries. */
-  const mcpConns = new Map<
-    string,
-    { close: () => Promise<void>; toolNames: string[]; ping: () => Promise<boolean>; state: "connected" | "reconnecting" | "parked"; lastError: string | null; nextRetryAt: number | null }
-  >();
-  const mcpRetry = new Map<string, { timer: NodeJS.Timeout; attempt: number }>();
-  const deliberateClose = new Set<string>();
-  const RETRY_DELAYS = [2_000, 5_000, 15_000, 60_000, 300_000]; // backoff, cap 5 mnt
-
-  function clearMcpRetry(name: string): void {
-    const r = mcpRetry.get(name);
-    if (r) clearTimeout(r.timer);
-    mcpRetry.delete(name);
-  }
-
-  function trustConfig() {
-    return loadTrust(paths.workspacePath);
-  }
-
-  function serverStatuses(): McpServerStatus[] {
-    const trust = trustConfig();
-    const names = new Set([...Object.keys(mcpConfig?.mcpServers ?? {}), ...trust.servers.map((s) => s.server)]);
-    return [...names].sort().map((name) => {
-      const entry = trustOf(trust, name);
-      const conn = mcpConns.get(name);
-      const raw = mcpRawConfig?.mcpServers[name];
-      return {
-        name,
-        declared: Boolean(mcpConfig?.mcpServers[name]),
-        trusted: entry?.trusted ?? false,
-        denyTools: entry?.denyTools ?? [],
-        connected: conn?.state === "connected",
-        toolCount: conn?.toolNames.length ?? 0,
-        tools: conn?.toolNames.map((t) => t.replace(`mcp__${name}__`, "")) ?? [],
-        state: conn?.state ?? "off",
-        lastError: conn?.lastError ?? null,
-        nextRetryAt: conn?.nextRetryAt ?? null,
-        trustStale: Boolean(entry?.trusted && !pinMatches(entry, raw)), // P2-QUA-4
-      };
-    });
-  }
-
-  async function disconnectMcp(name: string): Promise<void> {
-    deliberateClose.add(name); // onclose transitif tak memicu auto-reconnect
-    clearMcpRetry(name);
-    const conn = mcpConns.get(name);
-    if (conn) {
-      mcpConns.delete(name);
-      conn.toolNames.forEach((t) => { registry.unregister(t); });
-      await conn.close().catch(() => undefined);
-    }
-    deliberateClose.delete(name);
-  }
-
-  /** Server down/crash: drop its tools, schedule a backoff reconnect;
-   *  after 5 failed attempts -> PARKED (raise it manually in the MCP panel). */
-  function onMcpDown(name: string, reason: string): void {
-    if (deliberateClose.has(name)) return; // ditutup disengaja (toggle/uninstall)
-    const conn = mcpConns.get(name);
-    if (!conn || conn.state !== "connected") return; // sudah dalam siklus retry
-    mcpConns.delete(name);
-    conn.toolNames.forEach((t) => { registry.unregister(t); });
-    void conn.close().catch(() => undefined);
-    scheduleMcpRetry(name, reason);
-  }
-
-  function scheduleMcpRetry(name: string, err: string): void {
-    const prev = mcpRetry.get(name);
-    const attempt = (prev?.attempt ?? 0) + 1;
-    if (attempt > RETRY_DELAYS.length) {
-      clearMcpRetry(name);
-      mcpConns.set(name, { close: async () => undefined, toolNames: [], ping: async () => false, state: "parked", lastError: err, nextRetryAt: null });
-      moduleLogger("mcp").warn({ server: name, kind: "mcp", code: "MCP_PARKED" }, `parked after ${RETRY_DELAYS.length} reconnect attempts (${err}), re-enable from the MCP panel`);
-      return;
-    }
-    const delay = RETRY_DELAYS[Math.min(attempt - 1, RETRY_DELAYS.length - 1)]!;
-    const nextRetryAt = Date.now() + delay;
-    mcpConns.set(name, { close: async () => undefined, toolNames: [], ping: async () => false, state: "reconnecting", lastError: err, nextRetryAt });
-    moduleLogger("mcp").warn({ server: name, kind: "mcp", code: "MCP_RECONNECT", attempt, retryInMs: delay }, `down (${err}), reconnecting`);
-    const timer = setTimeout(
-      () => {
-        void connectMcp(name)
-          .then(() => clearMcpRetry(name))
-          .catch((e: unknown) => scheduleMcpRetry(name, e instanceof Error ? e.message : String(e)));
-      },
-      delay,
-    );
-    mcpRetry.set(name, { timer, attempt });
-  }
-
-  async function connectMcp(name: string): Promise<boolean> {
-    const cfg = mcpConfig?.mcpServers[name];
-    if (!cfg) throw new Error(`server MCP tidak dideklarasikan di mcp.json: ${name}`);
-    const entry = trustOf(trustConfig(), name);
-    if (!entry?.trusted) throw new Error(`server MCP belum di-trust: ${name}`);
-    // P2-QUA-4 (pin TOFU): server berubah pasca-trust (command/args/sandbox
-    // beda) → fail-closed: TOLAK koneksi, minta trust ulang. Entri lama tanpa
-    // pin (sebelum fitur ini) tetap boleh — pin ditulis saat trust berikutnya.
-    const raw = mcpRawConfig?.mcpServers[name];
-    if (!pinMatches(entry, raw)) {
-      const e = new Error(
-        `server MCP '${name}' BERUBAH sejak di-trust (command/args beda) — buka panel MCP dan trust ulang (pin lama ${entry.pinned?.hash.slice(0, 8)}… → baru ${raw ? pinForServer(raw).hash.slice(0, 8) : "-"}…)`,
-      );
-      e.name = "McpTrustStaleError";
-      throw e;
-    }
-    const conn = await connectMcpServer(name, cfg, {
-      denyTools: entry.denyTools,
-      onCall: onMcpCall,
-      onDown: (reason) => onMcpDown(name, reason),
-      workspacePath: paths.workspacePath, // mount for cfg.sandbox
-      // The server's tool list changed (notification) -> refresh the snapshot
-      // (McpPanel polls it); personas pick up new tools without a restart.
-      onToolsChanged: (r) => {
-        const c = mcpConns.get(name);
-        if (c) c.toolNames = r.toolNames;
-        moduleLogger("mcp").info({ server: name, added: r.added.length, removed: r.removed.length, total: r.toolNames.length }, "tool list changed");
-      },
-      connectTimeoutMs: 150_000,
-    });
-    clearMcpRetry(name);
-    mcpConns.set(name, { ...conn, state: "connected", lastError: null, nextRetryAt: null });
-    moduleLogger("mcp").info({ server: name, tools: conn.toolCount }, "connected");
-    return true;
-  }
-
-  // Startup: connect semua server yang sudah di-trust (via helper di atas supaya
-  // mcpConns terisi, connectMcpFromConfig hanya untuk pemakaian standalone).
-  // Gagal startup → scheduleMcpRetry (sama seperti server mati): cold start
-  // `uvx`/`npx` (unduh paket pertama) bisa timeout, retry backoff akan sukses
-  // begitu cache terisi; tanpa ini server mati permanen sampai restart proses.
-  for (const name of Object.keys(mcpConfig?.mcpServers ?? {})) {
-    void connectMcp(name).catch((e: unknown) => {
-      const msg = e instanceof Error ? e.message : String(e);
-      // P2-QUA-4: trust stale = kondisi PERMANEN sampai user trust ulang —
-      // jangan buang-buang cycle retry backoff.
-      if (e instanceof Error && e.name === "McpTrustStaleError") {
-        moduleLogger("mcp").warn({ server: name }, `trust stale: ${msg}`);
-        return;
-      }
-      moduleLogger("mcp").warn({ server: name }, `startup connect gagal: ${msg}`);
-      scheduleMcpRetry(name, msg);
-    });
-  }
-
-  // Health check: ping every 60s (30s proved too frequent: dev recreates the
-  // runtime often and pings pile up; with many servers the load adds up.
-  // stdio pings are cheap, but no spamming).
-  const mcpHealthTimer = setInterval(() => {
-    for (const [name, conn] of mcpConns) {
-      if (conn.state !== "connected") continue;
-      void conn.ping().then((ok) => {
-        if (!ok) onMcpDown(name, "health check: ping gagal");
-      });
-    }
-  }, 60_000);
-  mcpHealthTimer.unref?.();
-
+  // Lifecycle MCP (config overlay + trust pin + backoff + health) —
+  // startup-connect + health timer berjalan di dalam factory (runtime/mcp.ts).
+  const mcp = createMcpRuntime({ paths, onCall: onMcpCall });
+  // API persona (runtime/personas.ts) — di-spread ke return object.
+  const personasApi = createPersonaRuntime({ paths, store, projectStore });
  // housekeeping harian, boot (setelah heal menutup turn gantung)
   // + interval 24 jam; retensi 0 = mati.
   const housekeep = () => {
@@ -581,170 +401,6 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
   setTimeout(housekeep, 10_000).unref?.();
   const retentionTimer = setInterval(housekeep, 24 * 3_600_000);
   retentionTimer.unref?.();
-
-  function listPersonaInfos(): PersonaInfo[] {
-    return listPersonas(paths.personasDir, paths.workspacePath).map((p) => ({
-      id: p.manifest.id,
-      name: p.manifest.name,
-      expertise: p.manifest.expertise,
-      description: p.manifest.description,
-      portrait: p.manifest.assets.portrait,
-      states: p.manifest.assets.expressions,
-      custom: p.manifest.custom,
-      ...(p.manifest.base ? { base: p.manifest.base } : {}),
-    }));
-  }
-
- /** growth persona, dikurasi dari sesi/turn/task nyata. */
-  function personaGrowth(): PersonaGrowth[] {
-    return buildPersonaGrowth(
-      listPersonas(paths.personasDir, paths.workspacePath).map((p) => ({ id: p.manifest.id, name: p.manifest.name, domain: p.manifest.memory.domain })),
-      store,
-      projectStore,
-    );
-  }
-
-  /** Menu Persona (2026-11): override bentuk geometri maskot, hanya entri
-   *  yang dipilih user; tanpa entri = default web (PERSONA_SHAPE). */
-  function personaShapes(): PersonaShapeOverride[] {
-    const map = loadPersonaShapes(paths.workspacePath);
-    return Object.entries(map)
-      .filter(([, shape]) => shape)
-      .map(([personaId, shape]) => ({ personaId, shape: shape as PersonaShapeOverride["shape"] }))
-      .sort((a, b) => a.personaId.localeCompare(b.personaId));
-  }
-
-  function setPersonaShape(personaId: string, shape: string): PersonaShapeOverride {
-    return savePersonaShape(
-      paths.workspacePath,
-      personaId,
-      shape,
-      listPersonas(paths.personasDir, paths.workspacePath).map((p) => p.manifest.id),
-    );
-  }
-
-  /** F1 rename: daftar override nama tampilan (id internal tidak berubah). */
-  function personaRenames(): PersonaRenamesResponse["renames"] {
-    const defaults = new Map(
-      listPersonas(paths.personasDir).map((p) => [p.manifest.id, { name: p.manifest.name, description: p.manifest.description }]),
-    );
-    return Object.values(loadPersonaRenames(paths.workspacePath))
-      .filter((r) => defaults.has(r.personaId))
-      .map((r) => ({
-        personaId: r.personaId,
-        name: r.name,
-        description: r.description,
-        defaultName: defaults.get(r.personaId)!.name,
-      }))
-      .sort((a, b) => a.personaId.localeCompare(b.personaId));
-  }
-
-  function setPersonaRename(personaId: string, name: string, description?: string | null): PersonaRename {
-    return savePersonaRename(
-      paths.workspacePath,
-      personaId,
-      { name, description: description ?? null },
-      listPersonas(paths.personasDir).map((p) => p.manifest.id),
-    );
-  }
-
-  function clearPersonaRename(personaId: string): boolean {
-    return clearPersonaRenameWs(paths.workspacePath, personaId);
-  }
-
-  // ---- F2 Persona Forge: persona custom mandiri (workspace/personas/) ----
-  function forgePaths() {
-    return { personasDir: paths.personasDir, skillsDir: paths.skillsDir, workspacePath: paths.workspacePath };
-  }
-
-  function createCustomPersona(input: CreateCustomPersonaRequest): CustomPersonaResult {
-    const p = createCustomPersonaWs(forgePaths(), input);
-    // Shape dipilih saat forge → tulis bersamaan (override eksplisit).
-    if (input.shape) {
-      savePersonaShape(paths.workspacePath, p.manifest.id, input.shape, [p.manifest.id]);
-    }
-    return CustomPersonaResult.parse({
-      id: p.manifest.id,
-      name: p.manifest.name,
-      description: p.manifest.description,
-      ...(p.manifest.base ? { base: p.manifest.base } : {}),
-      custom: true,
-      tools: p.manifest.tools,
-    });
-  }
-
-  function updateCustomPersona(id: string, input: UpdateCustomPersonaRequest): CustomPersonaResult {
-    const p = updateCustomPersonaWs(forgePaths(), id, input);
-    return CustomPersonaResult.parse({
-      id: p.manifest.id,
-      name: p.manifest.name,
-      description: p.manifest.description,
-      ...(p.manifest.base ? { base: p.manifest.base } : {}),
-      custom: true,
-      tools: p.manifest.tools,
-    });
-  }
-
-  /** F2 backup: arsip seluruh data host (workspace + db) satu bundle JSON. */
-  async function backupBundle(): Promise<BackupBundle> {
-    return await buildBackupBundle({
-      workspacePath: paths.workspacePath,
-      dbPath: paths.dbPath,
-      repoRoot: resolveRepoRoot(),
-    });
-  }
-
-  /** F2 backup: script restore .mjs self-contained (data ter-embed) - file
-   *  yang bisa dijalankan user di host mana pun untuk memulihkan data. */
-  async function backupRestoreScript(): Promise<string> {
-    return restoreScriptText(await backupBundle());
-  }
-
-  /** F2 share: export persona custom jadi file JSON (dibagikan antar-install). */
-  function exportPersona(id: string): PersonaShareFile {
-    return exportPersonaWs(forgePaths(), id);
-  }
-
-  /** F2 share: import file share -> persona custom baru (validasi penuh). */
-  function importPersona(file: PersonaShareFile): CustomPersonaResult {
-    const parsed = PersonaShareFile.parse(file);
-    const p = importPersonaWs(forgePaths(), parsed);
-    if (parsed.shape) {
-      savePersonaShape(paths.workspacePath, p.manifest.id, parsed.shape, [p.manifest.id]);
-    }
-    return CustomPersonaResult.parse({
-      id: p.manifest.id,
-      name: p.manifest.name,
-      description: p.manifest.description,
-      custom: true,
-      tools: p.manifest.tools,
-    });
-  }
-
-  function deleteCustomPersona(id: string): boolean {
-    return deleteCustomPersonaWs(forgePaths(), id);
-  }
-
-  /** F2: bahan baku wizard forge - persona lengkap (prompt + skills) + bank. */
-  function forgeKit(): ForgeKit {
-    return {
-      personas: listPersonas(paths.personasDir, paths.workspacePath).map((p) => ({
-        id: p.manifest.id,
-        name: p.manifest.name,
-        description: p.manifest.description,
-        personaMd: p.personaMd,
-        tools: p.manifest.tools,
-        skills: p.manifest.skills.bundled,
-        custom: p.manifest.custom,
-        ...(p.manifest.base ? { base: p.manifest.base } : {}),
-      })),
-      skills: listSkills(paths.skillsDir).map((s) => ({ name: s.name, description: s.description })),
-      // Deskripsi native functions (tooltip wizard) dari registry live.
-      nativeTools: Object.fromEntries(
-        registry.toolSchemas([...CUSTOM_ALLOWED_TOOLS]).map((s) => [s.name, s.description]),
-      ),
-    };
-  }
 
   // ---- P3-CANVAS: daftar file desain untuk tab Design (editor embedded) ----
   function designFiles(): {
@@ -787,7 +443,7 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
     if (projectId) projectStore.touchProject(projectId);
     // Preference stub: one preference note per new session (learning loop preview)
     appendUserPreferenceNote(paths.workspacePath, persona.manifest.name);
-    const info = listPersonaInfos().find((p) => p.id === personaId)!;
+    const info = personasApi.listPersonas().find((p) => p.id === personaId)!;
     return { sessionId, persona: info, projectId: projectId ?? null };
   }
 
@@ -812,7 +468,7 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
     return store.listProjectSessions(projectId).map((s) => ({
       sessionId: s.id,
       personaId: s.personaId,
-      personaName: listPersonaInfos().find((p) => p.id === s.personaId)?.name ?? s.personaId,
+      personaName: personasApi.listPersonas().find((p) => p.id === s.personaId)?.name ?? s.personaId,
       createdAt: s.createdAt,
       lastEventAt: s.lastEventAt,
     }));
@@ -840,7 +496,7 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
    *  or not, project or global session) via the `mcp__<srv>__*` tools.
    *  Legacy `mcp:` roster bindings gate nothing anymore. */
   function mcpAllowlistFor(_session: { personaId: string; projectId: string | null }): string[] | null {
-    const trusted = trustConfig().servers.filter((e) => e.trusted);
+    const trusted = mcp.trust().servers.filter((e) => e.trusted);
     if (!trusted.length) return null;
     return trusted.map((e) => `mcp__${e.server}__*`);
   }
@@ -1003,10 +659,7 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
      *  Turn yang masih berjalan di loop lama tetap menyelesaikan dirinya
      *  (data lewat file DB yang sama; event lewat bus globalThis). */
     dispose: async () => {
-      clearInterval(mcpHealthTimer);
-      for (const name of [...mcpConns.keys()]) await disconnectMcp(name); // matikan proses stdio anak + unregister tools
-      for (const r of mcpRetry.values()) clearTimeout(r.timer); // retry tertunda (parked/reconnecting)
-      mcpRetry.clear();
+      await mcp.dispose(); // matikan proses stdio anak + retry tertunda + health timer
  // matikan sesi terminal (shell host / container sandbox).
       try { await terminal.closeAll(); } catch { /* shutdown best-effort */ }
  // (P2-WKS): watchdog idle sleep + koneksi registry workshop.
@@ -1021,21 +674,7 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
       // loop lama memakai objek store ini (WAL aman multi-handle; kebocoran
       // handle per HMR jauh lebih ringan daripada mematikan turn in-flight).
     },
-    listPersonas: listPersonaInfos,
-    personaGrowth,
-    personaShapes,
-    setPersonaShape,
-    personaRenames,
-    setPersonaRename,
-    clearPersonaRename,
-    createCustomPersona,
-    updateCustomPersona,
-    deleteCustomPersona,
-    exportPersona,
-    importPersona,
-    backupBundle,
-    backupRestoreScript,
-    forgeKit,
+    ...personasApi,
     designFiles,
     createSession,
     listProjectSessions,
@@ -1414,26 +1053,26 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
     getTaskTree: (projectId: string) => taskTreeFromEvents(projectStore.listEvents(projectId)),
     // ---- MCP trust/audit ----
     /** Status semua server: deklarasi mcp.json + trust workspace + koneksi live. */
-    mcpServerStatuses: serverStatuses,
+    mcpServerStatuses: () => mcp.statuses(),
     /** Reconnect now (the panel's retry button, bypasses the backoff). */
     mcpRetryConnect: async (name: string) => {
-      await disconnectMcp(name); // drop any stale (parked) entry first
-      await connectMcp(name);
+      await mcp.disconnect(name); // drop any stale (parked) entry first
+      await mcp.connect(name);
     },
     /** Ubah trust (upsert file) → connect/disconnect/re-register handler deny baru.
      *  P2-QUA-4: trust = TULIS PIN identitas server (config raw pre-substitusi). */
     setMcpTrust: async (input: { server: string; trusted: boolean; denyTools: string[] }) => {
-      if (input.trusted && !mcpConfig?.mcpServers[input.server]) {
+      if (input.trusted && !mcp.config()?.mcpServers[input.server]) {
         throw new Error(`server MCP tidak dideklarasikan di mcp.json: ${input.server}`);
       }
-      const raw = mcpRawConfig?.mcpServers[input.server];
+      const raw = mcp.rawConfig()?.mcpServers[input.server];
       upsertTrust(paths.workspacePath, {
         ...input,
         ...(input.trusted && raw ? { pinned: pinForServer(raw) } : {}),
       });
-      await disconnectMcp(input.server); // untrust / deny baru → re-register handler
-      if (input.trusted) await connectMcp(input.server);
-      return trustOf(trustConfig(), input.server)!;
+      await mcp.disconnect(input.server); // untrust / deny baru → re-register handler
+      if (input.trusted) await mcp.connect(input.server);
+      return trustOf(mcp.trust(), input.server)!;
     },
     // ---- Settings: provider & model (swap panas) ----
     /** Config provider aktif (key disamarkan, jangan pernah balas key penuh). */
@@ -1699,17 +1338,17 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
     installMcpServer: (catalogId: string, env: Record<string, string>) => {
       if (!paths.mcpConfigPath) throw new Error("mcp.json tidak dikonfigurasi (YUI_MCP_CONFIG)");
       const { name } = installFromCatalog(paths.workspacePath, catalogId, env);
-      mcpConfig = reloadMcpConfig();
-      return { name, statuses: serverStatuses() };
+      mcp.reload();
+      return { name, statuses: mcp.statuses() };
     },
     /** Lepas server: putuskan koneksi (bila ada) + hapus dari config
      *  efektif (overlay; tombstone bila server base). */
     uninstallMcpServer: async (name: string) => {
       if (!paths.mcpConfigPath) throw new Error("mcp.json tidak dikonfigurasi (YUI_MCP_CONFIG)");
-      await disconnectMcp(name);
+      await mcp.disconnect(name);
       const removed = uninstallFromConfig(paths.workspacePath, name, paths.mcpConfigPath);
-      mcpConfig = reloadMcpConfig();
-      return { removed, statuses: serverStatuses() };
+      mcp.reload();
+      return { removed, statuses: mcp.statuses() };
     },
  // ---- roster project ----
     getProjectRoster: (projectId: string) => loadRoster(projectRoot(projectId)),

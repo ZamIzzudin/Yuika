@@ -2885,3 +2885,11 @@ P1-QUA-3 (parsial, [~]):
 - [x] **Unit test 13** (`home/__tests__/messages.test.ts`): bubble filter/dedupe-rev kartu artefak posisi seq, klasifikasi artefak (docs/reports/build output/ekstensi), short. Web vitest total 44.
 - Regresi: tsc web; web build fresh; lint+boundary (web=74 file); e2e smoke+chat-slash+workbench 6/6; core 671.
 - Sisa P2-QUA-1: runtime.ts (1746), ChatView.tsx (1700) — satu file per batch.
+
+## Q9 (PLAN-QUALITY): P2-QUA-1 file #3 — core runtime.ts 1779 → 1419
+
+- [x] **Split packages/core/src/runtime.ts** (per domain, sesuai rencana P2-QUA-1): `runtime/mcp.ts` (createMcpRuntime: config overlay base+user, TOFU trust + pin P2-QUA-4, reconnect backoff→parked, health ping 60s, startup-connect, dispose; state koneksi hidup HANYA di factory) + `runtime/personas.ts` (createPersonaRuntime: F1 list/growth/shapes/renames + F2 Forge/share/backup; di-spread ke return object). runtime.ts tetap = wiring + return API surface.
+- Potongan 1:1 (behavior-identical); dependensi closure jadi argumen factory. Cleanup import mati lama (connectMcpFromConfig, connectMcpServer, loadTrust, pinMatches di runtime).
+- Regresi: tsc core 0 error; core vitest FULL 671/671 (2 fail awal = Docker Desktop tidur, bukan kode — rerun 22/22 hijau); web vitest 44; lint+boundary; turbo typecheck 6/6; e2e smoke+chat-slash+workbench 6/6.
+- Catatan jujur: unit test baru TIDAK ditulis untuk dua factory ini — jalurnya sudah tercakup penuh suite existing yang mengeksekusi runtime API (mcp-install/trust/coldstart/ondown/startup-retry/tailsale, persona-*/personas-custom).
+- Sisa P2-QUA-1: ChatView.tsx (1700) — satu file per batch.

@@ -1671,3 +1671,9 @@ Verifikasi: tsc, web build fresh, lint+boundaries, e2e design 13/13 (canvas+marq
 Input: PLAN-QUALITY P2-QUA-1 (urutan #2: app/page.tsx 2041 baris).
 Output: home/{messages (pure),useApplyEvent (SSE reducer, closure→arg),useChatHistory (hydrate+load earlier)} + 13 unit test messages; page.tsx 1395 (state+effect+JSX shell).
 Verifikasi: tsc, vitest web 44, web build fresh, lint+boundaries, e2e smoke/chat-slash/workbench 6/6, core 671.
+
+### Q9 - core runtime.ts split (P2-QUA-1 file #3) (2026-12-19)
+
+Input: PLAN-QUALITY P2-QUA-1 (urutan #3: packages/core/src/runtime.ts 1779 baris).
+Output: runtime/mcp.ts (createMcpRuntime - lifecycle MCP penuh) + runtime/personas.ts (createPersonaRuntime - F1/F2 API); runtime.ts 1419 (wiring + API surface).
+Verifikasi: tsc, core vitest 671 (docker suite hijau setelah Docker Desktop dinyalakan), web vitest 44, lint+boundaries, turbo typecheck 6/6, e2e smoke trio 6/6.
