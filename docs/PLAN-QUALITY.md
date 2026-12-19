@@ -205,12 +205,12 @@ Urutan = prioritas, bukan urutan pengerjaan mutlak (lihat §4).
   Diagram Maker v1 (D172) ternyata TIDAK menyentuh DesignCanvas (renderer
   diagram = modul baru `diagramRender.ts` + `DiagramTab.tsx`, terpisah) —
   jadi pecah file boleh mulai kapan pun, bertahap.
-- [ ] **P2-QUA-2** Kebijakan bahasa komentar · _S_ (kebijakan, pelan)_ →
+- [x] **P2-QUA-2** ✅ Q5 — aturan mekanis di CONTRIBUTING.md (file baru EN; sentuh = terjemah; tanpa sweep). Kebijakan bahasa komentar · _S_ (kebijakan, pelan)_ →
   kalau Yuika tetap private: skip (boleh). Kalau ada niat open-source/
   kolaborasi: aturan mekanis "file baru = Inggris; blok lama diterjemah
   saat disentuh". Mulai dari `ARCHITECTURE.md` (P2-QUA-3) yang ditulis
   Inggris penuh. Jangan sweep massal (noise di git blame).
-- [ ] **P2-QUA-3** `ARCHITECTURE.md` · _B · 1d_ → peta 1 halaman: alur event
+- [x] **P2-QUA-3** ✅ Q5 — docs/ARCHITECTURE.md terkirim (English penuh). `ARCHITECTURE.md` · _B · 1d_ → peta 1 halaman: alur event
   (SSE) web↔api, siklus hidup sesi/ledger + kompresi, batas isomorphic core
   (kenapa package exports, mana yang boleh ke browser), topologi
   portal/relay/mobile/desktop, dan di mana state hidup (tabel ala

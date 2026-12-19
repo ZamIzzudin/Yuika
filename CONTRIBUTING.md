@@ -45,7 +45,13 @@ fall back or skip cleanly without it.
   (feature board). A PR that changes behavior without touching docs will
   be asked to add them.
 - **Language.** Code, UI copy, and error messages are English. Internal
-  design docs may be Indonesian; keep new public-facing docs English.
+  design docs may be Indonesian; keep new public-facing docs English
+  (including `docs/ARCHITECTURE.md`).
+- **Comment language (P2-QUA-2), mechanical rule.** New files: English
+  comments only. Existing files: translate a comment block to English
+  when you touch that code (same PR), but never run a repo-wide comment
+  sweep (it wrecks git blame). Rationale: the codebase is mixed
+  Indonesian/English today; we converge file-by-file, not by big bang.
 - **No emoji in UI copy, docs tables, or README.**
 - **Tests required** for behavior changes: unit tests next to the code
   (`__tests__/`), e2e for user-visible flows (`e2e/`). The e2e suite runs

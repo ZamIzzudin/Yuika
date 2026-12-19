@@ -2865,3 +2865,8 @@ P1-QUA-3 (parsial, [~]):
 - [x] **Docker hotfix (regresi Q1)**: `COPY vendor/ vendor/` di stage build+api (dep file: xlsx membuat `npm ci` gagal ENOENT — docker workflow GHCR merah sejak a4b61ed, kini hijau; verifikasi lokal api+web target). Hardening: retry npm ci x2 (flake fetch optional platform dep terlihat lokal: 391 vs 395 paket, @next/swc hilang) + `npm_config_user_agent=npm/11` (getPkgManager next mem-probe yarn tanpa lockfile di cwd; yarn 1.22.22 tolak projectManager npm@ via corepack).
 - [x] **Audit gate hotfix (pre-existing)**: CI step "Security audit gate (prod deps)" merah sejak 719706d (advisory cross-spawn critical / ws high / postcss via next). Fix: `npm audit fix` (cross-spawn/css-what/ws) + npm `overrides` next>postcss 8.5.32 (nested 8.4.31 rentan; fix next 16 = breaking, ditunda). `npm audit --omit=dev` = 0 vulnerabilities.
 - Regresi: core 671 test hijau, typecheck 6/6, web build (postcss 8.5.32 di bawah next) + docker api & web target no-cache hijau, e2e smoke hijau.
+
+## Q5 (PLAN-QUALITY): P2-QUA-3 + P2-QUA-2
+
+- [x] **P2-QUA-3 ARCHITECTURE.md**: docs/ARCHITECTURE.md (English penuh): proses & repo, alur event SSE (spine), lifecycle sesi/ledger/kompresi, batas isomorphic (lint-boundaries), tabel where-state-live (diangkat dari PLAN-RESET-DATA S1), topologi deploy/portal/relay/mobile/desktop, surface ekstensi persona/skill/MCP/model-router, reading order kontributor. 1 halaman padat, fakta diverifikasi ke kode.
+- [x] **P2-QUA-2 Kebijakan bahasa komentar**: aturan mekanis di CONTRIBUTING.md Conventions: file baru = English; blok lama diterjemah saat disentuh (PR yang sama); TANPA sweep massal (git blame). Rationale dicatat (codebase campur, konvergensi file-per-file).
