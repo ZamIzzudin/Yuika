@@ -2893,3 +2893,10 @@ P1-QUA-3 (parsial, [~]):
 - Regresi: tsc core 0 error; core vitest FULL 671/671 (2 fail awal = Docker Desktop tidur, bukan kode — rerun 22/22 hijau); web vitest 44; lint+boundary; turbo typecheck 6/6; e2e smoke+chat-slash+workbench 6/6.
 - Catatan jujur: unit test baru TIDAK ditulis untuk dua factory ini — jalurnya sudah tercakup penuh suite existing yang mengeksekusi runtime API (mcp-install/trust/coldstart/ondown/startup-retry/tailsale, persona-*/personas-custom).
 - Sisa P2-QUA-1: ChatView.tsx (1700) — satu file per batch.
+
+## Q10 (PLAN-QUALITY): P2-QUA-1 file #4 — ChatView.tsx 1700 → 723 (SELESAI)
+
+- [x] **Split ChatView.tsx**: `chat/ChatBubbles.tsx` (renderer bubble per item: 15 kind if-chain 1:1 + LoginFillCard/VaultFillCard/Chevron + kontrol delegasi steer/cancel/pause + downloadArtifact; state steer & dlPath lokal bubble). ChatView tetap = composer, slash-command, lampiran upload, workflow strip, auto-scroll, typing indicator.
+- ChatView kini 723 baris (di bawah ambang 800 — keluar dari daftar pengecualian).
+- Regresi: tsc web; biome 2 file bersih; web vitest 44; web build fresh; e2e smoke+chat-slash+workbench+design-canvas+design-marquee 12/12 + workflow (approval/delegasi via chat) 2/2.
+- [x] **P2-QUA-1 LENGKAP**: DesignCanvas 2948→1554 (Q7), page.tsx 2041→1395 (Q8), core runtime.ts 1779→1419 (Q9), ChatView 1700→723 (Q10). File >800 tersisa di daftar pengecualian hanya yang disengaja.
