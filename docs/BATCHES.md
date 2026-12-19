@@ -1594,3 +1594,11 @@ Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catat
 - subscribe race guard (st.starting).
 - Test race D169; verifikasi manual h264 720x1600 di VPS user.
 
+
+## Batch D170 - docs produk lengkap (README + portal)
+
+- README: 3 section baru (emulator, toolchain, build/CI) + CDP
+  dipertajam + angka Forge 43 + item prototype di quick start.
+- Portal: README rewrite + docs page + landing copy.
+- Repo portal terpisah terpush (d962bd8).
+

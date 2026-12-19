@@ -2619,3 +2619,35 @@ File: packages/core/src/emulator/scrcpy.ts (args + stderr),
 packages/core/src/emulator/manager.ts (starting guard),
 emulator-manager.test.ts (test race D169).
 Regresi: core 110 files, typecheck 6/6, web build, e2e emulator 2 specs.
+
+## D170 - dokumentasi produk lengkap & jujur (README + portal)
+
+Permintaan user: update dokumentasi fitur yang benar-benar lengkap dan
+jujur, fokus ke kelebihan, di README utama maupun portal Yuika.
+
+README (your-yui):
+- 3 section baru: 'Mobile projects: the Android emulator' (streaming
+  h264/WebCodecs, setup satu-klik JDK+SDK+AVD, redroid tanpa KVM, tools
+  emulator_*, batasan jujur: Android-only, tanpa audio, tanpa pinch),
+  'Development environments' (Node/Dart/JDK/Android SDK/Go/Rust/gh
+  root-free di ~/.yuika, PATH inject, auto-detect), 'Build, CI and
+  GitHub' (artifact card, GitHub Actions default + codemagic fallback,
+  skill flutter-build/github-actions-build, ship loop end-to-end).
+- Browser CDP dipertajam: profil persist per project x persona, live
+  screencast jendela floating, lease + takeover + request_login.
+- Forge 47 -> 43 native functions (hitung aktual TOOL_CATEGORIES).
+- 'Try these first' + item sketch & prototype (canvas -> Try it).
+
+Portal (yuika-portal, commit d962bd8):
+- README ditulis ulang: fitur penuh (account, device manager, relay
+  SPEC v1, push FCM env-gated + jujur 'bring your own Firebase', SSO
+  PKCE, docs/news) + section 'What it deliberately does not do'
+  (tidak baca traffic, tidak simpan backup - dihapus 2a2aa23, tidak
+  jalankan model).
+- Halaman /docs: 2 section baru (Android emulator, Toolchains and
+  builds), bagian research ditulis ulang (CDP live browser), angka
+  tool diperbaiki (43 forge / 59 native).
+- Landing: copy 'building next' -> 'live today' (loop sudah ada),
+  2 em dash lama dibersihkan.
+
+Verifikasi: typecheck portal hijau, tanpa em dash/emoji di copy baru.

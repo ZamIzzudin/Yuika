@@ -102,7 +102,7 @@ portrait of the Orin mascot family. Nine specialists ship built in:
 
 Build your own persona, standalone by construction (no hidden base).
 
-- Pick a name, description and **native functions** from 47 tools in 8
+- Pick a name, description and **native functions** from 43 tools in 8
 categories (files, terminal, browser, design, web, skills, vault, QA).
 - Custom personas are executors, not orchestrators: `delegate_task`,
 `consult` and MCP tools are excluded, delegation is locked.
@@ -170,16 +170,87 @@ containers are swept automatically.
 SearXNG, GitHub, Hacker News, news, social, StackExchange, Wikipedia,
 docsites and market lookups; robots.txt respected, results cached, rate
 budgeted.
-- **Live browser** (headless Chrome): `browser_open`, `browser_snapshot`,
-`browser_click`, `browser_type`, `browser_scroll`, `browser_press`. Snapshots
-are read-only text, so browsing never needs approval unless it acts.
-
-### Screen watch and QA
-
-- The host screen can be **leased and watched**: live view in the studio,
-picture-in-picture, or 1fps watch from the desktop app via the relay.
+- **Live browser** (Chrome or Edge, driven over CDP): every project and
+persona gets its own browser with a persistent profile, so logins and
+cookies survive between sessions. Personas drive it with `browser_open`,
+`browser_snapshot`, `browser_click`, `browser_type`, `browser_scroll`,
+`browser_press`. Snapshots are read-only text, so browsing never needs
+approval unless it acts.
+- **Watch it happen**: the browser screen streams live (CDP screencast) into
+a floating window in the studio, or at 1fps to the desktop app via the
+relay. One controller at a time holds the lease; `request_takeover` asks
+you to take the wheel for a manual step (login, captcha) with a deadline,
+`request_login` fills credentials from the vault without the secret ever
+entering the prompt, and idle browsers close themselves.
 - **Watson (QA)** can watch another persona's screen (`qa_watch`,
 `qa_snapshot`, `qa_check`) and file non-blocking QA reports.
+
+### Mobile projects: the Android emulator
+
+The embedded pattern extends to mobile. A real Android device boots on
+your machine or on your server, streams into a floating window, and
+personas drive it with native tools while you watch or take over.
+
+- **Streaming**: scrcpy-server runs on the device and the studio decodes
+H.264 in the browser (WebCodecs) at up to 30fps. From the window, touch,
+drag, long-press, hardware keys and typing all work in both directions.
+If a device cannot run scrcpy, it falls back to JPEG polling (tap and
+keys) automatically.
+- **One-click setup** (Settings, MCP and Tools): installs JDK 17, the
+Android command-line tools, the SDK and a Pixel-profile AVD under
+`~/.yuika` without root. Existing SDKs (Android Studio, `ANDROID_HOME`)
+are detected and reused, never duplicated.
+- **On a server without KVM**: the compose file ships an opt-in `redroid`
+profile (real Android 15 in a container, binder-based, no nested
+virtualization needed). Enable it with `COMPOSE_PROFILES=redroid` and QA
+Android from any browser.
+- **Persona tools** (Neo, Hiro, Watson): `emulator_list_devices`,
+`emulator_boot`, `emulator_install_app`, `emulator_launch_app`,
+`emulator_tap`, `emulator_swipe`, `emulator_type_text`,
+`emulator_press_key`, `emulator_screenshot`, `emulator_ui_tree`. Install
+the APK your CI just built, launch it, drive it, screenshot the result
+into `reports/`.
+- **Honest limits**: Android only today (an iOS helper is future work), no
+audio, no pinch or multi-touch, and the emulator must run on the same
+machine as the api.
+
+### Development environments
+
+Personas actually build software here, so the toolchains live inside the
+studio: managed, root-free, and never fighting your own setup. Everything
+installs under `~/.yuika` from official sources as background jobs with
+progress cards; nothing touches your shell rc; anything already on PATH is
+detected and reused.
+
+- **Node** runs the studio itself, plus the sandbox and workshop
+containers that execute commands.
+- **Dart/Flutter SDK** for mobile development, with the emulator as the
+device.
+- **JDK 17** (Temurin) and the **Android SDK** (platform tools, emulator
+image, AVD) for Java and Android work.
+- **Go** (official archive, multiple versions side by side) and **Rust**
+(rustup with a managed home, so every cargo call is routed correctly).
+- **GitHub CLI**, which logs itself in by syncing the token from your
+GitHub MCP server, so personas can push and watch CI on day one.
+- Every terminal and persona session gets the toolchain PATH injected
+(best-effort; your own environment is never overridden).
+
+### Build, CI and GitHub
+
+- **Artifact cards**: build outputs (APK, AAB, documents, reports) attach
+to the chat as cards with a per-file download button; cards are rebuilt
+from persisted tool results after a reload, at their original timeline
+position.
+- **GitHub Actions is the default release CI** (a Codemagic pipeline is
+kept as a conditional fallback). The `flutter-build` and
+`github-actions-build` skills walk a persona through the whole loop: the
+local dev loop (`flutter run` mirrored live on the emulator) and the
+release loop (push, watch the run, download artifacts, attach them to the
+chat).
+- **The ship loop, end to end**: Hiro writes the app, CI builds the
+release, the persona downloads the APK, installs it on the emulator,
+launches it and screenshots the verification. All inside one project, all
+traced.
 
 ### Design studio (embedded canvas)
 
@@ -329,7 +400,10 @@ tuned later from the in-app Settings.
    topic, then watch the delegation card stream progress.
 3. **Train a skill.** In the Persona page, create a training mission and let
    a persona study material you upload.
-4. **Inspect everything.** Open the Logs tab for a per-turn trace, or
+4. **Sketch and prototype.** Open the Design tab, draw two screens, wire
+   them together and press "Try it" for a live prototype. Then ask Hiro to
+   turn the design into a component.
+5. **Inspect everything.** Open the Logs tab for a per-turn trace, or
    Settings, Metering for token usage.
 
 ## Monorepo layout
