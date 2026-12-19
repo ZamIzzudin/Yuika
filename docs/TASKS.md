@@ -2456,3 +2456,17 @@ flutter build apk --release (scaffold default sign debug keystore, tetap
 installable); skill prefer GitHub Actions utk release + keystore user.
 APK 150MB = fat APK semua ABI (--split-per-abi / target-platform arm64
 bisa ~50MB).
+## D164 - gh (managed) masuk PATH sesi terminal
+
+Persiapan loop build via GitHub Actions (Bagian C QA): skill
+github-actions-build memakai `gh` di tool terminal, tapi toolchainEnv (D162)
+hanya memuat flutter/JDK/Android — gh hasil Install card (managed D150,
+~/.yuika/gh/<versi>/bin) harus dipanggil dengan path absolut.
+
+Fix (packages/core/src/flutter/sdk.ts): toolchainEnv() kini juga menambah
+dir bin gh managed ke PATH (paritas ghCandidates: gh.exe + gh di win32).
+Setelah Install card, `gh` langsung jalan di sesi terminal project.
+
+Tes: flutter-sdk "toolchainEnv: gh managed ikut masuk PATH" (ada/tidak ada
+biner; tahan terhadap SDK lain di mesin). Regresi: core 108 files hijau;
+typecheck 6/6; web build rm -rf .next hijau.

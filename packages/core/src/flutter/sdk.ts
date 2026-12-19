@@ -49,10 +49,20 @@ export function flutterCandidates(home: string = flutterHome()): string[] {
 /** Env toolchain server-side (D162, laporan QA VPS "flutter: not found"):
  * PATH + JAVA_HOME + ANDROID_HOME dari SDK ter-manage ~/.yuika/* supaya
  * `flutter`/`java`/`adb` LANGSUNG jalan di terminal project (dev loop D154).
+ * D163: gh (managed D150 ~/.yuika/gh/<v>/bin) ikut masuk PATH — loop build
+ * via GitHub Actions butuh `gh` di sesi terminal tanpa path absolut.
  * Best-effort: hanya menambah bila ada; tidak menyentuh env yang sudah ada. */
 export function toolchainEnv(): NodeJS.ProcessEnv {
   const env: Record<string, string> = {};
   const extra: string[] = [];
+  const ghManaged = path.join(flutterHome(), ".yuika", "gh");
+  if (fs.existsSync(ghManaged))
+    for (const d of fs.readdirSync(ghManaged)) {
+      const gb = path.join(ghManaged, d, "bin");
+      // gh.exe (win) + gh (unix) — paritas ghCandidates (tarball linux juga dipakai utk test win)
+      const names = process.platform === "win32" ? ["gh.exe", "gh"] : ["gh"];
+      if (names.some((n) => fs.existsSync(path.join(gb, n)))) extra.push(gb);
+    }
   const fb = path.join(flutterManagedRoot(), "bin");
   if (fs.existsSync(path.join(fb, process.platform === "win32" ? "flutter.bat" : "flutter"))) extra.push(fb);
   // JDK ter-manage (D149): ~/.yuika/java/<dir>/bin — JAVA_HOME = dir-nya.

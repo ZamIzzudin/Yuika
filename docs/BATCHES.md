@@ -1550,3 +1550,9 @@ Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catat
 - EmulatorPip auto-connect device tunggal (sekali per window).
 - Tes emit baru; 108 files; typecheck; web build.
 
+
+## Batch D164 - gh di PATH terminal
+
+- toolchainEnv: tambah ~/.yuika/gh/<v>/bin (gh.exe/gh).
+- Tes flutter-sdk baru; full suite 108 files hijau.
+

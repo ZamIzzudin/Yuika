@@ -57,6 +57,19 @@ describe("flutter sdk (D154)", () => {
     ).toThrow(/incomplete/);
   });
 
+  it("toolchainEnv: gh managed (D150) ikut masuk PATH sesi terminal (D163)", async () => {
+    const { toolchainEnv } = await import("../flutter/sdk.js");
+    const gb = path.join(home, ".yuika", "gh", "2.74.0", "bin");
+    // belum ada gh → PATH tidak memuat dir gh (mungkin ada SDK lain; itu bukan urusan tes ini)
+    expect(toolchainEnv().PATH ?? "").not.toContain(gb);
+    fs.mkdirSync(gb, { recursive: true });
+    fs.writeFileSync(path.join(gb, "gh"), "#!/bin/sh\necho gh\n");
+    expect(toolchainEnv().PATH ?? "").toContain(gb);
+    // tanpa biner di dalam → tidak ditambah
+    fs.rmSync(path.join(gb, "gh"));
+    expect(toolchainEnv().PATH ?? "").not.toContain(gb);
+  });
+
   it("flutterCandidates: managed root-free dulu, lalu PATH", async () => {
     const { flutterCandidates, flutterManagedRoot } = await import("../flutter/sdk.js");
     expect(flutterManagedRoot(home)).toBe(path.join(home, ".yuika", "flutter"));
