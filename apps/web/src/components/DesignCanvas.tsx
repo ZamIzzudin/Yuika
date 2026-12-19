@@ -41,10 +41,44 @@ import { exportFileZip, exportPagePng, exportShapePng } from "@/lib/designExport
 import { toastOk, toastErr } from "./ui/toast";
 import { Button, Chip, Dropdown } from "@/components/ui";
 import { DesignLayers } from "@/components/DesignLayers";
+// P2-QUA-1 split: pure geometry + ops + renderer + ruler + props panel;
+// DesignCanvas.tsx tetap jadi komposisi React (state, pointer, toolbar).
+import {
+  type Dir,
+  type GuideLine,
+  type Pt,
+  type Tool,
+  HANDLE_DIRS,
+  R,
+  canvasPos,
+  computeSnap,
+  findContainer,
+  guideTargets,
+  hasChildren,
+  handlePoints,
+  marqueeContextAt,
+  pickMarquee,
+  resizeRect,
+} from "./design/geometry";
+import {
+  applyAutoReparent,
+  applyCreateShape,
+  applyDeleteSelection,
+  applyGroup,
+  applyPaste,
+  applyReparent,
+  applyUngroup,
+  copySelection,
+  getClip,
+  groupPlan,
+  pastePlan,
+  setFrameBackground,
+  ungroupPlan,
+} from "./design/ops";
+import { drawShape } from "./design/render";
+import { Ruler } from "./design/Ruler";
+import { ShapeProps } from "./design/ShapeProps";
 
-type Tool = "select" | "frame" | "rect" | "circle" | "text";
-type Pt = { x: number; y: number };
-type Dir = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
 interface Props {
   fileId: string;
@@ -55,447 +89,6 @@ interface Props {
   headerRight?: React.ReactNode;
   /** D93: klik kanan shape → "Attach to chat" → chip di composer chat. */
   onAttachToChat?: (refs: DesignRefPayload[]) => void;
-}
-
-const R = (s: number) => Math.round(s * 100) / 100;
-
-/** D92: frame/group punya children (web tidak boleh import nilai dari
- *  core — store menarik node:fs ke bundle). */
-const hasChildren = (
-  s: DesignShape,
-): s is Extract<DesignShape, { children: string[] }> =>
-  s.type === "frame" || s.type === "group";
-
-const HANDLE_DIRS: Dir[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
-
-/** D96: satu garis bantu alignment (axis x = garis vertikal). */
-type GuideLine = { axis: "x" | "y"; v: number; a0: number; a1: number };
-
-/** D96: kandidat garis bantu — edge & center semua shape lain (abs),
- *  dihitung SEKALI saat drag mulai (shape lain diam selama drag). */
-function guideTargets(
-  page: DesignPage,
-  movingIds: Set<string>,
-): {
-  xs: { v: number; y0: number; y1: number }[];
-  ys: { v: number; x0: number; x1: number }[];
-} {
-  const isMoving = (id: string): boolean => {
-    let cur: DesignShape | undefined = page.shapes[id];
-    while (cur) {
-      if (movingIds.has(cur.id)) return true;
-      cur = cur.parentId ? page.shapes[cur.parentId] : undefined;
-    }
-    return false;
-  };
-  const xs: { v: number; y0: number; y1: number }[] = [];
-  const ys: { v: number; x0: number; x1: number }[] = [];
-  for (const sh of Object.values(page.shapes)) {
-    if (sh.hidden || isMoving(sh.id)) continue;
-    const abs = canvasPos(sh, page);
-    const x0 = abs.x;
-    const x1 = abs.x + sh.width;
-    const y0 = abs.y;
-    const y1 = abs.y + sh.height;
-    xs.push({ v: x0, y0, y1 }, { v: (x0 + x1) / 2, y0, y1 }, { v: x1, y0, y1 });
-    ys.push({ v: y0, x0, x1 }, { v: (y0 + y1) / 2, x0, x1 }, { v: y1, x0, x1 });
-  }
-  return { xs, ys };
-}
-
-/** D92: clipboard internal copy/paste (lintas file dalam satu tab). */
-let CLIP: { shapes: DesignShape[]; parentId: string | null } | null = null;
-
-function canvasPos(
-  shape: DesignShape,
-  page: DesignPage,
-): { x: number; y: number } {
-  let x = shape.x;
-  let y = shape.y;
-  let p = shape.parentId ? page.shapes[shape.parentId] : undefined;
-  while (p) {
-    x += p.x;
-    y += p.y;
-    p = p.parentId ? page.shapes[p.parentId] : undefined;
-  }
-  return { x, y };
-}
-
-/** D92: posisi handle (screen px) utk satu shape — dipakai resize drag. */
-function handlePoints(abs: Pt, w: number, h: number): Record<Dir, Pt> {
-  return {
-    nw: { x: abs.x, y: abs.y },
-    n: { x: abs.x + w / 2, y: abs.y },
-    ne: { x: abs.x + w, y: abs.y },
-    e: { x: abs.x + w, y: abs.y + h / 2 },
-    se: { x: abs.x + w, y: abs.y + h },
-    s: { x: abs.x + w / 2, y: abs.y + h },
-    sw: { x: abs.x, y: abs.y + h },
-    w: { x: abs.x, y: abs.y + h / 2 },
-  };
-}
-
-/** D92: frame/group paling depan yang mengandung titik (world), tidak
- *  termasuk id yang di-exclude (shape yang digerakkan + descendant-nya).
- *  Dipakai auto-parent saat drop / create (perilaku Canva/Figma). */
-function findContainer(
-  page: DesignPage,
-  wx: number,
-  wy: number,
-  excl: Set<string>,
-): DesignShape | null {
-  const test = (id: string): DesignShape | null => {
-    const s = page.shapes[id];
-    if (!s || s.hidden) return null;
-    if (hasChildren(s)) {
-      // anak selalu di depan parent — cek anak dulu (z terdepan)
-      for (let i = s.children.length - 1; i >= 0; i--) {
-        const r = test(s.children[i]!);
-        if (r) return r;
-      }
-    }
-    if (excl.has(id)) return null;
-    if (!hasChildren(s)) return null;
-    const pos = canvasPos(s, page);
-    if (
-      wx >= pos.x &&
-      wx <= pos.x + s.width &&
-      wy >= pos.y &&
-      wy <= pos.y + s.height
-    )
-      return s;
-    return null;
-  };
-  for (let i = page.roots.length - 1; i >= 0; i--) {
-    const r = test(page.roots[i]!);
-    if (r) return r;
-  }
-  return null;
-}
-
-/** D92: apakah `id` berada dalam subtree `anc` (frame/group)? */
-function isDescendantOf(page: DesignPage, anc: string, id: string): boolean {
-  let p = page.shapes[id]?.parentId ?? null;
-  while (p) {
-    if (p === anc) return true;
-    p = page.shapes[p]?.parentId ?? null;
-  }
-  return false;
-}
-
-function drawShape(
-  ctx: CanvasRenderingContext2D,
-  shape: DesignShape,
-  page: DesignPage,
-  selIds: Set<string>,
-  view: { zoom: number; ox: number; oy: number },
-  depth = 0,
-  singleSel = false,
-): void {
-  if (shape.hidden) return;
-  const pos = canvasPos(shape, page);
-  const x = (pos.x + view.ox) * view.zoom;
-  const y = (pos.y + view.oy) * view.zoom;
-  const w = shape.width * view.zoom;
-  const h = shape.height * view.zoom;
-  ctx.save();
-  ctx.globalAlpha = (shape.opacity ?? 1) * (shape.fills[0]?.opacity ?? 1);
-  const fill = shape.fills[0]?.color ?? "#00000000";
-  ctx.fillStyle = fill;  if (shape.type === "circle") {
-    ctx.beginPath();
-    ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
-    ctx.fill();
-    if (shape.stroke && shape.stroke.width > 0) {
-      ctx.strokeStyle = shape.stroke.color;
-      ctx.lineWidth = shape.stroke.width * view.zoom;
-      ctx.stroke();
-    }
-  } else if (shape.type === "text") {
-    // D127 (fix "label tidak tampil"): alpha teks HANYA shape.opacity - paritas
-    // dengan prototype. Kalikan fills[0].opacity (fillOpacity tool) membuat
-    // label alpha-0 / pudar di canvas padahal di "Try it" tampil normal.
-    ctx.globalAlpha = shape.opacity ?? 1;
-    ctx.fillStyle = shape.color;
-    const fs = shape.fontSize * view.zoom;
-    ctx.font = `${shape.fontWeight ?? 400} ${fs}px ${shape.fontFamily ? `"${shape.fontFamily}", ` : ""}ui-sans-serif, system-ui, sans-serif`;
-    ctx.textBaseline = "alphabetic";
-    const lh = fs * (shape.lineHeight ?? 1.35);
-    const lines = shape.text.split("\n");
-    // word wrap sederhana
-    const wrapped: string[] = [];
-    for (const ln of lines) {
-      let cur = "";
-      for (const word of ln.split(" ")) {
-        const t = cur ? `${cur} ${word}` : word;
-        if (ctx.measureText(t).width > w && cur) {
-          wrapped.push(cur);
-          cur = word;
-        } else cur = t;
-      }
-      wrapped.push(cur);
-    }
-    const tx =
-      shape.align === "center"
-        ? x + w / 2
-        : shape.align === "right"
-          ? x + w
-          : x;
-    ctx.textAlign =
-      shape.align === "center"
-        ? "center"
-        : shape.align === "right"
-          ? "right"
-          : "left";
-    // D132: paritas penuh dengan prototype (DOM flex center + overflow hidden).
-    // DOM menempatkan baseline tiap baris di top + half-leading + ascent, dengan
-    // half-leading = (lineHeight - (ascent + descent)) / 2 (distribusi leading
-    // CSS). Block teks di-center TANPA clamp (flex center juga saat teks lebih
-    // tinggi dari kotak) lalu di-clip ke kotak shape (overflow: hidden).
-    // textBaseline "top" (D129) meng-anchor em box, bukan baseline DOM, sehingga
-    // ink teks selalu ~half-leading lebih tinggi daripada "Try it"; clamp
-    // Math.max membuat teks menempel atas saat overflow (DOM tetap center).
-    const met = ctx.measureText("Mg");
-    const asc = (met as TextMetrics).fontBoundingBoxAscent ?? fs * 0.8;
-    const desc = (met as TextMetrics).fontBoundingBoxDescent ?? fs * 0.2;
-    const half = (lh - (asc + desc)) / 2;
-    const blockTop = (h - wrapped.length * lh) / 2;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x, y, w, h);
-    ctx.clip();
-    wrapped.forEach((t, i) => { ctx.fillText(t, tx, y + blockTop + i * lh + half + asc); });
-    ctx.restore();
-  } else if (shape.type === "icon") {
-    // D103: ikon SVG bank — image pre-warna (data URL), contain di kotak shape
-    const img = getIconImage(shape.icon, fill);
-    if (img) {
-      ctx.drawImage(img, x, y, w, h);
-    } else {
-      loadIcon(shape.icon, fill); // trigger decode; re-render saat siap
-      ctx.strokeStyle = "#52525b";
-      ctx.lineWidth = 1;
-      ctx.setLineDash([4, 3]);
-      ctx.strokeRect(x, y, w, h);
-      ctx.setLineDash([]);
-    }
-  } else if (shape.type === "image") {
-    const img = getAssetImage(shape.src);
-    // D137: clamp radius di unit WORLD (shape.*), baru diskalakan zoom —
-    // sebelumnya min(radius, w/2, h/2) campur unit (w/h sudah ×zoom) lalu
-    // dikali zoom LAGI: saat zoom-out radius menyusut ~zoom² → subpixel →
-    // sudut tampak kotak, padahal zoom-in normal (laporan user D137).
-    const r0 = Math.min(shape.radius ?? 0, shape.width / 2, shape.height / 2) * view.zoom;
-    if (img) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, h, r0);
-      ctx.clip();
-      const fit = shape.fit ?? "cover";
-      const iw = img.naturalWidth;
-      const ih = img.naturalHeight;
-      let dw = w;
-      let dh = h;
-      let dx = x;
-      let dy = y;
-      if (fit !== "stretch") {
-        const sc =
-          fit === "cover" ? Math.max(w / iw, h / ih) : Math.min(w / iw, h / ih);
-        dw = iw * sc;
-        dh = ih * sc;
-        dx = x + (w - dw) / 2;
-        dy = y + (h - dh) / 2;
-      }
-      ctx.drawImage(img, dx, dy, dw, dh);
-      ctx.restore();
-    } else {
-      loadAsset(shape.src); // trigger fetch; re-render saat siap
-      ctx.fillStyle = shape.fills[0]?.color ?? "#1c1c24";
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, h, r0);
-      ctx.fill();
-      ctx.strokeStyle = "#3a3a44";
-      ctx.lineWidth = 1;
-      ctx.setLineDash([4, 3]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.moveTo(x, y + h);
-      ctx.lineTo(x + w, y);
-      ctx.strokeStyle = "#2c2c34";
-      ctx.stroke();
-    }
-  } else if (shape.type === "group") {
-    // group = wadah logis tanpa visual sendiri (hanya children + selection)
-  } else {
-    const r = Math.min(shape.radius ?? 0, shape.width / 2, shape.height / 2) * view.zoom;
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, r);
-    ctx.fill();
-    // D92: background image frame (cover, di-clip bentuk rounded)
-    if (shape.type === "frame" && shape.fills[0]?.image) {
-      const img = getAssetImage(shape.fills[0].image);
-      if (img) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.roundRect(x, y, w, h, r);
-        ctx.clip();
-        const sc = Math.max(w / img.naturalWidth, h / img.naturalHeight);
-        const dw = img.naturalWidth * sc;
-        const dh = img.naturalHeight * sc;
-        ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
-        ctx.restore();
-      } else loadAsset(shape.fills[0].image);
-    }
-    if (shape.stroke && shape.stroke.width > 0) {
-      ctx.strokeStyle = shape.stroke.color;
-      ctx.lineWidth = shape.stroke.width * view.zoom;
-      ctx.stroke();
-    }
-    if (shape.type === "frame" && selIds.has(shape.id)) {
-      // D128: nama frame hanya saat TERPILIH (gaya Figma) + warna aksen
-      // seleksi. Sebelumnya setiap frame menggambar namanya abu-abu — di
-      // komponen bersarang nama menumpuk dengan konten komponen lain dan
-      // sulit dibedakan dari teks sungguhan. Identifikasi nama tetap ada di
-      // layers tree + panel properties; label on-canvas muncul saat terpilih.
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = "#38bdf8";
-      ctx.font = `${11 * view.zoom}px ui-sans-serif, system-ui`;
-      ctx.textAlign = "left";
-      ctx.fillText(shape.name, x, y - 6 * view.zoom);
-    }
-  }
-  ctx.restore();
-  if (selIds.has(shape.id)) {
-    ctx.save();
-    ctx.strokeStyle = "#38bdf8";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.roundRect(x - 1, y - 1, w + 2, h + 2, 3);
-    ctx.stroke();
-    if (depth === 0 && singleSel) {
-      // D92: 8 handle resize (sudut + sisi) — hanya seleksi tunggal
-      ctx.fillStyle = "#0c0c10";
-      for (const hp of Object.values(handlePoints({ x, y }, w, h))) {
-        ctx.beginPath();
-        ctx.arc(hp.x, hp.y, 4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-    }
-    ctx.restore();
-  }
-  if (hasChildren(shape)) {
-    // D137: paritas prototype — frame = overflow:hidden + borderRadius,
-    // jadi children DI-CLIP ke bentuk frame (termasuk sudut rounded).
-    // Tanpa ini, ubah radius frame yang punya child full-bleed tidak
-    // terlihat di canvas (sudut child tetap kotak) padahal di "Try it"
-    // sudah rounded — laporan user D137.
-    if (shape.type === "frame") {
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, h, Math.min(shape.radius ?? 0, shape.width / 2, shape.height / 2) * view.zoom);
-      ctx.clip();
-      for (const c of shape.children) {
-        const ch = page.shapes[c];
-        if (ch) drawShape(ctx, ch, page, selIds, view, depth + 1, singleSel);
-      }
-      ctx.restore();
-    } else {
-      for (const c of shape.children) {
-        const ch = page.shapes[c];
-        if (ch) drawShape(ctx, ch, page, selIds, view, depth + 1, singleSel);
-      }
-    }
-  }
-}
-
-/** D96: ruler strip (atas & kiri) — tick + label koordinat world +
- *  indikator posisi kursor; sinkron zoom/pan (view transform canvas). */
-function Ruler({
-  view,
-  dir,
-  cursor,
-}: {
-  view: { zoom: number; ox: number; oy: number };
-  dir: "h" | "v";
-  cursor: number | null;
-}): React.ReactElement {
-  const THICK = 20;
-  const ref = useRef<HTMLCanvasElement>(null);
-  const boxRef = useRef<HTMLDivElement>(null);
-  const [len, setLen] = useState(0);
-  useEffect(() => {
-    const el = boxRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => {
-      setLen(dir === "h" ? el.clientWidth : el.clientHeight);
-    });
-    ro.observe(el);
-    setLen(dir === "h" ? el.clientWidth : el.clientHeight);
-    return () => ro.disconnect();
-  }, [dir]);
-  useEffect(() => {
-    const cv = ref.current;
-    if (!cv || len <= 0) return;
-    const dpr = window.devicePixelRatio || 1;
-    const w = dir === "h" ? len : THICK;
-    const h = dir === "h" ? THICK : len;
-    cv.width = Math.round(w * dpr);
-    cv.height = Math.round(h * dpr);
-    cv.style.width = `${w}px`;
-    cv.style.height = `${h}px`;
-    const ctx = cv.getContext("2d");
-    if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    const off = dir === "h" ? view.ox : view.oy;
-    const worldStart = -off;
-    const worldEnd = worldStart + len / view.zoom;
-    const steps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000];
-    const step = steps.find((st) => st * view.zoom >= 56) ?? 5000;
-    const start = Math.floor(worldStart / step) * step;
-    ctx.font = "9px ui-monospace, monospace";
-    ctx.fillStyle = "rgba(150,152,166,0.95)";
-    ctx.strokeStyle = "rgba(150,152,166,0.6)";
-    for (let w0 = start; w0 <= worldEnd + step; w0 += step) {
-      const pos = (w0 + off) * view.zoom;
-      if (dir === "h") {
-        if (pos < -24 || pos > w + 24) continue;
-        ctx.beginPath();
-        ctx.moveTo(pos + 0.5, THICK - 5);
-        ctx.lineTo(pos + 0.5, THICK);
-        ctx.stroke();
-        ctx.fillText(String(Math.round(w0)), pos + 3, THICK - 7);
-      } else {
-        if (pos < -24 || pos > h + 24) continue;
-        ctx.beginPath();
-        ctx.moveTo(THICK - 5, pos + 0.5);
-        ctx.lineTo(THICK, pos + 0.5);
-        ctx.stroke();
-        ctx.save();
-        ctx.translate(THICK - 7, pos + 3);
-        ctx.rotate(-Math.PI / 2);
-        ctx.fillText(String(Math.round(w0)), 0, 0);
-        ctx.restore();
-      }
-    }
-    if (cursor !== null) {
-      const cp = (cursor + off) * view.zoom;
-      if (cp >= 0 && cp <= len) {
-        ctx.fillStyle = "#5b8cff";
-        if (dir === "h") ctx.fillRect(cp, 0, 1, THICK);
-        else ctx.fillRect(0, cp, THICK, 1);
-      }
-    }
-  }, [view, dir, cursor, len]);
-  return (
-    <div
-      ref={boxRef}
-      className={dir === "h" ? "h-full w-full" : "h-full w-full"}
-    >
-      <canvas ref={ref} />
-    </div>
-  );
 }
 
 export function DesignCanvas(props: Props): React.ReactElement | null {
@@ -1035,21 +628,7 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
         // Konteks = frame root tempat start (kandidat = anak-anaknya);
         // start di luar semua frame → kandidat = roots (layar).
         if (!page) return;
-        let context: string | null = null;
-        for (let i = page.roots.length - 1; i >= 0; i--) {
-          const r = page.shapes[page.roots[i]!];
-          if (!r || r.hidden) continue;
-          const pos = canvasPos(r, page);
-          if (
-            w.x >= pos.x &&
-            w.x <= pos.x + r.width &&
-            w.y >= pos.y &&
-            w.y <= pos.y + r.height
-          ) {
-            context = r.id;
-            break;
-          }
-        }
+        const context = marqueeContextAt(page, w);
         const base = e.shiftKey ? new Set(sel) : new Set<string>();
         if (!e.shiftKey) setSel(base);
         drag.current = { kind: "marquee", start: w, context, base };
@@ -1090,50 +669,10 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
       // shape lain dalam radius 6px layar (Alt = tanpa snap).
       const lines: GuideLine[] = [];
       if (!e.altKey) {
-        const thr = 6 / view.zoom;
-        const b = d.bbox;
-        let bestX: { diff: number; v: number; y0: number; y1: number } | null =
-          null;
-        for (const se of [b.x0, (b.x0 + b.x1) / 2, b.x1]) {
-          for (const g of d.guides.xs) {
-            const diff = se + dx - g.v;
-            if (
-              Math.abs(diff) <= thr &&
-              (!bestX || Math.abs(diff) < Math.abs(bestX.diff))
-            )
-              bestX = { diff, v: g.v, y0: g.y0, y1: g.y1 };
-          }
-        }
-        if (bestX) {
-          dx -= bestX.diff;
-          lines.push({
-            axis: "x",
-            v: bestX.v,
-            a0: Math.min(b.y0, bestX.y0) - 24,
-            a1: Math.max(b.y1, bestX.y1) + 24,
-          });
-        }
-        let bestY: { diff: number; v: number; x0: number; x1: number } | null =
-          null;
-        for (const se of [b.y0, (b.y0 + b.y1) / 2, b.y1]) {
-          for (const g of d.guides.ys) {
-            const diff = se + dy - g.v;
-            if (
-              Math.abs(diff) <= thr &&
-              (!bestY || Math.abs(diff) < Math.abs(bestY.diff))
-            )
-              bestY = { diff, v: g.v, x0: g.x0, x1: g.x1 };
-          }
-        }
-        if (bestY) {
-          dy -= bestY.diff;
-          lines.push({
-            axis: "y",
-            v: bestY.v,
-            a0: Math.min(b.x0, bestY.x0) - 24,
-            a1: Math.max(b.x1, bestY.x1) + 24,
-          });
-        }
+        const s = computeSnap(d.bbox, d.guides, dx, dy, 6 / view.zoom);
+        dx = s.dx;
+        dy = s.dy;
+        lines.push(...s.lines);
       }
       setGuides(lines.length ? lines : null);
       mutate((f) => {
@@ -1151,26 +690,7 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
       // D92: resize via handle — sudut & sisi, clamp minimal 2px
       const dx = w.x - d.start.x;
       const dy = w.y - d.start.y;
-      const o = d.orig;
-      let { x, y, width, height } = o;
-      if (d.handle.includes("w")) {
-        x = o.x + dx;
-        width = o.width - dx;
-      }
-      if (d.handle.includes("e")) width = o.width + dx;
-      if (d.handle.includes("n")) {
-        y = o.y + dy;
-        height = o.height - dy;
-      }
-      if (d.handle.includes("s")) height = o.height + dy;
-      if (width < 2) {
-        width = 2;
-        if (d.handle.includes("w")) x = o.x + o.width - 2;
-      }
-      if (height < 2) {
-        height = 2;
-        if (d.handle.includes("n")) y = o.y + o.height - 2;
-      }
+      const { x, y, width, height } = resizeRect(d.orig, d.handle, dx, dy);
       mutate((f) => {
         const pg = f.pages.find((p) => p.id === page.id);
         const s = pg?.shapes[d.id];
@@ -1196,34 +716,16 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
     const w = toWorld(e);
     if (d.kind === "frame-pending") return; // klik: seleksi sudah di-set saat down
     if (d.kind === "marquee") {
-      // D139: finalisasi seleksi — kandidat = anak frame konteks (atau roots),
-      // terpilih bila bbox absolut berpotongan dengan rect marquee (AABB).
-      // Frame kandidat terpilih SEBAGAI UNIT (anak-anaknya tidak dibuka),
-      // paritas mental model "komponen = frame".
-      const rx0 = Math.min(d.start.x, w.x);
-      const ry0 = Math.min(d.start.y, w.y);
-      const rx1 = Math.max(d.start.x, w.x);
-      const ry1 = Math.max(d.start.y, w.y);
-      const cands = d.context
-        ? (() => {
-            const c = page.shapes[d.context!];
-            return c && hasChildren(c) ? c.children : page.roots;
-          })()
-        : page.roots;
-      const picked = new Set(d.base);
-      for (const id of cands) {
-        const s = page.shapes[id];
-        if (!s || s.hidden || s.locked) continue;
-        const pos = canvasPos(s, page);
-        if (
-          pos.x < rx1 &&
-          pos.x + s.width > rx0 &&
-          pos.y < ry1 &&
-          pos.y + s.height > ry0
-        )
-          picked.add(id);
-      }
-      setSel(picked);
+      // D139: finalisasi seleksi (pure: pickMarquee) — frame kandidat
+      // terpilih SEBAGAI UNIT, paritas mental model "komponen = frame".
+      setSel(
+        pickMarquee(page, d.context, d.base, {
+          x0: Math.min(d.start.x, w.x),
+          y0: Math.min(d.start.y, w.y),
+          x1: Math.max(d.start.x, w.x),
+          y1: Math.max(d.start.y, w.y),
+        }),
+      );
       return;
     }
     if (d.kind === "create") {
@@ -1241,115 +743,29 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
         height = Math.max(height, 100);
       }
       // D92 (#9): object baru dibuat DI DALAM frame → jadi anak frame itu
-      // (pusat bbox menentukan), koordinat relatif frame.
-      const cont = findContainer(
-        page,
-        x + width / 2,
-        y + height / 2,
-        new Set(),
-      );
-      const contAbs = cont ? canvasPos(cont, page) : null;
-      mutate((f) => {
-        const pg = f.pages.find((p) => p.id === page.id);
-        if (!pg) return;
-        const id = crypto.randomUUID();
-        const base = {
-          id,
-          name: `${d.type} ${Object.keys(pg.shapes).length + 1}`,
-          x: R(contAbs ? x - contAbs.x : x),
-          y: R(contAbs ? y - contAbs.y : y),
-          width: R(width),
-          height: R(height),
-          fills: [
-            { color: d.type === "frame" ? "#16161c" : "#2c2c34", opacity: 1 },
-          ],
-          parentId: cont ? cont.id : null,
-        };
-        pg.shapes[id] =
-          d.type === "text"
-            ? {
-                ...base,
-                type: "text",
-                text: text!,
-                fontSize: 16,
-                color: "#f4f4f5",
-              }
-            : d.type === "circle"
-              ? { ...base, type: "circle" }
-              : d.type === "frame"
-                ? { ...base, type: "frame", children: [], isScreen: !cont }
-                : { ...base, type: "rect" };
-        if (cont) {
-          const par = pg.shapes[cont.id];
-          if (par && hasChildren(par)) par.children.push(id);
-          else pg.roots.push(id);
-        } else pg.roots.push(id);
-      });
+      // (pusat bbox menentukan), koordinat relatif frame (ops.applyCreateShape).
+      // (d.type "select" tak mungkin di cabang create — onDown memasukkan
+      // hanya tool non-select ke drag create.)
+      mutate((f) =>
+        applyCreateShape(
+          f,
+          page.id,
+          d.type as Exclude<Tool, "select">,
+          x,
+          y,
+          width,
+          height,
+          text,
+        ));
       setTool("select");
     } else if (d.kind === "move" && d.moved) {
       // D92 (#4): auto-parent — drop shape di atas frame/group → masuk
-      // hirarkinya (pusat bbox); keluar dari semua frame → naik ke root page.
+      // hirarkinya (pusat bbox); keluar dari semua frame → naik ke root
+      // page (ops.applyAutoReparent, plan+apply pada clone mutate).
       const live = liveRef.current;
       if (!live.page) return;
-      const pg0 = live.page;
-      const excl = new Set<string>();
-      const addSub = (id: string): void => {
-        excl.add(id);
-        const s = pg0.shapes[id];
-        if (s && hasChildren(s)) for (const c of s.children) addSub(c);
-      };
-      for (const id of d.orig.keys()) addSub(id);
-      const targets: Array<{ id: string; parent: string | null }> = [];
-      for (const id of d.orig.keys()) {
-        const s = pg0.shapes[id];
-        if (!s) continue;
-        const abs = canvasPos(s, pg0);
-        const cont = findContainer(
-          pg0,
-          abs.x + s.width / 2,
-          abs.y + s.height / 2,
-          excl,
-        );
-        const want = cont ? cont.id : null;
-        if (s.parentId !== want) targets.push({ id, parent: want });
-      }
-      if (targets.length)
-        mutate((f) => {
-          const pg = f.pages.find((p) => p.id === pg0.id);
-          if (!pg) return;
-          for (const t of targets) {
-            const s = pg.shapes[t.id];
-            if (!s) continue;
-            const abs = canvasPos(s, pg);
-            if (s.parentId) {
-              const par = pg.shapes[s.parentId];
-              if (par && hasChildren(par))
-                par.children = par.children.filter((c) => c !== s.id);
-            } else {
-              pg.roots = pg.roots.filter((r) => r !== s.id);
-            }
-            if (t.parent) {
-              const np = pg.shapes[t.parent];
-              if (np && hasChildren(np)) {
-                const npAbs = canvasPos(np, pg);
-                s.parentId = t.parent;
-                s.x = R(abs.x - npAbs.x);
-                s.y = R(abs.y - npAbs.y);
-                np.children.push(s.id);
-              } else {
-                s.parentId = null;
-                s.x = R(abs.x);
-                s.y = R(abs.y);
-                pg.roots.push(s.id);
-              }
-            } else {
-              s.parentId = null;
-              s.x = R(abs.x);
-              s.y = R(abs.y);
-              pg.roots.push(s.id);
-            }
-          }
-        });
+      const pgId = live.page.id;
+      mutate((f) => applyAutoReparent(f, pgId, d.orig.keys()));
     }
   };
 
@@ -1423,77 +839,17 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
    *  Koordinat top-level disimpan ABSOLUT agar paste bisa ke parent mana pun. */
   const copySel = useCallback((): void => {
     const live = liveRef.current;
-    if (!live.page || live.sel.size === 0) return;
-    const tops = [...live.sel].filter((id) => {
-      const s = live.page!.shapes[id];
-      return s && (!s.parentId || !live.sel.has(s.parentId));
-    });
-    if (!tops.length) return;
-    const nodes: DesignShape[] = [];
-    const walk = (id: string): void => {
-      const s = live.page!.shapes[id];
-      if (!s) return;
-      const c = JSON.parse(JSON.stringify(s)) as DesignShape;
-      if (!c.parentId || tops.includes(id)) {
-        const abs = canvasPos(s, live.page!);
-        c.x = R(abs.x);
-        c.y = R(abs.y);
-      }
-      nodes.push(c);
-      if (hasChildren(s)) for (const ch of s.children) walk(ch);
-    };
-    tops.forEach(walk);
-    CLIP = {
-      shapes: nodes,
-      parentId: live.page.shapes[tops[0]!]?.parentId ?? null,
-    };
+    if (live.page) copySelection(live.page, live.sel);
   }, []);
 
   const pasteSel = useCallback((): void => {
     const live = liveRef.current;
-    if (!CLIP || !live.page) return;
+    if (!live.page) return;
+    const plan = pastePlan();
+    if (!plan) return;
     const pgId = live.page.id;
-    const clip = CLIP;
-    const tops = clip.shapes.filter(
-      (s) => !s.parentId || !clip.shapes.some((p) => p.id === s.parentId),
-    );
-    const idMap = new Map<string, string>();
-    for (const n of clip.shapes) idMap.set(n.id, crypto.randomUUID());
-    mutate((f) => {
-      const pg = f.pages.find((p) => p.id === pgId);
-      if (!pg) return;
-      const parentOk =
-        clip.parentId &&
-        pg.shapes[clip.parentId] &&
-        hasChildren(pg.shapes[clip.parentId]!)
-          ? clip.parentId
-          : null;
-      const parAbs = parentOk ? canvasPos(pg.shapes[parentOk]!, pg) : null;
-      for (const n of clip.shapes) {
-        const c = JSON.parse(JSON.stringify(n)) as DesignShape;
-        c.id = idMap.get(n.id)!;
-        c.parentId = n.parentId ? (idMap.get(n.parentId) ?? null) : null;
-        if (!c.parentId) {
-          c.x = R(c.x + 16);
-          c.y = R(c.y + 16);
-          if (parentOk && parAbs) {
-            c.parentId = parentOk;
-            c.x = R(c.x - parAbs.x);
-            c.y = R(c.y - parAbs.y);
-          }
-        }
-        pg.shapes[c.id] = c;
-      }
-      for (const t of tops) {
-        const c = pg.shapes[idMap.get(t.id)!];
-        if (!c) continue;
-        if (c.parentId) {
-          const par = pg.shapes[c.parentId];
-          if (par && hasChildren(par)) par.children.push(c.id);
-        } else pg.roots.push(c.id);
-      }
-    });
-    setSel(new Set(tops.map((t) => idMap.get(t.id)!)));
+    mutate((f) => applyPaste(f, pgId, plan));
+    setSel(new Set(plan.tops));
   }, [mutate]);
 
   const duplicateSel = useCallback((): void => {
@@ -1506,109 +862,22 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
    *  koordinat dikonversi). Group = wadah tanpa visual. */
   const groupSel = useCallback((): void => {
     const live = liveRef.current;
-    if (!live.page || live.sel.size < 2) return;
-    const pg0 = live.page;
-    const ids = [...live.sel].filter((id) => pg0.shapes[id]);
-    if (ids.length < 2) return;
-    const parent = pg0.shapes[ids[0]!]?.parentId ?? null;
-    let bx = Infinity,
-      by = Infinity,
-      bx2 = -Infinity,
-      by2 = -Infinity;
-    for (const id of ids) {
-      const s = pg0.shapes[id]!;
-      const abs = canvasPos(s, pg0);
-      bx = Math.min(bx, abs.x);
-      by = Math.min(by, abs.y);
-      bx2 = Math.max(bx2, abs.x + s.width);
-      by2 = Math.max(by2, abs.y + s.height);
-    }
-    const gid = crypto.randomUUID();
-    const groupCount =
-      Object.values(pg0.shapes).filter((s) => s.type === "group").length + 1;
-    const pgId = pg0.id;
-    mutate((f) => {
-      const pg = f.pages.find((p) => p.id === pgId);
-      if (!pg) return;
-      pg.shapes[gid] = {
-        id: gid,
-        name: `Group ${groupCount}`,
-        type: "group",
-        x: R(bx),
-        y: R(by),
-        width: R(bx2 - bx),
-        height: R(by2 - by),
-        fills: [{ color: "#000000", opacity: 0 }],
-        parentId: parent,
-        children: [],
-      };
-      // urut z sesuai array parent (belakang → depan)
-      const arrOf = (s: DesignShape): string[] =>
-        s.parentId &&
-        pg.shapes[s.parentId] &&
-        hasChildren(pg.shapes[s.parentId]!)
-          ? (pg.shapes[s.parentId] as { children: string[] }).children
-          : pg.roots;
-      const order = [
-        ...(parent && pg.shapes[parent] && hasChildren(pg.shapes[parent]!)
-          ? (pg.shapes[parent] as { children: string[] }).children
-          : pg.roots),
-      ].filter((id) => live.sel.has(id));
-      for (const id of order) {
-        const s = pg.shapes[id];
-        if (!s) continue;
-        const abs = canvasPos(s, pg);
-        const arr = arrOf(s);
-        const i = arr.indexOf(id);
-        if (i >= 0) arr.splice(i, 1);
-        s.parentId = gid;
-        s.x = R(abs.x - bx);
-        s.y = R(abs.y - by);
-        (pg.shapes[gid] as { children: string[] }).children.push(id);
-      }
-      const parr =
-        parent && pg.shapes[parent] && hasChildren(pg.shapes[parent]!)
-          ? (pg.shapes[parent] as { children: string[] }).children
-          : pg.roots;
-      parr.push(gid);
-    });
-    setSel(new Set([gid]));
+    const plan = live.page ? groupPlan(live.page, live.sel) : null;
+    if (!plan || !live.page) return;
+    const pgId = live.page.id;
+    mutate((f) => applyGroup(f, pgId, plan));
+    setSel(new Set([plan.gid]));
   }, [mutate]);
 
   /** Ctrl+Shift+G: bongkar group — anak naik ke parent group (koordinat
    *  dikonversi), group dihapus. */
   const ungroupSel = useCallback((): void => {
     const live = liveRef.current;
-    if (!live.page || live.sel.size !== 1) return;
-    const g = live.page.shapes[[...live.sel][0]!];
-    if (!g || g.type !== "group") return;
-    const kids = [...g.children];
+    const plan = live.page ? ungroupPlan(live.page, live.sel) : null;
+    if (!plan || !live.page) return;
     const pgId = live.page.id;
-    mutate((f) => {
-      const pg = f.pages.find((p) => p.id === pgId);
-      if (!pg) return;
-      const grp = pg.shapes[g.id];
-      if (!grp || grp.type !== "group") return;
-      const arr =
-        grp.parentId &&
-        pg.shapes[grp.parentId] &&
-        hasChildren(pg.shapes[grp.parentId]!)
-          ? (pg.shapes[grp.parentId] as { children: string[] }).children
-          : pg.roots;
-      const gi = arr.indexOf(grp.id);
-      if (gi >= 0) arr.splice(gi, 1);
-      for (const k of kids) {
-        const c = pg.shapes[k];
-        if (!c) continue;
-        c.parentId = grp.parentId;
-        c.x = R(c.x + grp.x);
-        c.y = R(c.y + grp.y);
-        if (gi >= 0) arr.splice(gi + 1, 0, k);
-        else arr.push(k);
-      }
-      delete pg.shapes[grp.id];
-    });
-    setSel(new Set(kids));
+    mutate((f) => applyUngroup(f, pgId, plan));
+    setSel(new Set(plan.kids));
   }, [mutate]);
 
   /** D92 (#3): reparent dari layers panel drag & drop. */
@@ -1616,46 +885,8 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
     (sid: string, parentId: string | null) => {
       const live = liveRef.current;
       if (!live.page) return;
-      const pg0 = live.page;
-      const s = pg0.shapes[sid];
-      if (!s) return;
-      if (parentId && (parentId === sid || isDescendantOf(pg0, sid, parentId)))
-        return;
-      if (
-        parentId &&
-        !(pg0.shapes[parentId] && hasChildren(pg0.shapes[parentId]!))
-      )
-        return;
-      const pgId = pg0.id;
-      mutate((f) => {
-        const pg = f.pages.find((p) => p.id === pgId);
-        if (!pg) return;
-        const sh = pg.shapes[sid];
-        if (!sh) return;
-        const abs = canvasPos(sh, pg);
-        if (sh.parentId) {
-          const par = pg.shapes[sh.parentId];
-          if (par && hasChildren(par))
-            par.children = par.children.filter((c) => c !== sid);
-        } else {
-          pg.roots = pg.roots.filter((r) => r !== sid);
-        }
-        if (parentId) {
-          const np = pg.shapes[parentId];
-          if (np && hasChildren(np)) {
-            const npAbs = canvasPos(np, pg);
-            sh.parentId = parentId;
-            sh.x = R(abs.x - npAbs.x);
-            sh.y = R(abs.y - npAbs.y);
-            np.children.push(sid);
-          }
-        } else {
-          sh.parentId = null;
-          sh.x = R(abs.x);
-          sh.y = R(abs.y);
-          pg.roots.push(sid);
-        }
-      });
+      const pgId = live.page.id;
+      mutate((f) => applyReparent(f, pgId, sid, parentId));
     },
     [mutate],
   );
@@ -1755,18 +986,9 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
     }
     if (!frameId) return;
     const pgId = pg0.id;
-    mutate((f) => {
-      const pg = f.pages.find((p) => p.id === pgId);
-      const fr = pg?.shapes[frameId!];
-      if (fr && hasChildren(fr)) {
-        fr.fills = [
-          {
-            ...(fr.fills[0] ?? { color: "#16161c", opacity: 1 }),
-            image: one.src,
-          },
-        ];
-      }
-    });
+    const src = one.src;
+    const fid = frameId;
+    mutate((f) => setFrameBackground(f, pgId, fid, src));
   }, [mutate]);
 
   // keyboard: delete, undo/redo, copy/paste/duplicate, group/ungroup (D92)
@@ -1776,22 +998,8 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
         return;
       if (e.key === "Delete" || e.key === "Backspace") {
         if (sel.size && page && file) {
-          mutate((f) => {
-            const pg = f.pages.find((p) => p.id === page.id);
-            if (!pg) return;
-            const rm: string[] = [];
-            const walk = (id: string) => {
-              rm.push(id);
-              const s = pg.shapes[id];
-              if (s?.type === "frame") for (const c of s.children) walk(c);
-            };
-            for (const id of sel) walk(id);
-            for (const id of rm) delete pg.shapes[id];
-            pg.roots = pg.roots.filter((r) => !rm.includes(r));
-            for (const s of Object.values(pg.shapes))
-              if (s.type === "frame")
-                s.children = s.children.filter((c) => !rm.includes(c));
-          });
+          const pgId = page.id;
+          mutate((f) => applyDeleteSelection(f, pgId, sel));
           setSel(new Set());
         }
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
@@ -1816,7 +1024,7 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
         if (k === "c" && sel.size > 0) {
           e.preventDefault();
           copySel();
-        } else if (k === "v" && CLIP) {
+        } else if (k === "v" && getClip()) {
           e.preventDefault();
           pasteSel();
         } else if (k === "d" && sel.size > 0) {
@@ -1980,23 +1188,9 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
           className="!px-2 !py-1"
           title="Delete selection"
           onClick={() => {
-            if (!sel.size) return;
-            mutate((f) => {
-              const pg = f.pages.find((p) => p.id === page.id);
-              if (!pg) return;
-              const rm: string[] = [];
-              const walk = (id: string) => {
-                rm.push(id);
-                const s = pg.shapes[id];
-                if (s?.type === "frame") for (const c of s.children) walk(c);
-              };
-              for (const id of sel) walk(id);
-              for (const id of rm) delete pg.shapes[id];
-              pg.roots = pg.roots.filter((r) => !rm.includes(r));
-              for (const s of Object.values(pg.shapes))
-                if (s.type === "frame")
-                  s.children = s.children.filter((c) => !rm.includes(c));
-            });
+            if (!sel.size || !page) return;
+            const pgId = page.id;
+            mutate((f) => applyDeleteSelection(f, pgId, sel));
             setSel(new Set());
           }}
         >
@@ -2233,19 +1427,9 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
                       : null;
                   if (one && hasChildren(one)) {
                     const id = one.id;
-                    mutate((f2) => {
-                      const pg = f2.pages.find(
-                        (p) => p.id === liveRef.current.page?.id,
-                      );
-                      const s = pg?.shapes[id];
-                      if (s && hasChildren(s))
-                        s.fills = [
-                          {
-                            ...(s.fills[0] ?? { color: "#16161c", opacity: 1 }),
-                            image: j.path,
-                          },
-                        ];
-                    });
+                    const pgId = liveRef.current.page?.id ?? "";
+                    const src = j.path;
+                    mutate((f2) => setFrameBackground(f2, pgId, id, src));
                   }
                 } finally {
                   setUploading(false);
@@ -2376,572 +1560,6 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
             </div>
           )}
         </aside>
-      </div>
-    </div>
-  );
-}
-
-function ShapeProps({
-  shape,
-  file,
-  pageId,
-  onChange,
-  onUseAsBackground,
-  onPickBackground,
-}: {
-  shape: DesignShape;
-  file: DesignFile;
-  pageId: string;
-  onChange: (patch: Partial<DesignShape>) => void;
-  onUseAsBackground?: () => void;
-  onPickBackground?: () => void;
-}): React.ReactElement {
-  // D91: label DI ATAS input (bukan samping) — layout stabil, tanpa overflow.
-  const label =
-    "mb-1 block text-[11px] font-medium uppercase tracking-wide text-dim";
-  const input =
-    "w-full rounded border border-line bg-inset px-2 py-1.5 text-[13px]";
-  const fill = shape.fills[0]?.color ?? "#000000";
-  const page = file.pages.find((p) => p.id === pageId) ?? null;
-  const pageShapes = page ? Object.values(page.shapes) : [];
-  const it = shape.interaction; // konst lokal supaya narrowing union bertahan di closure
-  return (
-    <div className="flex flex-col gap-3 text-[13px]">
-      <div className="text-[11px] font-semibold uppercase tracking-wide text-accent">
-        {shape.type}
-      </div>
-      <label>
-        <span className={label}>Name</span>
-        <input
-          className={input}
-          value={shape.name}
-          onChange={(e) => onChange({ name: e.target.value })}
-        />
-      </label>
-      {/* D103: icon — pilih nama dari bank + preview warna fill */}
-      {shape.type === "icon" && (
-        <label>
-          <span className={label}>Icon</span>
-          <div className="flex items-center gap-2">
-            {(() => {
-              const u = iconUrl(shape.icon, shape.fills[0]?.color ?? "#a1a1aa");
-              return u ? (
-                <img src={u} alt="" aria-hidden className="size-5 shrink-0" />
-              ) : null;
-            })()}
-            <Dropdown
-              value={shape.icon}
-              menuClassName="w-56"
-              options={ICON_CATEGORIES.flatMap((c) =>
-                c.icons.map((i) => ({ value: i, label: i, title: c.name })),
-              )}
-              onChange={(v) => onChange({ icon: v } as Partial<DesignShape>)}
-            />
-          </div>
-        </label>
-      )}
-      {/* D92 (#11/#12): image — fit + tombol jadikan background frame */}
-      {shape.type === "image" && (
-        <>
-          <label>
-            <span className={label}>Fit</span>
-            <Dropdown
-              value={shape.fit ?? "cover"}
-              options={[
-                { value: "cover", label: "Cover" },
-                { value: "contain", label: "Contain" },
-                { value: "stretch", label: "Stretch" },
-              ]}
-              onChange={(v) => onChange({ fit: v } as Partial<DesignShape>)}
-            />
-          </label>
-          <Button
-            variant="ghost"
-            className="w-full justify-center !py-1.5"
-            title="Set this image as the background of its parent screen/frame"
-            onClick={() => onUseAsBackground?.()}
-          >
-            Use as frame background
-          </Button>
-        </>
-      )}
-      {/* D92 (#12): frame — background image (cover, di atas warna fill) */}
-      {shape.type === "frame" && (
-        <div className="flex flex-col gap-1.5">
-          <span className={label}>Background image</span>
-          {shape.fills[0]?.image ? (
-            <div className="flex items-center gap-2">
-              <span
-                className="min-w-0 flex-1 truncate text-[12px] text-dim"
-                title={shape.fills[0].image}
-              >
-                {shape.fills[0].image.split("/").pop()}
-              </span>
-              <Button
-                variant="ghost"
-                className="!px-2 !py-1"
-                title="Remove background image"
-                onClick={() =>
-                  onChange({
-                    fills: [
-                      {
-                        ...(shape.fills[0] ?? { color: "#16161c", opacity: 1 }),
-                      },
-                    ].map(({ image: _img, ...rest }) => rest),
-                  } as Partial<DesignShape>)
-                }
-              >
-                <Trash size={13} />
-              </Button>
-            </div>
-          ) : (
-            <span className="text-[12px] text-dim">Solid color only.</span>
-          )}
-          <Button
-            variant="ghost"
-            className="w-full justify-center !py-1.5"
-            title="Upload an image as this frame's background"
-            onClick={() => onPickBackground?.()}
-          >
-            Upload background…
-          </Button>
-        </div>
-      )}
-      <div className="grid grid-cols-2 gap-2">
-        {(["x", "y", "width", "height"] as const).map((k) => (
-          <label key={k}>
-            <span className={label}>{k}</span>
-            <input
-              type="number"
-              className={input}
-              value={R(shape[k])}
-              onChange={(e) =>
-                onChange({
-                  [k]: Number(e.target.value),
-                } as Partial<DesignShape>)
-              }
-            />
-          </label>
-        ))}
-      </div>
-      {shape.type !== "text" && (
-        <label>
-          <span className={label}>Fill</span>
-          <input
-            type="color"
-            className="h-8 w-full cursor-pointer rounded border border-line bg-inset"
-            value={fill}
-            onChange={(e) =>
-              onChange({
-                fills: [
-                  {
-                    color: e.target.value,
-                    opacity: shape.fills[0]?.opacity ?? 1,
-                  },
-                ],
-              })
-            }
-          />
-        </label>
-      )}
-      <div className="grid grid-cols-2 gap-2">
-        <label>
-          <span className={label}>Stroke</span>
-          <input
-            type="color"
-            className="h-8 w-full cursor-pointer rounded border border-line bg-inset"
-            value={shape.stroke?.color ?? "#3a3a44"}
-            onChange={(e) =>
-              onChange({
-                stroke: {
-                  color: e.target.value,
-                  width: shape.stroke?.width ?? 1,
-                },
-              })
-            }
-          />
-        </label>
-        <label>
-          <span className={label}>Stroke width</span>
-          <input
-            type="number"
-            min={0}
-            className={input}
-            value={shape.stroke?.width ?? 0}
-            onChange={(e) =>
-              onChange({
-                stroke: {
-                  color: shape.stroke?.color ?? "#3a3a44",
-                  width: Number(e.target.value),
-                },
-              })
-            }
-          />
-        </label>
-      </div>
-      {shape.type !== "text" && (
-        <label>
-          <span className={label}>Radius</span>
-          <input
-            type="number"
-            min={0}
-            max={200}
-            className={input}
-            value={shape.radius ?? 0}
-            onChange={(e) => onChange({ radius: Number(e.target.value) })}
-          />
-        </label>
-      )}
-      {shape.type === "text" && (
-        <>
-          <label>
-            <span className={label}>Font (Google Fonts)</span>
-            <Dropdown
-              value={shape.fontFamily ?? ""}
-              options={[
-                { value: "", label: "Default (system)" },
-                ...FONT_BANK.map((f) => ({
-                  value: f.family,
-                  label: `${f.category} - ${f.family}`,
-                  title: f.vibe,
-                })),
-              ]}
-              onChange={(v) =>
-                onChange({
-                  fontFamily: v || undefined,
-                } as Partial<DesignShape>)
-              }
-            />
-          </label>
-          <label>
-            <span className={label}>Text</span>
-            <textarea
-              className="min-h-16 w-full resize-y rounded border border-line bg-inset px-2 py-1.5 text-[13px]"
-              value={shape.text}
-              onChange={(e) =>
-                onChange({ text: e.target.value } as Partial<DesignShape>)
-              }
-            />
-          </label>
-          <div className="grid grid-cols-2 gap-2">
-            <label>
-              <span className={label}>Size</span>
-              <input
-                type="number"
-                min={8}
-                max={200}
-                className={input}
-                value={shape.fontSize}
-                onChange={(e) =>
-                  onChange({
-                    fontSize: Number(e.target.value),
-                  } as Partial<DesignShape>)
-                }
-              />
-            </label>
-            <label>
-              <span className={label}>Weight</span>
-              <input
-                type="number"
-                step={100}
-                min={100}
-                max={900}
-                className={input}
-                value={shape.fontWeight ?? 400}
-                onChange={(e) =>
-                  onChange({
-                    fontWeight: Number(e.target.value),
-                  } as Partial<DesignShape>)
-                }
-              />
-            </label>
-          </div>
-          <label>
-            <span className={label}>Color</span>
-            <input
-              type="color"
-              className="h-8 w-full cursor-pointer rounded border border-line bg-inset"
-              value={shape.color}
-              onChange={(e) =>
-                onChange({ color: e.target.value } as Partial<DesignShape>)
-              }
-            />
-          </label>
-          <label>
-            <span className={label}>Align</span>
-            <Dropdown
-              value={shape.align ?? "left"}
-              options={[
-                { value: "left", label: "Left" },
-                { value: "center", label: "Center" },
-                { value: "right", label: "Right" },
-              ]}
-              onChange={(v) => onChange({ align: v } as Partial<DesignShape>)}
-            />
-          </label>
-        </>
-      )}
-      <label>
-        <span className={label}>
-          Opacity · {Math.round((shape.opacity ?? 1) * 100)}%
-        </span>
-        <input
-          type="range"
-          min={0}
-          max={100}
-          className="w-full"
-          value={Math.round((shape.opacity ?? 1) * 100)}
-          onChange={(e) => onChange({ opacity: Number(e.target.value) / 100 })}
-        />
-      </label>
-      <label className="flex cursor-pointer items-center justify-between gap-2">
-        Hidden
-        <input
-          type="checkbox"
-          checked={Boolean(shape.hidden)}
-          onChange={(e) => onChange({ hidden: e.target.checked })}
-        />
-      </label>
-      {shape.type === "frame" && !shape.parentId ? (
-        <label
-          className="flex cursor-pointer items-center justify-between gap-2"
-          title="Root frames marked as screen appear in the prototype (Try it)"
-        >
-          Screen (prototype)
-          <input
-            type="checkbox"
-            checked={Boolean(
-              (shape as { isScreen?: boolean }).isScreen !== false,
-            )}
-            onChange={(e) =>
-              onChange({ isScreen: e.target.checked } as Partial<DesignShape>)
-            }
-          />
-        </label>
-      ) : null}
-      {shape.type === "frame" ? (
-        <label
-          className="flex cursor-pointer items-center justify-between gap-2"
-          title="Scrollable in the prototype: content taller than the frame scrolls (wheel/touch). The editor still clips."
-        >
-          Scrollable (prototype)
-          <input
-            type="checkbox"
-            checked={(shape as { scroll?: string }).scroll === "vertical"}
-            onChange={(e) =>
-              onChange(
-                e.target.checked
-                  ? ({ scroll: "vertical" } as Partial<DesignShape>)
-                  : ({ scroll: null } as unknown as Partial<DesignShape>),
-              )}
-            />
-          </label>
-        ) : null}
-      {/* D141 (Figma-like): wiring interaksi prototype — event, action,
-          target/URL, transisi; per action field relevan saja. */}
-      <div className="space-y-1.5">
-        <span className={label}>Prototype interaction</span>
-        <Dropdown
-          value={it ? `${it.event}:${it.action}` : ""}
-          options={[
-            { value: "", label: "(none)" },
-            { value: "click:navigate", label: "On click → Navigate" },
-            { value: "click:open", label: "On click → Open overlay" },
-            { value: "click:toggle", label: "On click → Toggle visibility" },
-            { value: "click:back", label: "On click → Back" },
-            { value: "click:url", label: "On click → Open URL" },
-            { value: "hover:navigate", label: "On hover → Navigate" },
-            { value: "hover:open", label: "On hover → Open overlay" },
-            { value: "hover:toggle", label: "On hover → Toggle visibility" },
-            { value: "hover:url", label: "On hover → Open URL" },
-          ]}
-          onChange={(v) => {
-            if (!v) {
-              onChange({ interaction: null } as unknown as Partial<DesignShape>);
-              return;
-            }
-            const [ev, act] = v.split(":") as ["click" | "hover", string];
-            const keepTarget = it && "target" in it ? it.target : "";
-            const keepStyle = it && it.action === "open" ? it.style : undefined;
-            const keepTransition = it && "transition" in it ? it.transition : undefined;
-            const keepHref = it && it.action === "url" ? it.href : "";
-            if (act === "navigate") {
-              onChange({
-                interaction: {
-                  event: ev,
-                  action: "navigate",
-                  target: keepTarget,
-                  ...(keepTransition ? { transition: keepTransition } : {}),
-                },
-              } as Partial<DesignShape>);
-            } else if (act === "open") {
-              onChange({
-                interaction: {
-                  event: ev,
-                  action: "open",
-                  target: keepTarget,
-                  style: keepStyle ?? "sheet",
-                  ...(keepTransition ? { transition: keepTransition } : {}),
-                },
-              } as Partial<DesignShape>);
-            } else if (act === "toggle") {
-              onChange({
-                interaction: { event: ev, action: "toggle", target: keepTarget },
-              } as Partial<DesignShape>);
-            } else if (act === "back") {
-              onChange({ interaction: { event: ev, action: "back" } } as Partial<DesignShape>);
-            } else {
-              onChange({
-                interaction: { event: ev, action: "url", href: keepHref || "https://" },
-              } as Partial<DesignShape>);
-            }
-          }}
-        />
-        {it && it.action !== "back" ? (
-          it.action === "url" ? (
-            <input
-              className="w-full rounded-md2 border border-line bg-control px-2 py-1 text-caption text-primary"
-              placeholder="https://example.com"
-              defaultValue={it.href}
-              onBlur={(e) => {
-                const v = e.target.value.trim();
-                onChange({
-                  interaction: { event: it.event, action: "url", href: v },
-                } as Partial<DesignShape>);
-              }}
-            />
-          ) : it.action === "navigate" ? (
-            <>
-              <Dropdown
-                value={it.target}
-                options={[
-                  { value: "", label: "Target screen…" },
-                  ...file.pages.flatMap((pg) =>
-                    pg.roots
-                      .map((r) => pg.shapes[r])
-                      .filter(
-                        (sh): sh is DesignShape =>
-                          Boolean(sh) && sh!.type === "frame",
-                      )
-                      .map((sh) => ({
-                        value: sh.id,
-                        label: `${pg.id === pageId ? "" : pg.name + " / "}${sh.name || "frame"}`,
-                        title: "Navigate to frame",
-                      })),
-                  ),
-                  ...file.pages
-                    .filter((pg) => pg.id !== pageId)
-                    .map((pg) => ({
-                      value: pg.id,
-                      label: `page: ${pg.name}`,
-                      title: "Navigate to page",
-                    })),
-                ]}
-                onChange={(v) => {
-                  if (!v) return;
-                  onChange({
-                    interaction: {
-                      event: it.event,
-                      action: "navigate",
-                      target: v,
-                      ...(it.transition ? { transition: it.transition } : {}),
-                    },
-                  } as Partial<DesignShape>);
-                }}
-              />
-              <Dropdown
-                value={it.transition ?? ""}
-                options={[
-                  { value: "", label: "Transition: dissolve (default)" },
-                  { value: "instant", label: "Transition: instant" },
-                  { value: "slide-left", label: "Transition: slide left" },
-                  { value: "slide-right", label: "Transition: slide right" },
-                  { value: "slide-up", label: "Transition: slide up" },
-                  { value: "slide-down", label: "Transition: slide down" },
-                  { value: "zoom", label: "Transition: zoom" },
-                  { value: "reveal", label: "Transition: reveal" },
-                ]}
-                onChange={(v) => {
-                  onChange({
-                    interaction: {
-                      event: it.event,
-                      action: "navigate",
-                      target: it.target,
-                      ...(v ? { transition: v } : {}),
-                    },
-                  } as Partial<DesignShape>);
-                }}
-              />
-            </>
-          ) : it.action === "open" ? (
-            <>
-              <Dropdown
-                value={it.target}
-                options={[
-                  { value: "", label: "Overlay frame…" },
-                  ...pageShapes.map((sh) => ({
-                    value: sh.id,
-                    label: `${sh.name || sh.type}${sh.hidden ? " (hidden)" : ""}`,
-                    title: "Frame shown as overlay on top of the screen (hidden frames work — designed then hidden in canvas)",
-                  })),
-                ]}
-                onChange={(v) => {
-                  if (!v) return;
-                  onChange({
-                    interaction: {
-                      event: it.event,
-                      action: "open",
-                      target: v,
-                      style: it.style,
-                      ...(it.transition ? { transition: it.transition } : {}),
-                    },
-                  } as Partial<DesignShape>);
-                }}
-              />
-              <Dropdown
-                value={it.style ?? "sheet"}
-                options={[
-                  { value: "sheet", label: "Style: sheet (slide up)" },
-                  { value: "modal", label: "Style: modal (zoom center)" },
-                  { value: "popover", label: "Style: popover (fade)" },
-                ]}
-                onChange={(v) => {
-                  onChange({
-                    interaction: {
-                      event: it.event,
-                      action: "open",
-                      target: it.target,
-                      style: v as "sheet" | "modal" | "popover",
-                      ...(it.transition ? { transition: it.transition } : {}),
-                    },
-                  } as Partial<DesignShape>);
-                }}
-              />
-            </>
-          ) : (
-            <Dropdown
-              value={it.target}
-              options={[
-                { value: "", label: "Target shape…" },
-                ...pageShapes.map((sh) => ({
-                  value: sh.id,
-                  label: `${sh.name || sh.type}${sh.hidden ? " (hidden)" : ""}`,
-                  title: "Shape to show/hide on trigger (author it hidden for dropdowns)",
-                })),
-              ]}
-              onChange={(v) => {
-                if (!v) return;
-                onChange({
-                  interaction: {
-                    event: it.event,
-                    action: "toggle",
-                    target: v,
-                  },
-                } as Partial<DesignShape>);
-              }}
-            />
-          )
-        ) : null}
       </div>
     </div>
   );

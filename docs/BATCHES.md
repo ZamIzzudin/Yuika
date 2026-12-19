@@ -1659,3 +1659,9 @@ Verifikasi: core 671 hijau; typecheck 6/6; web build; docker api+web target no-c
 Input: PLAN-QUALITY P2-QUA-3 + P2-QUA-2.
 Output: docs/ARCHITECTURE.md baru (English, 9 section) + bullet komentar di CONTRIBUTING.md.
 Verifikasi: docs-only batch (tanpa dampak build); fakta diverifikasi manual ke kode (api.ts API_BASE, loop.ts turn flow, lint-boundaries rules, store tabel).
+
+### Q7 - DesignCanvas split (P2-QUA-1 file #1) (2026-12-19)
+
+Input: PLAN-QUALITY P2-QUA-1 (urutan #1: DesignCanvas 2948 baris).
+Output: components/design/{geometry,ops,render,Ruler,ShapeProps} + DesignCanvas 1554 baris (komposisi); vitest web baru 31 test (geometry 15 + ops 16); bug fix paste-nested-children (pre-existing, tertangkap test).
+Verifikasi: tsc, web build fresh, lint+boundaries, e2e design 13/13 (canvas+marquee+radius+export+proto+diagram), core 671.

@@ -2870,3 +2870,11 @@ P1-QUA-3 (parsial, [~]):
 
 - [x] **P2-QUA-3 ARCHITECTURE.md**: docs/ARCHITECTURE.md (English penuh): proses & repo, alur event SSE (spine), lifecycle sesi/ledger/kompresi, batas isomorphic (lint-boundaries), tabel where-state-live (diangkat dari PLAN-RESET-DATA S1), topologi deploy/portal/relay/mobile/desktop, surface ekstensi persona/skill/MCP/model-router, reading order kontributor. 1 halaman padat, fakta diverifikasi ke kode.
 - [x] **P2-QUA-2 Kebijakan bahasa komentar**: aturan mekanis di CONTRIBUTING.md Conventions: file baru = English; blok lama diterjemah saat disentuh (PR yang sama); TANPA sweep massal (git blame). Rationale dicatat (codebase campur, konvergensi file-per-file).
+
+## Q7 (PLAN-QUALITY): P2-QUA-1 file #1 — DesignCanvas.tsx 2948 → 1554
+
+- [x] **Split DesignCanvas (satu file per batch, aturan P2-QUA-1)**: modul baru `apps/web/src/components/design/`: `geometry.ts` (posisi absolut/handle/smart-guide/marquee PURE), `ops.ts` (clipboard paste, group/ungroup, reparent + auto-parent, create, delete, background frame — pola PLAN (sync, dipakai caller sebelum mutate React deferred) + APPLY (mutasi clone)), `render.ts` (drawShape canvas 2D), `Ruler.tsx`, `ShapeProps.tsx`. DesignCanvas.tsx = komposisi React (state + pointer handler + toolbar + JSX).
+- [x] **Vitest pertama di apps/web** (`npm run test`, ikut turbo CI): 31 unit test geometry + ops.
+- [x] **Bug fix ditemukan unit test**: paste frame/group bersarang TIDAK me-remap array children (frame hasil paste menunjuk id anak lama; anak baru yatik) — fixed di ops.applyCreateShape... (applyPaste) dengan remap `plan.idMap`, komentar + test mengunci.
+- Regresi: tsc web bersih; web build fresh hijau; lint+boundary hijau; e2e design-canvas+marquee+radius+export+proto-rich+diagram 13/13 hijau; core 671 tetap.
+- Sisa P2-QUA-1 (batch berikutnya, satu file per batch): page.tsx (2041), runtime.ts (1746), ChatView.tsx (1700).
