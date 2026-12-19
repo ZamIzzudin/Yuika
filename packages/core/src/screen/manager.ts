@@ -307,7 +307,13 @@ export async function ensureScreen(
       // profil persist per project×persona (SCR-3), di dataDir, BUKAN workspace
       const profile = path.join(dataDir, ".yuika", "browser", projectId, personaId);
       fs.mkdirSync(profile, { recursive: true });
+      // CI runner (ubuntu-latest): /dev/shm kecil + sandbox user-namespace
+      // membuat chrome hang sebelum DevTools WS naik ("did not expose websocket
+      // in 10s" - ditemukan saat audit gate hijau & test pertama kali jalan
+      // lagi di CI). Flag hanya saat env CI; lokal & prod tidak berubah.
+      const ciArgs = process.env.CI ? ["--no-sandbox", "--disable-dev-shm-usage"] : [];
       const proc = spawn(exec!, [
+        ...ciArgs,
         "--headless=new",
         "--remote-debugging-port=0",
         "--remote-debugging-address=127.0.0.1",
@@ -322,7 +328,7 @@ export async function ensureScreen(
       s.proc = proc;
 
       const wsUrl = await new Promise<string>((resolve, reject) => {
-        const t = setTimeout(() => reject(new Error("browser did not expose DevTools websocket in 10s")), 10_000);
+        const t = setTimeout(() => reject(new Error("browser did not expose DevTools websocket in 10s")), process.env.CI ? 25_000 : 10_000);
         const onData = (d: Buffer): void => {
           const u = parseDevToolsUrl(d.toString());
           if (u) { clearTimeout(t); resolve(u); }
