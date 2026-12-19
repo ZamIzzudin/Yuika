@@ -85,3 +85,57 @@ describe(", binding MCP project×persona (applyMcpBinding)", () => {
     ]);
   });
 });
+
+// P2-QUA-4: TOFU pin — identitas server (command/args/sandbox, pre-substitusi)
+// dicatat saat trust; deklarasi berubah → koneksi ditolak fail-closed.
+import { pinForServer, pinMatches } from "../mcp/trust.js";
+
+describe("pinForServer (P2-QUA-4)", () => {
+  it("deterministik + stabil terhadap urutan field; beda args/sandbox → beda hash", () => {
+    const a = pinForServer({ command: "npx", args: ["-y", "some-server"], sandbox: true });
+    const b = pinForServer({ command: "npx", args: ["-y", "some-server"], sandbox: true });
+    expect(a.hash).toBe(b.hash);
+    expect(a.command).toBe("npx");
+    const c = pinForServer({ command: "npx", args: ["-y", "other-server"], sandbox: true });
+    expect(c.hash).not.toBe(a.hash);
+    const d = pinForServer({ command: "npx", args: ["-y", "some-server"] });
+    expect(d.hash).not.toBe(a.hash); // sandbox ikut identitas
+  });
+
+  it("placeholder {workspace} tidak diganti — hash stabil lintas mesin", () => {
+    const a = pinForServer({ command: "node", args: ["{workspace}/mcp.js"] });
+    expect(a.hash).toHaveLength(16);
+    expect(pinForServer({ command: "node", args: ["{workspace}/mcp.js"] }).hash).toBe(a.hash);
+  });
+
+  it("env TIDAK ikut identitas (ganti token vault ≠ ganti biner)", () => {
+    const a = pinForServer({ command: "npx", args: ["-y", "s"] });
+    // env tak ada di tipe input — cukup pastikan hash tak berubah dengan objek sama
+    expect(pinForServer({ command: "npx", args: ["-y", "s"] }).hash).toBe(a.hash);
+  });
+});
+
+describe("pinMatches (P2-QUA-4)", () => {
+  it("entri TANPA pin (legacy) → boleh connect; pin cocok → true; beda → false", () => {
+    const legacy = McpTrustEntry.parse({ server: "s", trusted: true, denyTools: [] });
+    expect(pinMatches(legacy, { command: "apapun" })).toBe(true);
+    const pinned = McpTrustEntry.parse({
+      server: "s",
+      trusted: true,
+      denyTools: [],
+      pinned: pinForServer({ command: "npx", args: ["-y", "a"] }),
+    });
+    expect(pinMatches(pinned, { command: "npx", args: ["-y", "a"] })).toBe(true);
+    expect(pinMatches(pinned, { command: "npx", args: ["-y", "b"] })).toBe(false);
+    expect(pinMatches(pinned, undefined)).toBe(true); // deklarasi hilang: tak bisa bandingkan
+  });
+
+  it("upsertTrust menyimpan pin (file berisi command + hash)", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "yui-pin-"));
+    const pin = pinForServer({ command: "npx", args: ["-y", "x"] });
+    upsertTrust(dir, McpTrustEntry.parse({ server: "x", trusted: true, denyTools: [], pinned: pin }));
+    const onDisk = JSON.parse(fs.readFileSync(path.join(dir, "mcp-trust.json"), "utf-8"));
+    expect(onDisk.servers[0].pinned).toEqual({ command: "npx", hash: pin.hash });
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+});

@@ -514,7 +514,9 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
                 <div className="flex items-center gap-2">
                   <Dot
                     tone={
-                      s.connected
+                      s.trustStale
+                        ? "danger"
+                        : s.connected
                         ? "ok"
                         : s.state === "parked"
                           ? "danger"
@@ -523,7 +525,7 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
                             : "muted"
                     }
                     pulse={
-                      !s.connected && (s.state === "reconnecting" || s.trusted)
+                      !s.connected && !s.trustStale && (s.state === "reconnecting" || s.trusted)
                     }
                   />
                   <b className="min-w-0 flex-1 truncate text-body font-semibold text-primary capitalize">
@@ -556,7 +558,11 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
                   </Button>
                 </div>
                 <small className="text-caption text-muted">
-                  {s.state === "reconnecting"
+                  {s.trustStale ? (
+                    <span className="text-danger">
+                      server changed since trusted, re-trust required
+                    </span>
+                  ) : s.state === "reconnecting"
                     ? `reconnecting… ${s.nextRetryAt ? `(${Math.max(0, Math.round((s.nextRetryAt - Date.now()) / 1000))}s)` : ""}`
                     : s.state === "parked"
                       ? "parked, 5× failed"
@@ -568,6 +574,16 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
                             ? "untrusted"
                             : "not installed"}
                 </small>
+                {s.trustStale && (
+                  <small className="flex items-start gap-1 text-caption leading-4 text-danger">
+                    <Warning
+                      size={11}
+                      aria-hidden
+                      className="mt-0.5 shrink-0"
+                    />{" "}
+                    declaration (command/args) no longer matches what you trusted
+                  </small>
+                )}
                 {s.lastError && s.state !== "connected" && (
                   <small className="flex items-start gap-1 text-caption leading-4 text-danger">
                     <Warning

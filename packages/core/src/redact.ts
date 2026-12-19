@@ -1,4 +1,4 @@
-// @yuika/core, redaction secrets (, pola `redact` Hermes): nilai yang
+// @yuika/core, redaction secrets (pola `redact` Hermes): nilai yang
 // terlihat seperti kunci/token RAHASIA disamarkan SEBELUM masuk konteks agent
 // (tool result → history → dikirim ke provider). Fail-closed: ragu-ragu →
 // redact; teks normal tidak boleh berubah.
@@ -23,13 +23,33 @@ const TOKEN_PATTERNS: Array<{ re: RegExp; label: string }> = [
 ];
 
 // Assignment eksplisit: KEY=… / "secret": …, nama rahasia jelas, nilai panjang.
+// P1-QUA-4: (1) nilai ber-quote ganda boleh MENGANDUNG SPASI (dulu
+// `[^"]{8,}` berhenti di spasi pertama → "password": "my long secret 123"
+// bocor kata sisanya); (2) nama kunci menerima PREFIX (DB_PASSWORD,
+// OPENAI_API_KEY — dulu \b gagal karena `_` word-char). Quote pembuka/penutup
+// dipertahankan supaya bentuk JSON tetap valid. Bentuk ter-escape (\"password\")
+// hanya muncul pasca-JSON.stringify — redaksi berjalan SEBELUM stringify di
+// jalur tool result, dan token bentuk-baku tetap tertangkap TOKEN_PATTERNS
+// dalam bentuk apa pun.
 const ASSIGN_RE =
-  /\b(api[_-]?key|apikey|secret|client[_-]?secret|access[_-]?token|auth[_-]?token|refresh[_-]?token|password|passwd)\b(["']?\s*[=:]\s*["']?)([^\s"']{8,})/gi;
+  /\b((?:[A-Za-z0-9]+[_-])?(?:api[_-]?key|apikey|secret|client[_-]?secret|access[_-]?token|auth[_-]?token|refresh[_-]?token|password|passwd))\b(["']?\s*[=:]\s*["']?)(?:"([^"\n]{8,})"|'([^'\n]{8,})'|([^\s"'\n]{8,}))/gi;
 
-/** Samarkan nilai rahasia di teks bebas. Idempotent (REDACTED tidak diubah lagi). */
+/** Samarkan nilai rahasia di teks bebas. Idempotent (REDACTED tidak diubah lagi).
+ *  Varian terenkoder yang DIKENALI: nilai vault aktif (plain/base64/base64url/
+ *  urlencode) di-redact oleh redactActive (vault/redact.ts) SETELAH fungsi ini;
+ *  nilai ber-quote dengan spasi ditangkap penuh sejak P1-QUA-4. Batas jujur:
+ *  secret TAK DIKETAHUI yang di-encode base64 TANPA nama-kunci di dekatnya,
+ *  atau token yang terpotong multi-baris, tidak bisa dideteksi pola bentuk-baku
+ *  (butuh konteks) — lapisan pertahanan berikutnya adalah vault + approval. */
 export function redactSecrets(input: string): string {
   let out = input;
   for (const { re } of TOKEN_PATTERNS) out = out.replace(re, REDACTED);
-  out = out.replace(ASSIGN_RE, (_m, name: string, sep: string) => `${name}${sep}${REDACTED}`);
+  out = out.replace(
+    ASSIGN_RE,
+    (_m, name: string, sep: string, dq: string | undefined, sq: string | undefined, _bare: string | undefined) => {
+      const q = dq !== undefined ? '"' : sq !== undefined ? "'" : "";
+      return `${name}${sep}${q}${REDACTED}${q}`;
+    },
+  );
   return out;
 }

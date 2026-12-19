@@ -64,7 +64,7 @@ import { buildProjectDashboard, scanProjectSignals } from "./project/dashboard.j
 import { WorkshopManager } from "./workshop/manager.js";
 import { WorkshopStore } from "./workshop/store.js";
 import type { ModelPrice } from "@yuika/contracts";
-import { loadTrust, trustOf, upsertTrust } from "./mcp/trust.js";
+import { loadTrust, trustOf, upsertTrust, pinForServer, pinMatches } from "./mcp/trust.js";
 import { appendUserPreferenceNote } from "./memory/usermd.js";
 import { memoryPromptSection, readMemory, saveMemory } from "./memory/manager.js";
 import { registerMemoryTools } from "./tools/memory-tools.js";
@@ -394,6 +394,9 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
   const admission = new AdmissionControl(usageLedger, modelPricesFile, budgetFile);
   const onMcpCall = (info: McpCallInfo) => mcpAudit.log(info);
   let mcpConfig: McpRegistry | null = null;
+  // P2-QUA-4: salinan PRE-substitusi (placeholder {workspace} apa adanya) —
+  // dipakai menghitung pin trust supaya hash stabil lintas mesin/path.
+  let mcpRawConfig: McpRegistry | null = null;
   const reloadMcpConfig = (): McpRegistry | null => {
     // Base (mcp.json, layer image) ∪ overlay user (workspace/mcp.user.json,
     // volume persist): instalasi + token user selamat lintas redeploy.
@@ -403,6 +406,7 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
         : null;
     const merged = mergeMcpConfig(base, readUserConfig(paths.workspacePath));
     if (!base && Object.keys(merged.mcpServers).length === 0) return null;
+    mcpRawConfig = merged; // simpan raw SEBELUM substitusi
     for (const cfg of Object.values(merged.mcpServers)) {
       cfg.args = cfg.args?.map((a) => a.replaceAll("{workspace}", paths.workspacePath));
     }
@@ -435,6 +439,7 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
     return [...names].sort().map((name) => {
       const entry = trustOf(trust, name);
       const conn = mcpConns.get(name);
+      const raw = mcpRawConfig?.mcpServers[name];
       return {
         name,
         declared: Boolean(mcpConfig?.mcpServers[name]),
@@ -446,6 +451,7 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
         state: conn?.state ?? "off",
         lastError: conn?.lastError ?? null,
         nextRetryAt: conn?.nextRetryAt ?? null,
+        trustStale: Boolean(entry?.trusted && !pinMatches(entry, raw)), // P2-QUA-4
       };
     });
   }
@@ -503,6 +509,17 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
     if (!cfg) throw new Error(`server MCP tidak dideklarasikan di mcp.json: ${name}`);
     const entry = trustOf(trustConfig(), name);
     if (!entry?.trusted) throw new Error(`server MCP belum di-trust: ${name}`);
+    // P2-QUA-4 (pin TOFU): server berubah pasca-trust (command/args/sandbox
+    // beda) → fail-closed: TOLAK koneksi, minta trust ulang. Entri lama tanpa
+    // pin (sebelum fitur ini) tetap boleh — pin ditulis saat trust berikutnya.
+    const raw = mcpRawConfig?.mcpServers[name];
+    if (!pinMatches(entry, raw)) {
+      const e = new Error(
+        `server MCP '${name}' BERUBAH sejak di-trust (command/args beda) — buka panel MCP dan trust ulang (pin lama ${entry.pinned?.hash.slice(0, 8)}… → baru ${raw ? pinForServer(raw).hash.slice(0, 8) : "-"}…)`,
+      );
+      e.name = "McpTrustStaleError";
+      throw e;
+    }
     const conn = await connectMcpServer(name, cfg, {
       denyTools: entry.denyTools,
       onCall: onMcpCall,
@@ -531,6 +548,12 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
   for (const name of Object.keys(mcpConfig?.mcpServers ?? {})) {
     void connectMcp(name).catch((e: unknown) => {
       const msg = e instanceof Error ? e.message : String(e);
+      // P2-QUA-4: trust stale = kondisi PERMANEN sampai user trust ulang —
+      // jangan buang-buang cycle retry backoff.
+      if (e instanceof Error && e.name === "McpTrustStaleError") {
+        moduleLogger("mcp").warn({ server: name }, `trust stale: ${msg}`);
+        return;
+      }
       moduleLogger("mcp").warn({ server: name }, `startup connect gagal: ${msg}`);
       scheduleMcpRetry(name, msg);
     });
@@ -1392,12 +1415,17 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
       await disconnectMcp(name); // drop any stale (parked) entry first
       await connectMcp(name);
     },
-    /** Ubah trust (upsert file) → connect/disconnect/re-register handler deny baru. */
+    /** Ubah trust (upsert file) → connect/disconnect/re-register handler deny baru.
+     *  P2-QUA-4: trust = TULIS PIN identitas server (config raw pre-substitusi). */
     setMcpTrust: async (input: { server: string; trusted: boolean; denyTools: string[] }) => {
       if (input.trusted && !mcpConfig?.mcpServers[input.server]) {
         throw new Error(`server MCP tidak dideklarasikan di mcp.json: ${input.server}`);
       }
-      upsertTrust(paths.workspacePath, input);
+      const raw = mcpRawConfig?.mcpServers[input.server];
+      upsertTrust(paths.workspacePath, {
+        ...input,
+        ...(input.trusted && raw ? { pinned: pinForServer(raw) } : {}),
+      });
       await disconnectMcp(input.server); // untrust / deny baru → re-register handler
       if (input.trusted) await connectMcp(input.server);
       return trustOf(trustConfig(), input.server)!;

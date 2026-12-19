@@ -1630,3 +1630,12 @@ Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catat
 - Fix diagram label <=120 (user hit) - limit toleran + skill guidance.
 - Angka: core 639 test (101→111 file), e2e 3/3, web build OK.
 
+
+## Batch Q2 - redaksi terenkoder + pin TOFU MCP
+
+- ASSIGN_RE: quoted-spaced penuh + prefix DB_/OPENAI_ (dua lubang nyata).
+- 8 test matriks (env/json/escaped/PEM/vault-aktif base64-varian).
+- TOFU pin: trust menyimpan identitas server; berubah = fail-closed tanpa
+  retry; panel menandai trustStale; legacy tanpa pin aman.
+- core 655 test; typecheck 6/6; web build OK.
+

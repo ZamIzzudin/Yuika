@@ -8,6 +8,16 @@ export const McpTrustEntry = z.object({
   trusted: z.boolean().default(false),
   /** Nama tool (tanpa prefix `mcp__<srv>__`) yang DILARANG dipanggil di workspace. */
   denyTools: z.array(z.string()).default([]),
+  /** P2-QUA-4 (TOFU pin): identitas server SAAT di-trust (command + args +
+   *  sandbox, pre-substitusi {workspace}). Bila deklarasi mcp.json berubah
+   *  → koneksi DITOLAK fail-closed sampai user trust ulang. Entri lama tanpa
+   *  pin tetap boleh connect (pin ditulis saat trust berikutnya). */
+  pinned: z
+    .object({
+      command: z.string().min(1),
+      hash: z.string().min(8).max(64),
+    })
+    .optional(),
 });
 export type McpTrustEntry = z.infer<typeof McpTrustEntry>;
 
@@ -29,6 +39,8 @@ export const McpServerStatus = z.object({
   state: z.enum(["connected", "reconnecting", "parked", "off"]).default("off"),
   lastError: z.string().nullable().default(null),
   nextRetryAt: z.number().nullable().default(null),
+  /** P2-QUA-4: server berubah sejak di-trust (pin mismatch) → minta trust ulang. */
+  trustStale: z.boolean().default(false),
 });
 export type McpServerStatus = z.infer<typeof McpServerStatus>;
 

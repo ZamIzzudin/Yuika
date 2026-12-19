@@ -169,7 +169,7 @@ Urutan = prioritas, bukan urutan pengerjaan mutlak (lihat §4).
   19,7 dtk hampir pasti full sleep) dengan fake timers / clock injectable.
   **Selesai bila**: suite core < 10 dtk di CI dan 0 test gagal saat mesin
   lambat (simulasi: jalankan dengan load buatan).
-- [ ] **P1-QUA-4** Hardening redaksi · _S · 0,5d_ → tambah test kasus
+- [x] **P1-QUA-4** ✅ Q2 — ASSIGN_RE quote-spasi + prefix; test matriks 8 kasus terenkoder; batas jujur terdokumentasi di redact.ts. Hardening redaksi · _S · 0,5d_ → tambah test kasus
   terenkoder untuk `redact.ts`: secret dalam base64, JSON-escape
   (`\"sk-…\"`), terpotong multi-baris, di dalam args tool `_raw`, di stdout
   tool. Regex sederhana bocor di kasus ini — lebih baik ketahuan di test
@@ -206,7 +206,7 @@ Urutan = prioritas, bukan urutan pengerjaan mutlak (lihat §4).
   portal/relay/mobile/desktop, dan di mana state hidup (tabel ala
   PLAN-RESET-DATA §1 sudah bagus — angkat & perbarui). Untuk "future you"
   6 bulan lagi dan calon kontributor.
-- [ ] **P2-QUA-4** Pin MCP saat TOFU · _S · 0,5d_ → saat server pertama kali
+- [x] **P2-QUA-4** ✅ Q2 — pin saat trust, mismatch = fail-closed + status trustStale + tanpa retry sia-sia; test pin deterministik & runtime. Pin MCP saat TOFU · _S · 0,5d_ → saat server pertama kali
   dipercaya (`mcp/client.ts` trust gate), catat juga identitas perintah/
   paket (command + hash versi). Kalau berubah → status kembali untrusted,
   minta trust ulang. Menutup celah "server diam-diam diganti" dengan biaya

@@ -2793,3 +2793,36 @@ kalimat panjang taruh di text node'.
 Regresi: typecheck 6/6; core vitest 639 passed (111 file); web build
 rm -rf .next OK; e2e persona-studio + smoke + chat-slash 3/3; biome 0
 error; boundary checker hijau.
+
+## Q2 - P1-QUA-4 (redaksi) + P2-QUA-4 (TOFU pin MCP)
+
+P1-QUA-4 (hardening redaksi):
+- ASSIGN_RE diperbaiki dua lubang nyata: (1) nilai ber-quote dengan SPASI
+  berhenti di spasi pertama ("password": "my long secret 123" bocor kata
+  sisanya) - kini ditangkap penuh, quote dipertahankan (JSON tetap valid);
+  (2) nama kunci ber-PREFIX (DB_PASSWORD, OPENAI_API_KEY) tak cocok karena
+   vs underscore - kini prefix [A-Za-z0-9]+[_-] opsional.
+- Matriks test 8 kasus baru: .env multi-baris, JSON nested, token dalam
+  teks ter-escape JSON.stringify, PEM multi-baris, kombinasi dua lapis
+  (redactSecrets + redactActive base64/base64url/urlencode nilai vault
+  aktif), no-false-positive teks normal.
+- Batas jujur terdokumentasi di redact.ts: secret tak-diketahui yang
+  base64 TANPA nama-kunci, dan token terpotong multi-baris, tak tertangkap
+  pola (butuh konteks) - pertahanan berikutnya vault + approval.
+
+P2-QUA-4 (pin TOFU MCP):
+- McpTrustEntry.pinned { command, hash } (sha256 kanonik command+args+
+  sandbox, PRE-substitusi {workspace} supaya stabil lintas mesin; env
+  tidak ikut - ganti token vault bukan ganti biner).
+- setMcpTrust menulis pin saat trust; connectMcp memverifikasi - beda =
+  McpTrustStaleError fail-closed (koneksi ditolak, TANPA retry backoff
+  sia-sia karena kondisi permanen sampai trust ulang).
+- runtime menyimpan mcpRawConfig (pre-substitusi) khusus pin.
+- Panel MCP: dot merah + 'server changed since trusted, re-trust
+  required' (status.trustStale); entri legacy tanpa pin tetap connect
+  (tidak dikunci keluar pasca-upgrade).
+- Test: pin deterministik/stabil, mismatch ditolak + state off +
+  retryConnect reject, trust ulang menulis pin baru, legacy aman.
+
+Regresi: typecheck 6/6; core vitest 655 test (112 file, +16); web
+build rm -rf .next OK.

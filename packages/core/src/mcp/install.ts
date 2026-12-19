@@ -128,5 +128,6 @@ export function statusOfDecl(name: string, _decl: McpServerConfig): McpServerSta
     state: "off" as const,
     lastError: null,
     nextRetryAt: null,
+    trustStale: false,
   };
 }
