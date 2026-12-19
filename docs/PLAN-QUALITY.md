@@ -158,13 +158,13 @@ Urutan = prioritas, bukan urutan pengerjaan mutlak (lihat §4).
   persona membuat CI merah; skor per persona terlihat di satu file tren.
   Urutan persona: Scholar (output paling terukur) → Scribe → Coder → Analyst.
   Konductor/qa menyusul (butuh golden task multi-langkah).
-- [ ] **P1-QUA-2** Load test sebagai gerbang rilis · _B · 1d_ → jalankan
+- [x] **P1-QUA-2** ✅ Q3 — gate + trend log + runbook; baseline 2026-12-19 FAIL (p95 2.37s @ 100 sesi, dev) → item optimasi turn-start TERBUKA sebelum rilis berikut (gerbang bekerja). Load test sebagai gerbang rilis · _B · 1d_ → jalankan
   `scripts/load-test.mjs` (stack lokal + mock provider) sebelum tiap release
   tag; catat p50/p95/p99 turn-start + turn-total ke satu file log tren
   (`docs` atau `benchmarks/`). **Selesai bila**: ada angka historis per rilis
   dan target p95 turn-start < 2 dtk @ 100 sesi jadi gerbang eksplisit
   (gagal = rilis ditunda, sama seperti gerbang audit CI).
-- [ ] **P1-QUA-3** Test timing → fake timers · _B · 1–2d_ → ganti sleep nyata
+- [~] **P1-QUA-3** ⚙ Q3 parsial — flake tuntas (waitFor 5s, full-parallel 655/655); sisanya real-sleep suite emulator/screen butuh clock injeksi produksi + target <10s belum tercapai (93 dtk kerja). Item lanjutan Q-late. Test timing → fake timers · _B · 1–2d_ → ganti sleep nyata
   di test retry/backoff/dispose (8 test gagal di bawah beban; workflow-engine
   19,7 dtk hampir pasti full sleep) dengan fake timers / clock injectable.
   **Selesai bila**: suite core < 10 dtk di CI dan 0 test gagal saat mesin
@@ -226,7 +226,7 @@ Urutan = prioritas, bukan urutan pengerjaan mutlak (lihat §4).
 - [x] **P3-QUA-3** ✅ Q1 — vendor/xlsx-0.20.3.tgz (sha512 identik), file: dep, lepas CDN. Vendor `xlsx` · _S · 0,25d_ → simpan tarball sheetjs di
   repo (atau mirror internal); lockfile sudah mem-pin URL+integrity, ini
   hanya melepaskan dependensi availability CDN pihak ketiga.
-- [ ] **P3-QUA-4** Ritual uji restore · _S · 0,25d_ → script kecil: restore
+- [x] **P3-QUA-4** ✅ Q3 — scripts/restore-verify.mjs (alur penuh, exit-code verdict) + benchmarks/restore-log.md; baseline PASS. Ritual uji restore · _S · 0,25d_ → script kecil: restore
   bundle contoh ke workspace kosong lalu boot + smoke (`docker-compose.
   smoke.yml` sudah ada, gunakan). Jalankan tiap rilis mayor, catat hasil.
   **Selesai bila**: restore terbukti jalan minimal sekali per rilis mayor

@@ -1,6 +1,11 @@
 // D144: unit test one-click setup emulator — mesin step job (deps stub,
 // tanpa download sungguhan) + status lingkungan lewat env fake.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// P1-QUA-3: vi.waitFor default 1s timpang saat suite penuh berjalan paralel
+// (beban mesin tinggi → 8 test flake). Helper: 5s + polling rapat.
+const waitFor = (fn: () => void | Promise<void>, opts?: { timeout: number; interval?: number }) =>
+  vi.waitFor(fn, opts ?? { timeout: 5_000, interval: 25 });
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -61,7 +66,7 @@ describe("emulator setup (D144)", () => {
     // verify step memanggil emulatorEnvStatus (adb fake + avd fake).
     // timeout 5 dtk (D162): worker penuh 111 file bisa menunda spawn fake-adb
     // melewati default 1 dtk → flake, bukan regresi.
-    await vi.waitFor(() => expect(m.getEmulatorSetup()?.running).toBe(false), { timeout: 5_000 });
+    await waitFor(() => expect(m.getEmulatorSetup()?.running).toBe(false), { timeout: 5_000 });
     const job = m.getEmulatorSetup()!;
     expect(job.error).toBeNull();
     for (const s of job.steps) expect(s.status).toBe("ok");
@@ -76,7 +81,7 @@ describe("emulator setup (D144)", () => {
         throw new Error("install JDK 17 manually, then run setup again");
       },
     });
-    await vi.waitFor(() => expect(m.getEmulatorSetup()?.running).toBe(false));
+    await waitFor(() => expect(m.getEmulatorSetup()?.running).toBe(false));
     const job = m.getEmulatorSetup()!;
     expect(job.steps.find((s) => s.id === "java")?.status).toBe("fail");
     expect(job.error).toContain("JDK");
@@ -98,7 +103,7 @@ describe("emulator setup (D144)", () => {
     expect(r2.ok).toBe(false);
     expect(r2.already).toBe(true);
     release();
-    await vi.waitFor(() => expect(m.getEmulatorSetup()?.running).toBe(false));
+    await waitFor(() => expect(m.getEmulatorSetup()?.running).toBe(false));
   });
 
   it("job: cancel menghentikan job dengan error 'cancelled'", async () => {

@@ -1,6 +1,11 @@
 // D168: Go toolchain server-side — parse manifest, install root-free,
 // job setup (deps ter-inject, tanpa network), toolchainEnv parity.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// P1-QUA-3: vi.waitFor default 1s timpang saat suite penuh berjalan paralel
+// (beban mesin tinggi → 8 test flake). Helper: 5s + polling rapat.
+const waitFor = (fn: () => void | Promise<void>, opts?: { timeout: number; interval?: number }) =>
+  vi.waitFor(fn, opts ?? { timeout: 5_000, interval: 25 });
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -157,7 +162,7 @@ describe("go sdk (D168)", () => {
       verify: async () => true,
     });
     expect(first.ok).toBe(true);
-    await vi.waitFor(() => {
+    await waitFor(() => {
       const j = mod.getGoSetup();
       expect(j?.running).toBe(false);
       expect(j?.error).toBeNull();
@@ -179,7 +184,7 @@ describe("go sdk (D168)", () => {
       },
       verify: async () => true,
     });
-    await vi.waitFor(() => {
+    await waitFor(() => {
       const j = mod.getGoSetup();
       expect(j?.running).toBe(false);
       expect(j?.error).toMatch(/tar exploded/);

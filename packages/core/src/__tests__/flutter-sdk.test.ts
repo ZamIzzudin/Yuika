@@ -1,6 +1,11 @@
 // D154: Flutter SDK server-side — manifest parse, install root-free,
 // dan job setup (deps ter-inject, tanpa network).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// P1-QUA-3: vi.waitFor default 1s timpang saat suite penuh berjalan paralel
+// (beban mesin tinggi → 8 test flake). Helper: 5s + polling rapat.
+const waitFor = (fn: () => void | Promise<void>, opts?: { timeout: number; interval?: number }) =>
+  vi.waitFor(fn, opts ?? { timeout: 5_000, interval: 25 });
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -156,7 +161,7 @@ describe("flutter sdk (D154)", () => {
     expect(start.ok).toBe(true);
     // Job kedua saat berjalan → ditolak.
     expect(mod.startFlutterSetup()).toEqual({ ok: false, already: true });
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(mod.getFlutterSetup()?.running).toBe(false);
     });
     const job = mod.getFlutterSetup()!;
@@ -182,7 +187,7 @@ describe("flutter sdk (D154)", () => {
       },
       runVerify: async () => true,
     });
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(mod.getFlutterSetup()?.error).toBeTruthy();
     });
     const job = mod.getFlutterSetup()!;

@@ -1639,3 +1639,12 @@ Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catat
   retry; panel menandai trustStale; legacy tanpa pin aman.
 - core 655 test; typecheck 6/6; web build OK.
 
+
+## Batch Q3 - load gate + restore ritual + flake fix
+
+- Load gate: trend log + runbook + baseline DIJALANKAN (p95 2.37s FAIL
+  di dev - temuan nyata, item optimasi terbuka).
+- restore-verify.mjs: alur restore penuh terbukti PASS (baseline
+  tercatat).
+- vi.waitFor 5s di 6 file: full-suite parallel 655/655 hijau.
+

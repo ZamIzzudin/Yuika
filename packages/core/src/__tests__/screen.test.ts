@@ -3,6 +3,11 @@
 // via probe SCR-0), tools browser_* end-to-end, takeover pending, dan guard
 // eksklusi .yuika dari Files (SCR-3).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// P1-QUA-3: vi.waitFor default 1s timpang saat suite penuh berjalan paralel
+// (beban mesin tinggi → 8 test flake). Helper: 5s + polling rapat.
+const waitFor = (fn: () => void | Promise<void>, opts?: { timeout: number; interval?: number }) =>
+  vi.waitFor(fn, opts ?? { timeout: 5_000, interval: 25 });
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -130,7 +135,7 @@ describe.skipIf(!browserAvailable())("SCR manager (real browser)", () => {
     let frameData: string | null = null;
     const sub = subscribeScreen(key, (f) => { frameData = f.data; }, () => undefined);
     expect(sub).not.toBeNull();
-    await vi.waitFor(() => expect(frameData).not.toBeNull(), { timeout: 25_000 });
+    await waitFor(() => expect(frameData).not.toBeNull(), { timeout: 25_000 });
 
     // navigate ke halaman test deterministik
     const nav = await screenNavigate(key, PERSONA, PAGE);
@@ -149,7 +154,7 @@ describe.skipIf(!browserAvailable())("SCR manager (real browser)", () => {
     await screenClick(key, PERSONA, snap.items[inputRef!]!.x, snap.items[inputRef!]!.y);
     await screenType(key, PERSONA, "kucing");
     await screenClick(key, PERSONA, snap.items[btnRef!]!.x, snap.items[btnRef!]!.y);
-    await vi.waitFor(async () => {
+    await waitFor(async () => {
       const s2 = await screenSnapshot(key);
       expect(s2.items.find((i) => i.tag === "button")?.name).toContain("clicked-kucing");
     }, { timeout: 5_000 });
@@ -181,7 +186,7 @@ describe.skipIf(!browserAvailable())("SCR manager (real browser)", () => {
     const events: { type: string; requestId?: string }[] = [];
     const c: ToolContext = { ...ctx(), emit: (d) => events.push(d as { type: string }) };
     const p = registry.dispatch("request_takeover", { reason: "need to finish the form" }, c);
-    await vi.waitFor(() => expect(listPendingTakeovers(key).length).toBe(1));
+    await waitFor(() => expect(listPendingTakeovers(key).length).toBe(1));
     const req = listPendingTakeovers(key)[0]!;
     expect(events.at(-1)?.type).toBe("takeover.requested");
 
@@ -200,7 +205,7 @@ describe.skipIf(!browserAvailable())("SCR manager (real browser)", () => {
 
     // deny
     const p1 = registry.dispatch("request_takeover", { reason: "r1" }, ctx());
-    await vi.waitFor(() => expect(listPendingTakeovers(key).length).toBe(1));
+    await waitFor(() => expect(listPendingTakeovers(key).length).toBe(1));
     resolveTakeover(listPendingTakeovers(key)[0]!.requestId, false);
     const r1 = await p1;
     expect(r1.isError).toBe(true);
@@ -228,7 +233,7 @@ describe.skipIf(!browserAvailable())("SCR manager (real browser)", () => {
     await ensureScreen(dir, PROJECT, PERSONA);
     const key = screenKey(PROJECT, PERSONA);
     expect(getScreenState(key)).toBeDefined();
-    await vi.waitFor(() => expect(getScreenState(key)).toBeUndefined(), { timeout: 5_000 });
+    await waitFor(() => expect(getScreenState(key)).toBeUndefined(), { timeout: 5_000 });
   }, 30_000);
 
  // ── fill_login ─────────────────────────────────────────────
@@ -245,7 +250,7 @@ describe.skipIf(!browserAvailable())("SCR manager (real browser)", () => {
     const c: ToolContext = { ...ctx(), emit: (d) => events.push(d as { type: string }) };
     const p = registry.dispatch("request_login", { origin: ORIGIN }, c);
     // kartu aktif → jawab seperti REST (fill + submit)
-    await vi.waitFor(() => expect(listPendingLogins()).toHaveLength(1), { timeout: 3_000 });
+    await waitFor(() => expect(listPendingLogins()).toHaveLength(1), { timeout: 3_000 });
     const req = listPendingLogins()[0]!;
     expect(req.origin).toBe(ORIGIN);
     expect(await resolveLogin(req.requestId, { user: "tester", pass: "s3cret-value", save: false, submit: true })).toBe(true);

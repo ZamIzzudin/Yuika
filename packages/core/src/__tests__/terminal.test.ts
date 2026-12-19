@@ -1,6 +1,11 @@
 // TerminalManager + tool `terminal`, sesi shared user & agent.
 // Shell deterministik via fixture echo-shell.mjs (YUI_TERMINAL_CMD).
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// P1-QUA-3: vi.waitFor default 1s timpang saat suite penuh berjalan paralel
+// (beban mesin tinggi → 8 test flake). Helper: 5s + polling rapat.
+const waitFor = (fn: () => void | Promise<void>, opts?: { timeout: number; interval?: number }) =>
+  vi.waitFor(fn, opts ?? { timeout: 5_000, interval: 25 });
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -109,7 +114,7 @@ describe("TerminalManager", () => {
     const sub = tm.subscribe(info.id, (c) => (live += c));
     expect(sub?.replay).toContain("ECHO:satu"); // attach belakangan melihat riwayat
     tm.writeInput(info.id, "dua\n");
-    await vi.waitFor(() => expect(live).toContain("ECHO:dua"), { timeout: 3_000 });
+    await waitFor(() => expect(live).toContain("ECHO:dua"), { timeout: 3_000 });
     sub?.unsubscribe();
     expect(await tm.killSession(info.id)).toBe(true);
     expect(tm.getSession(info.id)).toBeUndefined();

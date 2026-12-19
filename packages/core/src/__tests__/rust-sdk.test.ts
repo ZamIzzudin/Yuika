@@ -2,6 +2,11 @@
 // root-free (RUSTUP_HOME/CARGO_HOME managed), job setup (deps ter-inject,
 // tanpa network), toolchainEnv parity.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// P1-QUA-3: vi.waitFor default 1s timpang saat suite penuh berjalan paralel
+// (beban mesin tinggi → 8 test flake). Helper: 5s + polling rapat.
+const waitFor = (fn: () => void | Promise<void>, opts?: { timeout: number; interval?: number }) =>
+  vi.waitFor(fn, opts ?? { timeout: 5_000, interval: 25 });
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -129,7 +134,7 @@ describe("rust sdk (D168)", () => {
       },
       verify: async () => true,
     });
-    await vi.waitFor(() => {
+    await waitFor(() => {
       const j = mod.getRustSetup();
       expect(j?.running).toBe(false);
       expect(j?.error).toBeNull();

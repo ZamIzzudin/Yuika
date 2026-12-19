@@ -2826,3 +2826,34 @@ P2-QUA-4 (pin TOFU MCP):
 
 Regresi: typecheck 6/6; core vitest 655 test (112 file, +16); web
 build rm -rf .next OK.
+
+## Q3 - P1-QUA-2 (load gate) + P3-QUA-4 (restore ritual) + P1-QUA-3 (parsial)
+
+P1-QUA-2 (load test jadi gerbang rilis):
+- benchmarks/load-trend.md: log tren per rilis (p50/p95/p99/wall +
+  mesin) + resep lengkap stack mock provider.
+- RUNBOOK-ALPHA: seksi 'Load gate rilis' - exit 2 = rilis DITUNDA.
+- Baseline pertama DIJALANKAN (bukan asumsi): 100 sesi paralel dev
+  Windows = p95 2.37s → GERBANG FAIL. Temuan jujur: optimasi jalur
+  turn-start (session create + SSE + appendMessage) jadi item terbuka
+  sebelum rilis berikut - persis fungsi gerbang.
+
+P3-QUA-4 (ritual uji restore):
+- scripts/restore-verify.mjs: alur PENUH (boot api sumber → seed marker
+  → unduh bundle + script restore → restore ke repo target kosong →
+  boot api hasil restore → smoke marker) - exit code = verdict.
+- benchmarks/restore-log.md: baris per rilis mayor; baseline PASS.
+- Catatan desain: bundle F2 = workspace + db project, TIDAK akun
+  (auth fresh pasca-restore; user portal sign-in ulang) - terdokumentasi.
+
+P1-QUA-3 (parsial, [~]):
+- Flake di bawah beban paralel penuh TUNTAS: vi.waitFor default 1s →
+  helper 5s + interval rapat di 6 file (screen/emulator-setup/golang/
+  flutter/terminal/rust); full suite default-parallel kini 655/655 hijau
+  (dulu 8 test flake).
+- Sisa jujur: suite emulator/screen (39.5 dtk total) pakai real sleep
+  yang mengukur cadence poll produksi (3-4 dtk per test, deterministik
+  tapi lambat) - butuh clock injeksi di produksi (YUI_EMU_POLL_MS dsb.)
+  sebelum bisa dipalsukan; target '< 10 dtk' belum tercapai (93 dtk
+  total kerja, wall ~47 dtk @ 2 worker). DiCatat sebagai item lanjutan
+  Q-late, bukan penghalang rilis.

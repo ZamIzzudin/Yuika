@@ -63,6 +63,19 @@ node scripts/load-test.mjs --url http://127.0.0.1:3391 --sessions 100
 ```
 Target beta: 100 sesi paralel, p95 turn-start < 2 dtk.
 
+### Load gate rilis (P1-QUA-2)
+Sebelum MENANDAI release tag: jalankan load test di atas; script exit 2 =
+rilis DITUNDA sampai lulus (gerbang eksplisit, sama kerasnya dengan
+npm audit). Catat hasilnya (p50/p95/p99/wall + mesin) ke
+`benchmarks/load-trend.md` - satu baris per rilis. Resep lengkap stack
+mock ada di file itu. Status terkini: baseline 2026-12-19 FAIL (p95
+2.37s di dev Windows) - optimasi turn-start masih item terbuka.
+### Ritual restore backup (P3-QUA-4)
+Tiap rilis mayor: jalankan `scripts/restore-verify.mjs` (restore bundle
+contoh ke workspace kosong + boot api + smoke minimal), catat hasil di
+`benchmarks/restore-log.md`. Janji "run, confirm, done" hanya sah bila
+terbukti minimal sekali per rilis mayor.
+
 ## Known issues (alpha)
 
 | Gejala | Status | Kerja sementara |
