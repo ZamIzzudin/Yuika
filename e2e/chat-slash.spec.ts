@@ -30,9 +30,10 @@ test("D130: slash suggestion skill + pemanggilan via /slug", async ({ page, requ
   await expect(box.getByRole("option").first()).toBeVisible();
   expect(await box.getByRole("option").count()).toBeGreaterThanOrEqual(5); // Picasso: 14 skill bundled
   // baris memuat slug mono + judul manusiawi + deskripsi singkat
+  // (D172: diagram-maker kini skill bundled pertama semua persona)
   const row = box.getByRole("option").first();
-  await expect(row).toContainText("/design-system-basics");
-  await expect(row).toContainText("Design System Basics");
+  await expect(row).toContainText("/diagram-maker");
+  await expect(row).toContainText("Diagram Maker");
 
   // 2. filter "/design-canvas" → tinggal design-canvas-basics
   await ta.type("design-canvas");

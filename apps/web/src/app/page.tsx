@@ -47,6 +47,7 @@ import { Dot, StateChip, TabPills } from "@/components/ui";
 import { toastErr, toastOk } from "@/components/ui/toast";
 import { useWorkflowRun } from "@/components/useWorkflowRun";
 import type {
+  FileNode,
   PersonaInfo,
   PersonaState,
   ProjectInfo,
@@ -212,6 +213,12 @@ export default function Home() {
     );
   }, []);
   const [mainTab, setMainTab] = useState<WorkspaceTab>("chat");
+  // D172: tab Diagram muncul saat file .diagram.json ada di project (poll
+  // tree ringan 4s; persona menulis file mid-sesion). diagramPath = file
+  // yang diminta lewat klik di tab Files; diagramRev naik saat isi berubah.
+  const [hasDiagrams, setHasDiagrams] = useState(false);
+  const [diagramPath, setDiagramPath] = useState<string | null>(null);
+  const [diagramRev, setDiagramRev] = useState(0);
   // Menu auto-close (fix test user #6): dropdown header persona + Sessions.
   const personaMenu = useMenuAutoClose<HTMLDetailsElement>();
   const sessionsMenu = useMenuAutoClose<HTMLDetailsElement>();
@@ -1005,6 +1012,46 @@ export default function Home() {
     return () => window.removeEventListener("yui:roster-changed", h);
   }, [activeProjectId, loadRoster]);
 
+  // D172: scan file tree project utk .diagram.json (tab Diagram gating).
+  // Poll 4s ringan — file diagram baru hasil diagram_write persona
+  // langsung menampilkan tab; rev naik → DiagramTab refresh isi.
+  useEffect(() => {
+    if (!activeProjectId) {
+      setHasDiagrams(false);
+      setDiagramPath(null);
+      return;
+    }
+    let alive = true;
+    const scan = async () => {
+      try {
+        const r = await authFetch(apiUrl(`/api/projects/${activeProjectId}/files`));
+        if (!r.ok || !alive) return;
+        const j = (await r.json()) as { tree: FileNode[] };
+        let found = 0;
+        const walk = (nodes: FileNode[] | undefined): void => {
+          for (const n of nodes ?? []) {
+            if (n.dir) walk(n.children);
+            else if (n.relPath.toLowerCase().endsWith(".diagram.json")) found++;
+          }
+        };
+        walk(j.tree);
+        if (!alive) return;
+        setHasDiagrams((prev) => {
+          if (found > 0 && !prev) setDiagramRev((v) => v + 1); // file baru muncul
+          return found > 0;
+        });
+      } catch {
+        /* poll berikutnya */
+      }
+    };
+    void scan();
+    const t = setInterval(() => void scan(), 4000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [activeProjectId]);
+
   // Klien kedua (remote desktop / tab browser lain) mengubah data di host →
   // begitu window aktif lagi, tarik ulang daftar project, sesi project aktif,
   // dan roster. Sesi yang sedang terbuka sudah di-cover resync SSE (fokus).
@@ -1173,6 +1220,8 @@ export default function Home() {
   const activeId = active?.id ?? "";
   const showTerminalTab = activeId === "yui-coder" || activeId === "yui-operator";
   const showDesignTab = activeId === "yui-designer";
+  // D172: tab Diagram tidak terikat persona (SEMUA persona menulis diagram).
+  const showDiagramTab = hasDiagrams;
   const showTaskTab = activeId === "yui-planner" || activeId === "yui-conductor";
   const showTeamTab =
     activeId === "yui-conductor" || activeId === "yui-planner" || activeId === "yui-operator";
@@ -1180,11 +1229,12 @@ export default function Home() {
     const gate: Partial<Record<WorkspaceTab, boolean>> = {
       terminal: showTerminalTab,
       design: showDesignTab,
+      diagram: showDiagramTab,
       board: showTaskTab,
       team: showTeamTab,
     };
     if (mainTab in gate && !gate[mainTab as WorkspaceTab]) setMainTab("chat");
-  }, [mainTab, showTerminalTab, showDesignTab, showTaskTab, showTeamTab]);
+  }, [mainTab, showTerminalTab, showDesignTab, showDiagramTab, showTaskTab, showTeamTab]);
 
   async function send(text: string) {
     if (!sessionId) return;
@@ -1626,6 +1676,7 @@ export default function Home() {
                                   ]
                                 : []),
                               { id: "files", label: "Files" },
+                              ...(showDiagramTab ? [{ id: "diagram", label: "Diagram" }] : []),
                               ...(showTaskTab ? [{ id: "board", label: "Task" }] : []),
                               ...(showDesignTab ? [{ id: "design", label: "Design" }] : []),
                               ...(showTerminalTab
@@ -1926,6 +1977,12 @@ export default function Home() {
                             activeTab={mainTab}
                             rev={taskRev}
                             onDesignAttach={attachDesignToChat}
+                            diagramPath={diagramPath}
+                            diagramRev={diagramRev}
+                            onOpenDiagram={(path) => {
+                              setDiagramPath(path);
+                              setMainTab("diagram");
+                            }}
                             onProjectUpdated={() => void loadProjects()}
                             onDeleted={(pid) => {
                               // Deleted from Config: refresh the list; if the active scope was

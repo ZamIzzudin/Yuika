@@ -1,0 +1,176 @@
+// E2E D172: Diagram Maker — file .diagram.json yang ditulis persona
+// (diagram_write) memunculkan tab Diagram, canvas read-only merender
+// node (chart bar = pixel accent), export PNG mengunduh, dan klik file
+// diagram di tab Files membuka tab Diagram (bukan viewer teks).
+// Seed file langsung ke workspace project (pola files-tree) TANPA sesi —
+// tab Diagram tidak terikat persona (gating = file ada di project).
+import { expect, test } from "@playwright/test";
+import fs from "node:fs";
+import path from "node:path";
+
+const WS = "e2e/.tmp/ws";
+
+const doc = {
+  format: "yui-diagram",
+  version: 1,
+  title: "TTS landscape",
+  size: { w: 1200, h: 700 },
+  nodes: [
+    { id: "kpi", type: "metric", x: 40, y: 40, w: 220, h: 120, value: "3.4x", label: "market growth", delta: "+240%" },
+    { id: "bar", type: "chart", x: 300, y: 40, w: 420, h: 260, title: "Vendor share", chartKind: "bar", categories: ["A", "B", "C", "D"], series: [{ name: "share", values: [12, 30, 8, 22] }] },
+    { id: "txt", type: "text", x: 40, y: 200, w: 220, h: 120, title: "Takeaway", text: "On-device TTS rising fast across vendors." },
+    { id: "go", type: "shape", x: 800, y: 80, w: 160, h: 90, shapeKind: "diamond", label: "build or buy" },
+  ],
+  edges: [
+    { from: "kpi", to: "go", label: "implies" },
+    { from: "txt", to: "go", kind: "dashed" },
+  ],
+};
+
+test("D172: tab Diagram - tab muncul dari file, canvas render, export PNG, Files klik buka tab", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).click();
+  const nm = `Diagram ${Date.now()}`;
+  await page.getByPlaceholder("Project Name").fill(nm);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+
+  // pid via API (pola files-tree.spec).
+  const API = "http://127.0.0.1:3291";
+  const list = (await (await page.request.get(`${API}/api/projects`)).json()) as {
+    projects: { id: string; name: string }[];
+  };
+  const proj = list.projects.find((p) => p.name === nm);
+  expect(proj).toBeTruthy();
+  const pid = proj!.id;
+
+  // SEBELUM seed: aktifkan persona dulu (baris tab workspace hanya muncul
+  // saat persona aktif), lalu pastikan tab Diagram belum ada.
+  await page.getByRole("button", { name: "Picasso Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByPlaceholder(/Describe a task/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("tab", { name: "Files" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("tab", { name: "Diagram" })).toHaveCount(0);
+
+  // seed .diagram.json (hasil diagram_write persona disimulasikan).
+  const dir = path.join(WS, "projects", pid, "reports");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "research.diagram.json"), JSON.stringify(doc, null, 1));
+
+  // poll page 4s → tab muncul (maks ~10s).
+  await expect(page.getByRole("tab", { name: "Diagram" })).toBeVisible({ timeout: 12_000 });
+
+  // buka tab → canvas merender (fit otomatis; font + settle).
+  await page.getByRole("tab", { name: "Diagram" }).click();
+  const cv = page.locator("canvas").last();
+  await expect(cv).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(1200);
+
+  // sampling: bar chart pakai accent #007cf7 (R0 G124 B247) — pastikan
+  // pixel biru signifikan (bar ter-render, bukan canvas polos).
+  const blue = await page.evaluate(() => {
+    const cvs = document.querySelectorAll("canvas");
+    const c = cvs[cvs.length - 1] as HTMLCanvasElement | undefined;
+    if (!c) return -1;
+    const ctx = c.getContext("2d")!;
+    const W = c.width;
+    const H = c.height;
+    const d = ctx.getImageData(0, 0, W, H).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (Math.abs(d[i]! - 0) < 70 && Math.abs(d[i + 1]! - 124) < 70 && Math.abs(d[i + 2]! - 247) < 70) n++;
+    }
+    return n;
+  });
+  expect(blue).toBeGreaterThan(400);
+
+  // Export PNG → unduhan + toast (nama = slug judul).
+  const dlPromise = page.waitForEvent("download", { timeout: 20_000 });
+  await page.getByRole("button", { name: "Export PNG" }).click();
+  const dl = await dlPromise;
+  expect(dl.suggestedFilename()).toBe("tts-landscape.png");
+  await expect(page.getByText("Exported tts-landscape.png")).toBeVisible({ timeout: 10_000 });
+
+  // Files: klik file .diagram.json → kembali ke tab Diagram (bukan teks).
+  await page.getByRole("tab", { name: "Files" }).click();
+  await expect(page.getByText("research.diagram.json").first()).toBeVisible({ timeout: 10_000 });
+  await page.getByText("research.diagram.json").first().click();
+  await expect(page.getByRole("button", { name: "Export PNG" })).toBeVisible({ timeout: 10_000 });
+  await expect(cv).toBeVisible();
+});
+
+// E2E D172 (tool nyata): persona memanggil diagram_write melalui loop
+// sesi (mock provider toolCalls) → file mendarat di PROJECT workspace
+// (ctx.workspacePath, bukan root global) → tab Diagram muncul via poll
+// + canvas merender + artifact file terlihat di tab Files.
+test("D172: diagram_write via sesi → file di project + tab Diagram + canvas", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const MOCK = "http://127.0.0.1:3299";
+  const doc2 = {
+    format: "yui-diagram",
+    version: 1,
+    title: "Flow build",
+    size: { w: 900, h: 520 },
+    nodes: [
+      { id: "a", type: "shape", x: 60, y: 60, w: 150, h: 80, shapeKind: "circle", label: "start" },
+      { id: "b", type: "shape", x: 320, y: 60, w: 170, h: 90, shapeKind: "diamond", label: "gate" },
+      { id: "m", type: "metric", x: 560, y: 50, w: 200, h: 110, value: "92%", label: "pass rate" },
+      { id: "c", type: "chart", x: 60, y: 220, w: 300, h: 200, chartKind: "line", series: [{ values: [4, 9, 6, 14, 11] }] },
+    ],
+    edges: [
+      { from: "a", to: "b" },
+      { from: "b", to: "m", label: "approved" },
+    ],
+  };
+  const r = await request.post(`${MOCK}/__script`, {
+    data: [
+      { toolCalls: [{ id: "call_d172", name: "diagram_write", args: { path: "reports/flow.diagram.json", doc: doc2 } }] },
+      { text: "Diagram created: flow build." },
+    ],
+  });
+  expect(r.ok()).toBeTruthy();
+
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).click();
+  const nm = `DiagramTool ${Date.now()}`;
+  await page.getByPlaceholder("Project Name").fill(nm);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "Picasso Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByPlaceholder(/Describe a task/)).toBeVisible({ timeout: 30_000 });
+
+  // persona toolset menyertakan diagram_write → turn 1 = tool call.
+  const ta = page.getByPlaceholder(/Describe a task/);
+  await ta.click();
+  await ta.fill("buat diagram alur build");
+  await ta.press("Enter");
+  await expect(page.getByText("Diagram created: flow build.")).toBeVisible({ timeout: 30_000 });
+
+  // file mendarat di project (tab Diagram muncul via poll ≤ ~10s).
+  await expect(page.getByRole("tab", { name: "Diagram" })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("tab", { name: "Diagram" }).click();
+  const cv = page.locator("canvas").last();
+  await expect(cv).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(1200);
+
+  // canvas merender: garis chart accent + teks label diamond.
+  const blue = await page.evaluate(() => {
+    const cvs = document.querySelectorAll("canvas");
+    const c = cvs[cvs.length - 1] as HTMLCanvasElement | undefined;
+    if (!c) return -1;
+    const ctx = c.getContext("2d")!;
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (Math.abs(d[i]! - 0) < 70 && Math.abs(d[i + 1]! - 124) < 70 && Math.abs(d[i + 2]! - 247) < 70) n++;
+    }
+    return n;
+  });
+  expect(blue).toBeGreaterThan(150);
+
+  // artifact file terlihat di tab Files (bukti root = project).
+  await page.getByRole("tab", { name: "Files" }).click();
+  await expect(page.getByText("flow.diagram.json").first()).toBeVisible({ timeout: 10_000 });
+});

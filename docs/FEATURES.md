@@ -121,7 +121,7 @@ Sisa (2):
 100% ketika: kedua sisa selesai dan installer teruji end-to-end
 (install bersih → pakai → update otomatis → reset factory).
 
-## F3 · Design-to-code (embedded canvas) — 65%
+## F3 · Design-to-code (embedded canvas) — 70%
 
 > **Polish D90 (layers panel):** dropdown Pages diganti layers tree ala
 > Canva/Figma di panel kiri — Pages → Screen (badge Monitor) → komponen

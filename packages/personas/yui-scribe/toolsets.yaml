@@ -15,3 +15,5 @@ tools:
   - design_list # D108: copy editor canvas - baca file desain proyek
   - design_get_file # struktur shapes (frame/rect/circle/text) untuk audit copy
   - design_update_shape # patch partial (mis. ganti field text saja), TANPA add/delete/create
+  # D172: diagram visual .diagram.json (tab Diagram) utk SEMUA persona
+  - diagram_write

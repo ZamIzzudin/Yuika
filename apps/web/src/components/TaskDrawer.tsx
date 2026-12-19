@@ -29,6 +29,7 @@ import { Skeleton } from "./Skeleton";
 import { SkillsTab } from "./SkillsTab";
 import { FileTab } from "./FileTab";
 import { DesignTab } from "./DesignTab";
+import { DiagramTab } from "./DiagramTab";
 import type { DesignRefPayload } from "@/lib/designRef";
 import { WorkflowStepsCard } from "./WorkflowStepsCard";
 import { ProjectDashboardView } from "./ProjectDashboard";
@@ -68,6 +69,7 @@ export type WorkspaceTab =
   | "files"
   | "board"
   | "design"
+  | "diagram"
   | "terminal"
   | "config";
 
@@ -564,6 +566,9 @@ export function ProjectTabs({
   onProjectUpdated,
   onDeleted,
   onDesignAttach,
+  onOpenDiagram,
+  diagramPath,
+  diagramRev,
 }: {
   project: ProjectInfo;
   personas: PersonaInfo[];
@@ -581,6 +586,12 @@ export function ProjectTabs({
   onDeleted?: (projectId: string) => void;
   /** D93: shape desain di-attach dari canvas → composer chat (page.tsx). */
   onDesignAttach?: (refs: DesignRefPayload[]) => void;
+  /** D172: klik file .diagram.json di tab Files → buka tab Diagram. */
+  diagramPath?: string | null;
+  /** D172: naik saat file diagram project berganti (poll page.tsx). */
+  diagramRev?: number;
+  /** D172: minta parent (page.tsx) pindah ke tab Diagram dgn file ini. */
+  onOpenDiagram?: (path: string) => void;
 }) {
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [tree, setTree] = useState<TaskNode[]>([]);
@@ -1056,11 +1067,15 @@ export function ProjectTabs({
         </section>
       )}
 
-      {loaded && activeTab === "files" && <FileTab projectId={project.id} />}
+      {loaded && activeTab === "files" && <FileTab projectId={project.id} onOpenDiagram={onOpenDiagram} />}
       {/* P2-DSN-3: canvas Penpot ter-embed (viewer share-link, live). */}
       {loaded && activeTab === "design" && (
           <DesignTab projectId={project.id} onAttachToChat={onDesignAttach} />
         )}
+      {/* D172: diagram visual (.diagram.json) — read-only + export PNG. */}
+      {loaded && activeTab === "diagram" && (
+        <DiagramTab projectId={project.id} initialPath={diagramPath} rev={diagramRev} />
+      )}
       {/* ++ (user 2026-11): tab Browser dibongkar, reader dihapus; live screen = floating window via bubble chat; tab = TERMINAL PENUH (Shell shared + Commands). */}
       {loaded && activeTab === "terminal" && (
         <TerminalFullTab project={{ id: project.id, name: project.name }} />

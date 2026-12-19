@@ -30,3 +30,5 @@ tools:
   - emulator_press_key
   - emulator_screenshot
   - emulator_ui_tree
+  # D172: diagram visual .diagram.json (tab Diagram) utk SEMUA persona
+  - diagram_write

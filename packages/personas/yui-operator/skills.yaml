@@ -1,2 +1,2 @@
-bundled: [yui-conventions]
+bundled: [diagram-maker, yui-conventions]
 recommended: []

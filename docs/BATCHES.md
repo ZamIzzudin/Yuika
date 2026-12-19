@@ -1608,3 +1608,14 @@ Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catat
 - exportShapePng + menu klik kanan 'Export to PNG'.
 - e2e D171; 4/4 design-canvas specs.
 
+
+## Batch D172 - Diagram Maker v1 + skill Unsplash
+
+- Format .diagram.json + skema zod + tool diagram_write (semua 9 persona)
+  + skill diagram-maker & unsplash-asset-images.
+- DiagramTab: renderer canvas read-only (auto-fit, zoom/pan, export PNG
+  2x), tab muncul saat file ada, klik file Files -> tab Diagram.
+- designAssets: crossOrigin anonymous-first (export PNG tak tainted).
+- e2e 2 test (file seed + tool nyata via sesi); core 629 test; typecheck
+  6/6; web build OK.
+

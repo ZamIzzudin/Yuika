@@ -26,16 +26,35 @@ export function loadAsset(src: string): void {
   cache.set(src, a);
   if (/^https?:\/\//i.test(src)) {
     a.url = src;
+    // D172: CORS-clean dulu (crossOrigin=anonymous) supaya canvas TIDAK
+    // ter-taint → export PNG jalan utk CDN ramah-CORS (mis. images.unsplash.com
+    // ACAO:*). Bila gagal (server tanpa ACAO), ulang tanpa crossOrigin:
+    // tampil di canvas tetap jalan, hanya export PNG yang akan menolak.
     const img = new Image();
     img.onload = () => {
       a.status = "ok";
       a.img = img;
       notify();
     };
-    img.onerror = () => {
+    const plain = new Image();
+    plain.onload = () => {
+      if (a.status === "ok") return; // CORS-clean sudah menang
+      a.status = "ok";
+      a.img = plain;
+      notify();
+    };
+    const fail = () => {
+      if (a.status === "err") return;
       a.status = "err";
       notify();
     };
+    img.onerror = () => {
+      // CORS gagal → coba jalur no-CORS (display-only).
+      plain.onerror = fail;
+      plain.src = src;
+    };
+    plain.onerror = fail;
+    img.crossOrigin = "anonymous";
     img.src = src;
     return;
   }

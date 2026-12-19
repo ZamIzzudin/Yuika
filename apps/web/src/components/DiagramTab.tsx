@@ -1,0 +1,318 @@
+"use client";
+// D172: tab Diagram — viewer read-only utk file .diagram.json (hasil
+// diagram_write persona SEMUA persona). Tab muncul saat file diagram ada
+// di project (gating di page.tsx, poll tree). User: auto-fit, zoom/pan,
+// export PNG; TIDAK ada editing by design (persona = sumber kebenaran).
+// File dibaca via API project files biasa; image node memakai mesin
+// asset design canvas (http URL + path workspace).
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ChartPie, FilePng, FrameCorners, MagnifyingGlassMinus, MagnifyingGlassPlus } from "@phosphor-icons/react";
+import type { FileNode } from "@yuika/contracts";
+import type { DiagramDoc } from "@yuika/core/diagram";
+import { parseDiagramDoc } from "@yuika/core/diagram";
+import { apiUrl, authFetch } from "@/lib/api";
+import { Button, EmptyState, Select } from "./ui";
+import { toastErr, toastOk } from "./ui/toast";
+import { drawDiagramDoc, diagramFit, exportDiagramPng } from "@/lib/diagramRender";
+import { useAssetNotify } from "@/lib/designAssets";
+
+interface Row {
+  relPath: string;
+  name: string;
+}
+
+function walkDiagrams(nodes: FileNode[], out: Row[]): void {
+  for (const n of nodes) {
+    if (n.dir) {
+      if (n.children) walkDiagrams(n.children, out);
+    } else if (n.relPath.toLowerCase().endsWith(".diagram.json")) {
+      out.push({ relPath: n.relPath, name: n.relPath.split("/").pop() ?? n.relPath });
+    }
+  }
+}
+
+interface View {
+  scale: number;
+  ox: number;
+  oy: number;
+}
+
+export function DiagramTab({
+  projectId,
+  initialPath,
+  rev,
+}: {
+  projectId: string;
+  /** dari klik file .diagram.json di tab Files. */
+  initialPath?: string | null;
+  /** naik saat tree berubah (page.tsx poll) → refresh daftar file. */
+  rev?: number;
+}) {
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [sel, setSel] = useState<string>("");
+  const [doc, setDoc] = useState<DiagramDoc | null>(null);
+  const [parseError, setParseError] = useState<string[] | null>(null);
+  const [view, setView] = useState<View | null>(null);
+  const [size, setSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const cvRef = useRef<HTMLCanvasElement | null>(null);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
+  const assetTick = useAssetNotify();
+
+  const refreshList = useCallback(async () => {
+    try {
+      const r = await authFetch(apiUrl(`/api/projects/${projectId}/files`));
+      if (!r.ok) return;
+      const j = (await r.json()) as { tree: FileNode[] };
+      const out: Row[] = [];
+      walkDiagrams(j.tree ?? [], out);
+      out.sort((a, b) => a.name.localeCompare(b.name));
+      setRows(out);
+      setSel((cur) => {
+        if (cur && out.some((o) => o.relPath === cur)) return cur;
+        if (initialPath && out.some((o) => o.relPath === initialPath)) return initialPath;
+        return out[0]?.relPath ?? "";
+      });
+    } catch {
+      /* poll berikutnya */
+    }
+  }, [projectId, initialPath]);
+
+  useEffect(() => {
+    void refreshList();
+    const t = setInterval(() => void refreshList(), 4000);
+    return () => clearInterval(t);
+  }, [refreshList, rev]);
+
+  // baca file terpilih → parse (persona raw JSON divalidasi tampilan juga).
+  useEffect(() => {
+    if (!sel) {
+      setDoc(null);
+      setParseError(null);
+      return;
+    }
+    let alive = true;
+    void (async () => {
+      try {
+        const r = await authFetch(
+          apiUrl(`/api/projects/${projectId}/files?path=${encodeURIComponent(sel)}`),
+        );
+        if (!r.ok) {
+          if (alive) setParseError([`failed to read file (HTTP ${r.status})`]);
+          return;
+        }
+        const j = (await r.json()) as { content: string };
+        const parsed = parseDiagramDoc(j.content ?? "");
+        if (!alive) return;
+        if (parsed.ok) {
+          setDoc(parsed.doc);
+          setParseError(null);
+        } else {
+          setDoc(null);
+          setParseError(parsed.errors);
+        }
+      } catch {
+        if (alive) setParseError(["failed to read diagram file"]);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [sel, projectId, rev]);
+
+  // ukuran container (resize) + auto-fit saat dokumen berganti.
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [doc]);
+
+  useEffect(() => {
+    if (!doc || size.w < 40) return;
+    setView(diagramFit(doc, size.w, size.h));
+  }, [doc, size.w, size.h]);
+
+  // render canvas (DPR-aware; image asset async → tick re-render).
+  useEffect(() => {
+    const cv = cvRef.current;
+    if (!cv || !doc || !view) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.max(1, Math.round(size.w * dpr));
+    cv.height = Math.max(1, Math.round(size.h * dpr));
+    const ctx = cv.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = "#1a1a1a";
+    ctx.fillRect(0, 0, size.w, size.h);
+    // dot grid halus (konsisten design canvas)
+    ctx.fillStyle = "rgba(255,255,255,0.05)";
+    const gs = 32 * view.scale;
+    if (gs > 14) {
+      const off = {
+        x: view.ox % gs,
+        y: view.oy % gs,
+      };
+      for (let x = off.x; x < size.w; x += gs) {
+        for (let y = off.y; y < size.h; y += gs) ctx.fillRect(x, y, 1.2, 1.2);
+      }
+    }
+    ctx.save();
+    ctx.translate(view.ox, view.oy);
+    ctx.scale(view.scale, view.scale);
+    drawDiagramDoc(ctx, doc);
+    ctx.restore();
+  }, [doc, view, size.w, size.h, assetTick]);
+
+  // interaksi: wheel zoom ke kursor, drag pan, dblclick reset fit.
+  useEffect(() => {
+    const cv = cvRef.current;
+    if (!cv) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      setView((v) => {
+        if (!v || !doc) return v;
+        const rect = cv.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+        const factor = Math.exp(-e.deltaY * 0.0015);
+        const scale = Math.min(4, Math.max(0.08, v.scale * factor));
+        // zoom ke kursor: titik dunia di bawah kursor tetap.
+        const wx = (mx - v.ox) / v.scale;
+        const wy = (my - v.oy) / v.scale;
+        return { scale, ox: mx - wx * scale, oy: my - wy * scale };
+      });
+    };
+    const onDown = (e: MouseEvent) => {
+      const rect = cv.getBoundingClientRect();
+      dragRef.current = { x: e.clientX, y: e.clientY, ox: view?.ox ?? 0, oy: view?.oy ?? 0 };
+      cv.style.cursor = "grabbing";
+      void rect;
+    };
+    const onMove = (e: MouseEvent) => {
+      const d = dragRef.current;
+      if (!d) return;
+      setView((v) => (v ? { ...v, ox: d.ox + (e.clientX - d.x), oy: d.oy + (e.clientY - d.y) } : v));
+    };
+    const onUp = () => {
+      dragRef.current = null;
+      cv.style.cursor = "grab";
+    };
+    const onDbl = () => {
+      if (doc) setView(diagramFit(doc, size.w, size.h));
+    };
+    cv.addEventListener("wheel", onWheel, { passive: false });
+    cv.addEventListener("mousedown", onDown);
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    cv.addEventListener("dblclick", onDbl);
+    return () => {
+      cv.removeEventListener("wheel", onWheel);
+      cv.removeEventListener("mousedown", onDown);
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      cv.removeEventListener("dblclick", onDbl);
+    };
+  }, [doc, view, size.w, size.h]);
+
+  async function onExport(): Promise<void> {
+    if (!doc) return;
+    try {
+      const name = await exportDiagramPng(doc);
+      toastOk(`Exported ${name}`);
+    } catch (e) {
+      toastErr(e instanceof Error && /tainted|SecurityError/i.test(e.message) ? "Export blocked by image CORS, use local files" : "Export failed, try again");
+    }
+  }
+
+  if (!rows) return <EmptyState icon={<ChartPie />} title="Loading diagram files…" />;
+
+  if (rows.length === 0) {
+    return (
+      <EmptyState
+        icon={<ChartPie />}
+        title="No diagram files in this project yet"
+        hint="Ask any persona to create a visual (flow, stats, report) - they write it with the diagram_write tool and it appears here. Read-only view with PNG export."
+      />
+    );
+  }
+
+  const current = rows.find((r) => r.relPath === sel);
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      {/* bar alat: pemilih file + zoom + export (read-only by design) */}
+      <div className="flex flex-none items-center gap-2 border-b border-line px-3 py-2">
+        <ChartPie size={16} aria-hidden className="text-muted" />
+        <div className="min-w-0">
+          <Select
+            aria-label="Diagram file"
+            className="!max-w-72"
+            value={sel}
+            onChange={(e) => setSel(e.target.value)}
+          >
+            {rows.map((r) => (
+              <option key={r.relPath} value={r.relPath}>
+                {r.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className="ml-auto flex items-center gap-1">
+          <span className="mr-1 hidden text-caption text-dim sm:inline">Read only</span>
+          <Button
+            variant="ghost"
+            size="sm" className="!w-8 !px-0"
+            aria-label="Zoom out"
+            title="Zoom out"
+            onClick={() =>
+              setView((v) => (v ? { ...v, scale: Math.max(0.08, v.scale / 1.25) } : v))
+            }
+          >
+            <MagnifyingGlassMinus size={15} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm" className="!w-8 !px-0"
+            aria-label="Zoom in"
+            title="Zoom in"
+            onClick={() =>
+              setView((v) => (v ? { ...v, scale: Math.min(4, v.scale * 1.25) } : v))
+            }
+          >
+            <MagnifyingGlassPlus size={15} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm" className="!w-8 !px-0"
+            aria-label="Fit to view"
+            title="Fit to view (double-click canvas)"
+            onClick={() => doc && setView(diagramFit(doc, size.w, size.h))}
+          >
+            <FrameCorners size={15} />
+          </Button>
+          <Button variant="primary" size="sm" onClick={() => void onExport()} disabled={!doc}>
+            <FilePng size={14} /> Export PNG
+          </Button>
+        </div>
+      </div>
+      {parseError ? (
+        <div className="border-b border-line bg-danger-soft px-4 py-2 text-caption text-secondary">
+          {current ? `${current.name}: ` : ""}
+          invalid diagram ({parseError.slice(0, 3).join("; ")})
+        </div>
+      ) : null}
+      <div ref={wrapRef} className="relative min-h-0 flex-1">
+        <canvas
+          ref={cvRef}
+          className="absolute inset-0 h-full w-full cursor-grab"
+          style={{ width: size.w || undefined, height: size.h || undefined }}
+          aria-label="Diagram preview (read only)"
+        />
+      </div>
+    </div>
+  );
+}

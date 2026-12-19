@@ -22,3 +22,5 @@ tools:
   # Verdict qa_check tetap milik Watson (QA), di sini hanya mengamati.
   - qa_watch
   - qa_snapshot
+  # D172: diagram visual .diagram.json (tab Diagram) utk SEMUA persona
+  - diagram_write

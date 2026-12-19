@@ -71,6 +71,7 @@ import { registerMemoryTools } from "./tools/memory-tools.js";
 import { registerSessionSearchTools } from "./tools/session-search.js";
 import { registerDocTools } from "./tools/doc-tools.js";
 import { registerDesignTools } from "./tools/design-tools.js";
+import { registerDiagramTools } from "./tools/diagram-tools.js";
 import { resolvePaths, resolveRepoRoot, type YuiPaths } from "./paths.js";
 import { buildBackupBundle, restoreScriptText, type BackupBundle } from "./backup/bundle.js";
 import { updateEnvFile } from "./env-file.js";
@@ -271,6 +272,7 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
   registerSessionSearchTools(store); // : riwayat sesi bisa ditelusuri agent
   registerDocTools(); // dev-10: scribe membaca dokumen user (pdf/xlsx/csv)
   registerDesignTools(paths.workspacePath); // P3-CANVAS: designer menggambar ke editor embedded
+  registerDiagramTools(); // D172: SEMUA persona bisa menulis .diagram.json (tab Diagram); root = ctx per sesi
   registerRunCommandTool();
   // Credential vault: an encrypted store separate from the main DB
   // (vault.db + vault.key in the data dir). Values never cross the model path.

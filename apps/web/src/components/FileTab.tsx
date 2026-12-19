@@ -334,7 +334,14 @@ function TreeRow({
   );
 }
 
-export function FileTab({ projectId }: { projectId: string }) {
+export function FileTab({
+  projectId,
+  onOpenDiagram,
+}: {
+  projectId: string;
+  /** D172: file .diagram.json dibuka di tab Diagram (viewer visual), bukan viewer teks. */
+  onOpenDiagram?: (path: string) => void;
+}) {
   const [tree, setTree] = useState<FileNode[] | null>(null);
   // D125: tree terpotong di batas 2000 entri (buildFileTreeEx) → notice di UI,
   // tidak lagi senyap (akar bug "list terpotong, file tak terlihat semua").
@@ -474,6 +481,12 @@ export function FileTab({ projectId }: { projectId: string }) {
   }, [loadTree]);
 
   async function pick(n: FileNode) {
+    // D172: diagram visual → tab Diagram (read-only viewer + export PNG),
+    // bukan viewer teks JSON.
+    if (n.relPath.toLowerCase().endsWith(".diagram.json")) {
+      onOpenDiagram?.(n.relPath);
+      return;
+    }
     setSel({ kind: "file", path: n.relPath });
     setContent(null);
     setRevisions([]);

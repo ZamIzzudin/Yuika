@@ -20,3 +20,5 @@ tools:
   - design_delete_shape
   - design_get_file
   - "mcp__*"
+  # D172: diagram visual .diagram.json (tab Diagram) utk SEMUA persona
+  - diagram_write

@@ -29,3 +29,5 @@ tools:
   - memory_append
   - session_search
   - skill_propose
+  # D172: diagram visual .diagram.json (tab Diagram) utk SEMUA persona
+  - diagram_write

@@ -1,2 +1,2 @@
-bundled: [data-analysis-basics, yui-conventions, xlsx-spreadsheets, data-visualization, diagram-design]
+bundled: [diagram-maker, data-analysis-basics, yui-conventions, xlsx-spreadsheets, data-visualization, diagram-design]
 recommended: []

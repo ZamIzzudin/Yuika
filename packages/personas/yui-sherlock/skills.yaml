@@ -1,2 +1,2 @@
-bundled: [yui-conventions, eval-audit]
+bundled: [diagram-maker, yui-conventions, eval-audit]
 recommended: []

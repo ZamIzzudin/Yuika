@@ -2672,3 +2672,61 @@ Implementasi:
 
 Verifikasi: typecheck 6/6, web build rm -rf .next, e2e design-canvas
 4/4 (54s -> 1m).
+
+## D172 - Diagram Maker v1 (semua persona) + skill Unsplash
+
+Plan: docs/PLAN-DIAGRAM-3D.md (disanksi user). Format file diagram = JSON
+deklaratif Yuika '.diagram.json' (file project biasa) - dipilih vs mermaid
+karena node kaya (table/chart/metric/image) tak ter-cover mermaid; paritas
+model design (persona sudah biasa tulis JSON tervalidasi).
+
+Core:
+- packages/core/src/diagram/model.ts: skema zod DiagramDoc (node: text/
+  shape rect-circle-diamond/table/chart bar-line-pie/image/metric/code;
+  edges arrow-line-dashed + label; limit 80 node/120 edge; edge endpoint
+  divalidasi; table rows sejajar kolom) + parseDiagramDoc + diagramBounds.
+- tool diagram_write (registry; description mengajar agent): validasi
+  sebelum tulis, ekstensi .diagram.json dijaga, root = ctx.workspacePath
+  (project root sesi; pola write_file - FIX penting: awalnya root statis,
+  salah root, tertangkap saat review), approval policy = write_file.
+  diagram_read sengaja tidak ada (read_file sudah baca JSON; tanpa
+  duplikasi surface tool).
+- export package @yuika/core/diagram; registerDiagramTools() di runtime.
+- 9 persona: diagram_write di toolsets.yaml + skill diagram-maker di
+  skills.yaml semua persona.
+- test hermetic 9 kasus (valid/ekstensi/traversal/doc invalid/table/
+  approval/json-schema/parse/format).
+
+Skill:
+- packages/skills/diagram-maker: panduan schema + layout + resep laporan
+  riset pitching (metric row + chart + screenshot + table + rekomendasi).
+- packages/skills/unsplash-asset-images (user minta, dari bank Meng To,
+  MIT adapted): kurasi 25 foto per use case + resep embed design canvas
+  via URL download unsplash.com/photos/<ID>/download?w=<w> (redirect ke
+  CDN ACAO:* - terverifikasi curl 200; CORS-clean).
+- designAssets.ts: image http dimuat crossOrigin=anonymous dulu (canvas
+  tidak tainted -> export PNG jalan utk CDN ramah-CORS), fallback no-CORS
+  bila server tanpa ACAO (display tetap jalan).
+
+Web:
+- lib/diagramRender.ts: renderer canvas 2D (satu jalur utk preview +
+  export; preview = export) - node card/table/chart pie-line-bar/image
+  cover/shape/metric/code, edge panah di-clip batas node + label pill,
+  auto-fit, token warna Yuika (surface #212121, accent #007cf7).
+- components/DiagramTab.tsx: read-only by design; pemilih file, zoom
+  (wheel ke kursor) + pan (drag) + fit (dblclick), export PNG 2x,
+  poll daftar file 4s, error parse tampil jelas.
+- Wiring: WorkspaceTab 'diagram'; page.tsx poll tree 4s -> pill tab
+  muncul saat file .diagram.json ada di project (gating file, bukan
+  persona); klik file .diagram.json di tab Files -> buka tab Diagram
+  (bukan viewer teks).
+
+E2e (diagram.spec.ts 2 test): (1) tab muncul dari file + canvas render
+(sampling pixel accent) + export PNG download + Files klik buka tab;
+(2) tool NYATA via sesi: mock provider toolCalls -> diagram_write ->
+file mendarat di PROJECT workspace + tab + canvas + artifact di Files.
+chat-slash D170 assertion update (skill pertama kini diagram-maker).
+
+Regresi: core vitest 111 file/629 test (golang flake timing paralel =
+pre-existing, hijau pool=forks), typecheck 6/6, web build rm -rf .next,
+e2e 7/7 (diagram + design-canvas + chat-slash).
