@@ -37,7 +37,7 @@ import {
 import { collectFontFamilies, ensureFont } from "@/lib/fontLoader";
 import { FONT_BANK, ICON_CATEGORIES } from "@yuika/core/design/client";
 import { makeDesignRefs, type DesignRefPayload } from "@/lib/designRef";
-import { exportFileZip, exportPagePng } from "@/lib/designExport";
+import { exportFileZip, exportPagePng, exportShapePng } from "@/lib/designExport";
 import { toastOk, toastErr } from "./ui/toast";
 import { Button, Chip, Dropdown } from "@/components/ui";
 import { DesignLayers } from "@/components/DesignLayers";
@@ -502,11 +502,14 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
   const [file, setFile] = useState<DesignFile | null>(null);
   const [pageId, setPageId] = useState("");
   const [sel, setSel] = useState<Set<string>>(new Set());
-  /** D93: menu klik kanan (attach to chat) — null = tertutup. */
+  /** D93: menu klik kanan (attach to chat; D171: + export PNG) — null =
+   * tertutup. target = shape yang di-klik kanan (export); ids = seleksi
+   * penuh (attach bisa multi). */
   const [ctxMenu, setCtxMenu] = useState<{
     x: number;
     y: number;
     ids: string[];
+    target: string;
   } | null>(null);
   const [tool, setTool] = useState<Tool>("select");
   const [view, setView] = useState({ zoom: 0.5, ox: 60, oy: 40 });
@@ -2280,41 +2283,67 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
               };
               const target = hit(w.x, w.y);
               setCtxMenu(null);
-              if (!target || !props.onAttachToChat) return;
+              if (!target) return;
               const ids = sel.has(target.id) ? [...sel] : [target.id];
               if (!sel.has(target.id)) setSel(new Set(ids));
-              setCtxMenu({ x: e.clientX, y: e.clientY, ids });
+              setCtxMenu({ x: e.clientX, y: e.clientY, ids, target: target.id });
             }}
           />
-          {/* D93: menu klik kanan — attach komponen ke chat */}
-          {ctxMenu && props.onAttachToChat && (
+          {/* D93: menu klik kanan — attach komponen ke chat. D171: + Export
+              to PNG utk shape target (subtree: komponen/group/frame/
+              screen); menu kini terbuka walau host tak menyediakan handler
+              attach. */}
+          {ctxMenu && (
             <div
               className="fixed z-50 flex flex-col overflow-hidden rounded-lg2 border border-line bg-surface py-1 shadow-lg"
               style={{
                 left: Math.min(ctxMenu.x, window.innerWidth - 250),
-                top: Math.min(ctxMenu.y, window.innerHeight - 80),
+                top: Math.min(ctxMenu.y, window.innerHeight - 110),
               }}
             >
+              {props.onAttachToChat && (
+                <button
+                  className="flex cursor-pointer items-center gap-2 px-3 py-2 text-left text-[13px] text-secondary hover:bg-surface-raised hover:text-primary"
+                  onClick={() => {
+                    const f = liveRef.current.file;
+                    const pid = liveRef.current.page?.id;
+                    if (f && pid) {
+                      const refs = makeDesignRefs(f, pid, ctxMenu.ids);
+                      if (refs.length > 0) props.onAttachToChat!(refs);
+                    }
+                    setCtxMenu(null);
+                  }}
+                >
+                  <ChatCircleDots
+                    size={14}
+                    className="shrink-0 text-accent"
+                    aria-hidden
+                  />
+                  {ctxMenu.ids.length > 1
+                    ? `Attach ${ctxMenu.ids.length} components to chat`
+                    : "Attach component to chat"}
+                </button>
+              )}
               <button
                 className="flex cursor-pointer items-center gap-2 px-3 py-2 text-left text-[13px] text-secondary hover:bg-surface-raised hover:text-primary"
                 onClick={() => {
-                  const f = liveRef.current.file;
-                  const pid = liveRef.current.page?.id;
-                  if (f && pid) {
-                    const refs = makeDesignRefs(f, pid, ctxMenu.ids);
-                    if (refs.length > 0) props.onAttachToChat!(refs);
-                  }
+                  void (async () => {
+                    const f = liveRef.current.file;
+                    const pg = liveRef.current.page;
+                    if (f && pg) {
+                      try {
+                        const name = await exportShapePng(f, pg, ctxMenu.target);
+                        toastOk(`Exported ${name}`);
+                      } catch {
+                        toastErr("Export failed, try again");
+                      }
+                    }
+                  })();
                   setCtxMenu(null);
                 }}
               >
-                <ChatCircleDots
-                  size={14}
-                  className="shrink-0 text-accent"
-                  aria-hidden
-                />
-                {ctxMenu.ids.length > 1
-                  ? `Attach ${ctxMenu.ids.length} components to chat`
-                  : "Attach component to chat"}
+                <FilePng size={14} className="shrink-0 text-accent" aria-hidden />
+                Export to PNG
               </button>
             </div>
           )}

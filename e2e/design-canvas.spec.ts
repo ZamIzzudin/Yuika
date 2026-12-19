@@ -632,3 +632,49 @@ test("D132: teks standalone center vertikal (Wordmark, variasi fs/H, overflow te
     }
   });
 });
+
+// D171: menu klik kanan kini punya "Export to PNG" — shape target
+// (subtree komponen/group/frame/screen) dirender 2x + crop bbox lalu
+// diunduh sebagai PNG alpha tunggal. Menu juga terbuka tanpa handler
+// attach (host DesignTab selalu menyediakannya di sesi aktif).
+test("D171: klik kanan shape → Export to PNG (menu + unduhan + toast)", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).click();
+  const nm = `CtxExport ${Date.now()}`;
+  await page.getByPlaceholder("Project Name").fill(nm);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+
+  // WS bersifat lintas-test/run: file test lain (canvaslabels, dll)
+  // menumpuk dan Design tab auto-open file pertama → pastikan satu-satunya
+  // file design adalah milik test ini.
+  fs.rmSync(path.join(WS, "design"), { recursive: true, force: true });
+  fs.mkdirSync(path.join(WS, "design"), { recursive: true });
+  fs.writeFileSync(path.join(WS, "design", "ctxexport1.json"), JSON.stringify(buildFile("ctxexport1")));
+
+  await page.getByRole("button", { name: "Picasso Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByPlaceholder(/Describe a task/)).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("tab", { name: "Design" }).click();
+  const cv = page.locator("canvas").last();
+  await expect(cv).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(1500); // auto-fit + font async
+
+  // klik kanan di tengah area frame (halaman 1200x600 fit → tengah canvas
+  // selalu di dalam frame).
+  const box = await cv.boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: "right" });
+  const exportBtn = page.getByRole("button", { name: "Export to PNG" });
+  await expect(exportBtn).toBeVisible({ timeout: 5_000 });
+  // attach tetap ada di sesi aktif (host menyediakan handler)
+  await expect(page.getByRole("button", { name: /Attach component to chat/ })).toBeVisible();
+
+  const dlPromise = page.waitForEvent("download", { timeout: 20_000 });
+  await exportBtn.click();
+  const dl = await dlPromise;
+  // buildFile() hardcode file name "CanvasLabels" (id ≠ name) → slug
+  // "canvaslabels"; shape root bernama "Screen".
+  expect(dl.suggestedFilename()).toBe("canvaslabels-screen.png");
+  await expect(page.getByText("Exported canvaslabels-screen.png")).toBeVisible({ timeout: 10_000 });
+});

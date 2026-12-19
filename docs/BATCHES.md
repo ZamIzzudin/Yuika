@@ -1602,3 +1602,9 @@ Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catat
 - Portal: README rewrite + docs page + landing copy.
 - Repo portal terpisah terpush (d962bd8).
 
+
+## Batch D171 - export PNG per-shape (klik kanan)
+
+- exportShapePng + menu klik kanan 'Export to PNG'.
+- e2e D171; 4/4 design-canvas specs.
+

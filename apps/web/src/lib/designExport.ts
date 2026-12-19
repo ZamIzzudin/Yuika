@@ -428,6 +428,19 @@ export async function exportPagePng(file: DesignFile, page: DesignPage): Promise
   return name;
 }
 
+/** D171: export SATU shape (subtree: komponen/group/frame/screen) sebagai
+ * PNG tunggal - dipicu menu klik kanan "Export to PNG" di kanvas. Luar
+ * shape transparan (PNG alpha), crop ke bbox subtree, scale 2x. */
+export async function exportShapePng(file: DesignFile, page: DesignPage, shapeId: string): Promise<string> {
+  const shape = page.shapes[shapeId];
+  if (!shape) throw new Error("shape not found");
+  const cv = await renderShapeCanvas(file, page, shapeId, 2);
+  const data = await canvasPng(cv);
+  const name = `${slug(file.name)}-${slug(shape.name)}.png`;
+  download(new Blob([data.buffer as ArrayBuffer], { type: "image/png" }), name);
+  return name;
+}
+
 export interface ExportZipResult {
   name: string;
   pages: number;

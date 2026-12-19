@@ -2651,3 +2651,24 @@ Portal (yuika-portal, commit d962bd8):
   2 em dash lama dibersihkan.
 
 Verifikasi: typecheck portal hijau, tanpa em dash/emoji di copy baru.
+
+## D171 - design canvas: Export to PNG dari menu klik kanan
+
+Permintaan user: action kedua di menu klik kanan komponen/frame/screen
+(samping 'Attach to chat') bernama 'Export to PNG' - per shape sesuai
+kebutuhan.
+
+Implementasi:
+- exportShapePng(file, page, shapeId) di designExport.ts - reuse mesin
+  D140 renderShapeCanvas (render subtree 2x, crop bbox, PNG alpha),
+  nama file <slug(file)>-<slug(shape)>.png, download via anchor blob.
+- DesignCanvas: state ctxMenu kini simpan 'target' (shape yang di-klik
+  kanan; ids tetap utk attach multi); menu terbuka WALAU host tak
+  menyediakan onAttachToChat (guard menu lama = butuh attach); tombol
+  'Export to PNG' (ikon FilePng) selalu tampil, toast Exported/failed.
+- e2e baru D171: klik kanan tengah canvas -> menu 2 tombol -> download
+  canvaslabels-screen.png + toast; WS/design di-wipe per test biar file
+  auto-open deterministik (file lama lintas run menumpuk).
+
+Verifikasi: typecheck 6/6, web build rm -rf .next, e2e design-canvas
+4/4 (54s -> 1m).
