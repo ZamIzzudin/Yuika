@@ -1571,3 +1571,10 @@ Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catat
 - Idle backoff layar diam (cap 5x base).
 - Test laju screencap via log fixture; regresi penuh hijau.
 
+
+## Batch D167 - scrcpy retry sebelum JPEG fallback
+
+- startStream 2 attempt (jeda 1.2s) - transien pulih ke h264.
+- Test patch startScrcpy/startJpeg: retry & fallback tepat 2 attempt.
+- Regresi penuh hijau.
+

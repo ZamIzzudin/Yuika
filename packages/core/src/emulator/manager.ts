@@ -306,11 +306,25 @@ class EmulatorManager {
 
   private async startStream(st: DeviceState): Promise<{ width: number; height: number }> {
     if (process.env.YUI_EMULATOR_NO_SCRCPY !== "1") {
-      try {
-        const info = await this.startScrcpy(st);
-        return { width: info.width, height: info.height };
-      } catch (e) {
-        log.warn({ device: st.id, err: String(e) }, "scrcpy failed; falling back to JPEG polling");
+      // D167: kegagalan startScrcpy dulu = JPEG fallback PERMANEN untuk sesi
+      // itu (laporan VPS: sekali gagal push/server exit → video 4 fps selamanya).
+      // Sekarang: satu retry (jeda 1.2s) — kegagalan transien (push, server exit
+      // cepat, port forward) pulih; kegagalan dua kali baru jatuh ke JPEG.
+      // restartStream (scrcpy mati mid-stream) lewat sini juga → pemulihan h264.
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          const info = await this.startScrcpy(st);
+          if (attempt > 1) log.info({ device: st.id }, "scrcpy recovered on retry");
+          return { width: info.width, height: info.height };
+        } catch (e) {
+          log.warn(
+            { device: st.id, err: String(e), attempt },
+            attempt === 1
+              ? "scrcpy failed; retrying once before JPEG fallback"
+              : "scrcpy failed twice; falling back to JPEG polling",
+          );
+          if (attempt === 1) await new Promise((r) => setTimeout(r, 1_200));
+        }
       }
     }
     return this.startJpeg(st);

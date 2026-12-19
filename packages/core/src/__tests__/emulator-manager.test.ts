@@ -279,3 +279,80 @@ describe("tools emulator_* (registry, fake adb)", () => {
     expect(r.result.error).toMatch(/not found/i);
   });
 });
+describe("startStream scrcpy retry (D167)", () => {
+  type DeviceStateLike = { id: string; streamKind: string | null; subs: Set<unknown> };
+  const mgr = getEmulator() as unknown as {
+    subscribe: (id: string, m: "use", sub: unknown) => Promise<{ codec: string }>;
+    unsubscribe: (id: string, sub: unknown) => void;
+    devices: () => Promise<unknown[]>;
+    startScrcpy: (st: DeviceStateLike) => Promise<{ width: number; height: number }>;
+    startJpeg: (st: DeviceStateLike) => { width: number; height: number };
+  };
+
+  const patch = (name: "startScrcpy" | "startJpeg", fn: unknown): void => {
+    (mgr as unknown as Record<string, unknown>)[name] = fn;
+  };
+
+  it("gagal sekali -> retry -> h264 pulih, bukan JPEG permanen", async () => {
+    const savedScrcpy = mgr.startScrcpy;
+    const savedJpeg = mgr.startJpeg;
+    const savedEnv = process.env.YUI_EMULATOR_NO_SCRCPY;
+    delete process.env.YUI_EMULATOR_NO_SCRCPY;
+    let calls = 0;
+    let jpegUsed = false;
+    try {
+      patch("startScrcpy", async (st: DeviceStateLike) => {
+        calls += 1;
+        if (calls === 1) throw new Error("transient push failure");
+        st.streamKind = "h264";
+        return { width: 7, height: 9 };
+      });
+      patch("startJpeg", (st: DeviceStateLike) => {
+        jpegUsed = true;
+        st.streamKind = "jpeg";
+        return { width: 0, height: 0 };
+      });
+      await mgr.devices();
+      const sub = { mode: "use" as const, onFrame: () => {}, onJson: () => {}, ready: () => true };
+      const info = await mgr.subscribe(SERIAL, "use", sub);
+      expect(calls).toBe(2); // retry terjadi
+      expect(info.codec).toBe("h264");
+      expect(jpegUsed).toBe(false);
+      mgr.unsubscribe(SERIAL, sub);
+    } finally {
+      patch("startScrcpy", savedScrcpy);
+      patch("startJpeg", savedJpeg);
+      if (savedEnv === undefined) delete process.env.YUI_EMULATOR_NO_SCRCPY;
+      else process.env.YUI_EMULATOR_NO_SCRCPY = savedEnv;
+    }
+  });
+
+  it("gagal dua kali -> JPEG fallback (seperti dulu, tanpa loop gantung)", async () => {
+    const savedScrcpy = mgr.startScrcpy;
+    const savedJpeg = mgr.startJpeg;
+    const savedEnv = process.env.YUI_EMULATOR_NO_SCRCPY;
+    delete process.env.YUI_EMULATOR_NO_SCRCPY;
+    let calls = 0;
+    try {
+      patch("startScrcpy", async () => {
+        calls += 1;
+        throw new Error("worse than failure");
+      });
+      patch("startJpeg", (st: DeviceStateLike) => {
+        st.streamKind = "jpeg";
+        return { width: 1, height: 1 };
+      });
+      await mgr.devices();
+      const sub = { mode: "use" as const, onFrame: () => {}, onJson: () => {}, ready: () => true };
+      const info = await mgr.subscribe(SERIAL, "use", sub);
+      expect(calls).toBe(2);
+      expect(info.codec).toBe("jpeg");
+      mgr.unsubscribe(SERIAL, sub);
+    } finally {
+      patch("startScrcpy", savedScrcpy);
+      patch("startJpeg", savedJpeg);
+      if (savedEnv === undefined) delete process.env.YUI_EMULATOR_NO_SCRCPY;
+      else process.env.YUI_EMULATOR_NO_SCRCPY = savedEnv;
+    }
+  });
+});

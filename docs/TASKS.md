@@ -2528,3 +2528,23 @@ Test baru: hitung panggilan `exec-out screencap` di log fake-adb
 selama 2.5s subscribe - loop hidup (>=2) + backoff menahan laju (<=12;
 setInterval lama ~50). Regresi: core 108 files; typecheck 6/6; web
 build; e2e emulator 2 specs (stream, resize, input tetap hijau).
+
+## D167 - scrcpy retry sekali sebelum JPEG fallback
+
+VPS user jatuh ke mode JPEG permanen karena startScrcpy gagal SEKALI
+saat subscribe dingin (push / server exit / port forward transien) -
+sebelumnya: gagal 1x = JPEG polling untuk seluruh sesi (video 4 fps,
+input adb). Dengan D165+D166 JPEG sudah layak, tapi h264 (60 fps + input
+native scrcpy control) tetap jauh lebih baik.
+
+Fix (packages/core/src/emulator/manager.ts startStream):
+- loop 2 attempt: gagal attempt-1 - jeda 1.2s - retry; gagal lagi - baru
+  startJpeg. Log berbeda: "retrying once" vs "failed twice".
+- restartStream (scrcpy mati mid-stream) lewat jalur yang sama -
+  pemulihan h264 otomatis, tanpa retry-loop tambahan.
+- scrcpy.ts tidak diubah (punya retry-bind internal 12s sendiri, D155).
+
+Test: patch startScrcpy/startJpeg di instance manager - (1) gagal
+transien sekali - codec h264, retry terjadi, JPEG tidak dipakai;
+(2) gagal dua kali - fallback jpeg, tepat 2 attempt (tanpa loop gantung).
+Regresi: core 108 files; typecheck 6/6; e2e emulator 2 specs; web build.
