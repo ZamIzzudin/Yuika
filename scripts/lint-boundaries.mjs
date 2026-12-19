@@ -123,7 +123,6 @@ const SIZE_EXCEPTIONS = new Set([
   "apps/web/src/components/DesignCanvas.tsx", // P2-QUA-1 urutan #1
   "apps/web/src/app/page.tsx",
   "packages/core/src/runtime.ts",
-  "apps/web/src/components/ChatView.tsx",
   "apps/web/src/components/CharacterStage.tsx",
   "apps/web/src/components/SettingsModal.tsx",
   "apps/web/src/components/McpPanel.tsx",

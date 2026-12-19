@@ -1683,3 +1683,9 @@ Verifikasi: tsc, core vitest 671 (docker suite hijau setelah Docker Desktop diny
 Input: PLAN-QUALITY P2-QUA-1 (urutan #4 terakhir: ChatView.tsx 1700 baris).
 Output: chat/ChatBubbles.tsx (1037: renderer bubble + kartu fill + kontrol delegasi + download artefak); ChatView 723 (composer/slash/lampiran/workflow/scroll).
 Verifikasi: tsc, biome, web vitest 44, web build fresh, e2e 14/14 (smoke, chat-slash, workbench, design x2, workflow).
+
+### Q10b - fix CI boundary setelah Q10 (2026-12-19)
+
+Input: CI lint-boundaries merah di 7a5325e (ChatBubbles 1037 > 800 + entri ChatView usang).
+Output: chat/{FillCards (kartu kredensial uncontrolled), delegation (hook steer/cancel/pause)}; ChatBubbles 751; SIZE_EXCEPTIONS 9 file.
+Verifikasi: tsc, biome, boundary, web vitest 44, web build, e2e smoke+chat-slash+workflow 4/4.
