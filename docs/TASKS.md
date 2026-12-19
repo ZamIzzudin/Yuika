@@ -2470,3 +2470,40 @@ Setelah Install card, `gh` langsung jalan di sesi terminal project.
 Tes: flutter-sdk "toolchainEnv: gh managed ikut masuk PATH" (ada/tidak ada
 biner; tahan terhadap SDK lain di mesin). Regresi: core 108 files hijau;
 typecheck 6/6; web build rm -rf .next hijau.
+## D165 - akar bug stretch + input mati di JPEG fallback: screencap = PNG
+
+Laporan user: window emulator tampil, tap mati total + layar ter-stretch
+horizontal (teks melebar, ikon nav oval).
+
+AKAR (satu bug, dua gejala): `adb exec-out screencap -p` menghasilkan PNG,
+parser dims lama jpegSize() cek magic JPEG (FF D8) → null → pesan "ready"
+(dims 720x1600) TIDAK PERNAH terkirim di mode JPEG fallback. Client dims
+null → (1) canvas CSS fallback 300x380 memaksa konten 720x1600 = STRETCH;
+(2) pointOf() null untuk semua pointer = INPUT MATI. Mode JPEG inilah yang
+dipakai VPS user (subscribe dingin → scrcpy gagal → JPEG permanen, D161).
+Tes tidak menangkapnya: fixture fake-adb mengeluarkan JPEG asli (SOF
+terbaca) — fidelity fixture berbohong vs adb nyata.
+
+Fix core (packages/core/src/emulator/manager.ts):
+- pngSize() (IHDR, O(1)) + imageSize() = PNG dulu lalu JPEG SOF.
+- startJpeg: dims di-sync dari SETIAP frame (rotasi/resolusi berganti →
+  ready re-broadcast) + warm re-subscribe (dims sudah ada) → ready langsung.
+- emulator-tools screenshot: simpan .png + note "PNG" (dulu bytes PNG
+  dengan ekstensi .jpg — misleading sejak awal).
+
+Fix web (EmulatorPip + emulatorDecoder):
+- decoder onSize(w,h): dims dari FRAME ASLI (h264 displayWidth / bitmap)
+  → frameDims state = sumber rasio utama (ready jadi fallback).
+- canvas: aspect-ratio CSS persis dari frame (height auto) → tidak pernah
+  stretch; window: lebar → tinggi layar = lebar/rasio; header+toolbar tetap.
+- pointOf: dims frame dulu → dims ready → dims intrinsik kanvas = input
+  tetap akurat walau ready terlambat/hilang.
+- resize handle pojok kanan-bawah: drag ubah lebar, tinggi ikut rasio
+  (terkunci otomatis), clamp 220-560px + tinggi max 92% viewport.
+
+Fix fixture: fake-adb screencap kini PNG 8x14 valid (IHDR terbaca,
+createImageBitmap jalan) — jalur produksi PNG tertutup tes.
+
+Verifikasi: e2e browser 2 ukuran (350/612 dan 410/717.5 — keduanya rasio
+8:14 persis) + tap + Home + drag resize; core 108 files hijau; typecheck
+6/6; web build hijau. Screenshot: e2e/.tmp/emu-pip-size{1,2}.png.

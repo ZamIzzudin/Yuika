@@ -30,6 +30,11 @@ export function EmulatorPip({ onClose }: { onClose: () => void }): React.JSX.Ele
   const [avds, setAvds] = useState<EmuAvd[]>([]);
   const [active, setActive] = useState<DeviceRow | null>(null);
   const [dims, setDims] = useState<{ width: number; height: number } | null>(null);
+  // D165: dims dari FRAME (decoder onSize — h264 displayWidth / bitmap PNG/JPEG).
+  // Sumber rasio utama; ready dims jadi fallback kedua → canvas tak pernah stretch.
+  const [frameDims, setFrameDims] = useState<{ width: number; height: number } | null>(null);
+  // D165: lebar window pilihan user (resize handle; rasio terkunci otomatis).
+  const [pipW, setPipW] = useState<number | null>(null);
   const [codec, setCodec] = useState<"h264" | "jpeg" | null>(null);
   const [status, setStatus] = useState("");
   const [watchOnly, setWatchOnly] = useState(false);
@@ -122,7 +127,9 @@ export function EmulatorPip({ onClose }: { onClose: () => void }): React.JSX.Ele
       if (isH264 && !seenKeyframe.current && !isKey) return;
       if (isKey) seenKeyframe.current = true;
       if (!decoderRef.current && canvasRef.current) {
-        decoderRef.current = new EmulatorDecoder(canvasRef.current);
+        decoderRef.current = new EmulatorDecoder(canvasRef.current, (w, h) =>
+          setFrameDims((prev) => (prev && prev.width === w && prev.height === h ? prev : { width: w, height: h })),
+        );
       }
       decoderRef.current?.handleFrame({
         codec: isH264 ? 1 : 0,
@@ -260,11 +267,17 @@ export function EmulatorPip({ onClose }: { onClose: () => void }): React.JSX.Ele
 
   const pointOf = (e: React.PointerEvent<HTMLCanvasElement>): { x: number; y: number } | null => {
     const d = activeRef.current;
-    if (!d || !dims) return null;
+    if (!d) return null;
+    // D165: dims FRAME dulu (persis apa yang tergambar di kanvas), lalu
+    // dims "ready", lalu dims intrinsik kanvas — input tetap akurat walau
+    // pesan ready terlambat/tidak sama sekali.
+    const cw = (frameDims ?? dims)?.width || e.currentTarget.width || 0;
+    const ch = (frameDims ?? dims)?.height || e.currentTarget.height || 0;
+    if (cw <= 0 || ch <= 0) return null;
     const r = e.currentTarget.getBoundingClientRect();
     return {
-      x: Math.round(((e.clientX - r.left) / r.width) * dims.width),
-      y: Math.round(((e.clientY - r.top) / r.height) * dims.height),
+      x: Math.round(((e.clientX - r.left) / r.width) * cw),
+      y: Math.round(((e.clientY - r.top) / r.height) * ch),
     };
   };
 
@@ -309,13 +322,26 @@ export function EmulatorPip({ onClose }: { onClose: () => void }): React.JSX.Ele
     e.currentTarget.value = "";
   };
 
-  // ── ukuran window: fixed rasio device ────────────────────────────────
-  const scale =
-    dims && dims.width > 0 && vpH > 0
-      ? Math.min(MAX_W / dims.width, (vpH * MAX_H_SHARE) / dims.height)
+  // ── ukuran window: rasio device, TIDAK PERNAH stretch ───────────────
+  // D165: sumber rasio = frame ASLI (decoder) dulu, lalu dims "ready",
+  // lalu rasio intrinsik kanvas (canvas.width/height = frame terakhir).
+  // Akar bug stretch: JPEG fallback VPS tidak pernah mengirim "ready"
+  // (screencap -p = PNG, parser lama JPEG-only) → dims null → CSS fallback
+  // 300x380 memaksa konten 720x1600 → melebar + pointOf null = input mati.
+  const view =
+    frameDims ?? dims ?? { width: canvasRef.current?.width ?? 320, height: canvasRef.current?.height ?? 480 };
+  const ratio = view.width > 0 ? view.width / view.height : 320 / 480;
+  const maxW = Math.min(pipW ? 560 : MAX_W, pipW ?? MAX_W);
+  const scaleAuto =
+    view.width > 0 && vpH > 0
+      ? Math.min(maxW / view.width, (vpH * MAX_H_SHARE) / view.height)
       : 0;
-  const winW = dims ? Math.round(dims.width * scale) : 300;
-  const winH = dims ? Math.round(dims.height * scale) : 380;
+  const winW = pipW ?? (view.width > 0 ? Math.round(view.width * scaleAuto) : 300);
+  // tinggi mengikuti rasio PERSIS (aspect-ratio CSS), bukan round terpisah.
+  const winH = Math.round(winW / ratio);
+  // clamp tinggi total window (header+toolbar) ke viewport bila user resize.
+  const effW =
+    pipW && vpH > 0 && winH > vpH * 0.92 ? Math.round(vpH * 0.92 * ratio) : winW;
 
   // ── drag window ──────────────────────────────────────────────────────
   const onHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
@@ -338,6 +364,26 @@ export function EmulatorPip({ onClose }: { onClose: () => void }): React.JSX.Ele
     e.currentTarget.releasePointerCapture(e.pointerId);
   };
 
+  // ── resize window (D165): drag pojok kanan-bawah → lebar berubah,
+  // tinggi mengikuti rasio otomatis (winH = winW / ratio) — rasio terkunci. ──
+  const resizeDrag = useRef<{ startX: number; startW: number } | null>(null);
+  const onResizePointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
+    e.stopPropagation();
+    e.preventDefault();
+    resizeDrag.current = { startX: e.clientX, startW: effW };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const onResizePointerMove = (e: React.PointerEvent<HTMLDivElement>): void => {
+    const rd = resizeDrag.current;
+    if (!rd) return;
+    const w = Math.min(Math.max(rd.startW + (e.clientX - rd.startX), 220), 560);
+    setPipW(w);
+  };
+  const onResizePointerUp = (e: React.PointerEvent<HTMLDivElement>): void => {
+    resizeDrag.current = null;
+    e.currentTarget.releasePointerCapture(e.pointerId);
+  };
+
   const holderLabel =
     holder === null || holder === "user" ? null : holder === "watching" ? null : `${holder} is driving`;
 
@@ -347,8 +393,8 @@ export function EmulatorPip({ onClose }: { onClose: () => void }): React.JSX.Ele
       className="fixed z-[70] flex flex-col overflow-hidden rounded-lg2 border border-line-strong bg-surface shadow-2xl shadow-black/40"
       style={
         pos
-          ? { left: pos.x, top: pos.y, width: phase === "device" && !collapsed ? winW : 320 }
-          : { right: "1rem", bottom: "1rem", width: phase === "device" && !collapsed ? winW : 320 }
+          ? { left: pos.x, top: pos.y, width: phase === "device" && !collapsed ? effW : 320 }
+          : { right: "1rem", bottom: "1rem", width: phase === "device" && !collapsed ? effW : 320 }
       }
       data-testid="emulator-pip"
       role="complementary"
@@ -496,7 +542,13 @@ export function EmulatorPip({ onClose }: { onClose: () => void }): React.JSX.Ele
               width={dims?.width ?? 320}
               height={dims?.height ?? 480}
               className="block touch-none outline-none focus-visible:outline-2 focus-visible:outline-accent"
-              style={{ width: winW, height: winH }}
+              // D165: aspect-ratio PERSIS dari frame → tak pernah stretch;
+              // tinggi auto (mengikuti rasio), letterbox tak dibutuhkan lagi.
+              style={{
+                width: effW,
+                aspectRatio: `${view.width} / ${view.height}`,
+                maxHeight: vpH > 0 ? Math.round(vpH * 0.92) : undefined,
+              }}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
@@ -505,6 +557,18 @@ export function EmulatorPip({ onClose }: { onClose: () => void }): React.JSX.Ele
               aria-label={`Emulator screen ${active?.name ?? ""}`}
             />
           </div>
+          {!collapsed && (
+            <div
+              role="separator"
+              aria-label="Resize emulator window"
+              title="Drag to resize (aspect ratio locked)"
+              className="absolute bottom-0 right-0 h-3.5 w-3.5 cursor-nwse-resize touch-none"
+              onPointerDown={onResizePointerDown}
+              onPointerMove={onResizePointerMove}
+              onPointerUp={onResizePointerUp}
+              onPointerCancel={onResizePointerUp}
+            />
+          )}
           <div className="flex flex-none items-center gap-1.5 border-t border-line px-2.5 py-1.5">
             {watchOnly ? (
               <span className="rounded-pill bg-accent/20 px-2 py-0.5 text-[11px] text-accent">

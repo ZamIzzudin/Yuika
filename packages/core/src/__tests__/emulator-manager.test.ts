@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { ToolResult } from "../registry.js";
-import { getEmulator } from "../emulator/manager.js";
+import { getEmulator, pngSize, jpegSize, imageSize } from "../emulator/manager.js";
 import { registerEmulatorTools } from "../tools/emulator-tools.js";
 import { resetRegistryForTests, registry, type ToolContext } from "../registry.js";
 import { parseTapflowEnvelope } from "../emulator/envelope.js";
@@ -73,7 +73,7 @@ describe("EmulatorManager (JPEG fallback, fake adb)", () => {
     expect(d!.platform).toBe("android");
   });
 
-  it("subscribe: ready codec jpeg → frame envelope TFFE codec 0 berisi JPEG", async () => {
+  it("subscribe: ready codec jpeg → frame envelope TFFE codec 0 berisi PNG screencap", async () => {
     const emu = getEmulator();
     await emu.devices();
     const frames: Buffer[] = [];
@@ -92,9 +92,10 @@ describe("EmulatorManager (JPEG fallback, fake adb)", () => {
       frames[0]!.buffer.slice(frames[0]!.byteOffset, frames[0]!.byteOffset + frames[0]!.byteLength) as ArrayBuffer,
     );
     expect(parsed).not.toBeNull();
-    expect(parsed!.codec).toBe(0); // JPEG
-    expect(parsed!.body[0]).toBe(0xff);
-    expect(parsed!.body[1]).toBe(0xd8);
+    expect(parsed!.codec).toBe(0); // label jalur polling tetap "jpeg"
+    // D165: payload nyata = PNG (adb screencap -p); browser decode via sniff.
+    expect(parsed!.body[0]).toBe(0x89);
+    expect(parsed!.body[1]).toBe(0x50);
   });
 
   it("input: touchstart+end → adb input tap; holder berubah jadi pengirim", async () => {
@@ -128,10 +129,38 @@ describe("EmulatorManager (JPEG fallback, fake adb)", () => {
       .toContain(`adb -s ${SERIAL} shell input keyevent 3`);
   });
 
-  it("screenshot: JPEG buffer dari exec-out screencap", async () => {
-    const jpeg = await getEmulator().screenshot(SERIAL);
-    expect(jpeg[0]).toBe(0xff);
-    expect(jpeg[1]).toBe(0xd8);
+  it("screenshot: PNG buffer dari exec-out screencap (fidelity adb asli)", async () => {
+    const png = await getEmulator().screenshot(SERIAL);
+    expect(png[0]).toBe(0x89);
+    expect(png[1]).toBe(0x50); // 'P'
+  });
+
+  it("D165: imageSize — PNG IHDR O(1) + JPEG SOF; jpegSize menolak PNG (akar bug VPS)", async () => {
+    const png = await getEmulator().screenshot(SERIAL);
+    expect(pngSize(png)).toEqual({ width: 8, height: 14 });
+    expect(imageSize(png)).toEqual({ width: 8, height: 14 });
+    // regresi inti: parser lama JPEG-only tidak pernah membaca PNG →
+    // "ready" tidak terkirim → dims null client (stretch + input mati).
+    expect(jpegSize(png)).toBeNull();
+  });
+
+  it("D165: stream JPEG fallback mengirim ready dengan dims PNG nyata", async () => {
+    const seen: Array<Record<string, unknown>> = [];
+    const sub = {
+      mode: "use" as const,
+      onFrame: () => {},
+      onJson: (m: Record<string, unknown>) => seen.push(m),
+      ready: () => true,
+    };
+    await getEmulator().subscribe(SERIAL, "use", sub as never);
+    await expect
+      .poll(() => seen.find((m) => m.type === "ready"))
+      .toBeTruthy();
+    const ready = seen.find((m) => m.type === "ready") as { width: number; height: number; codec: string };
+    expect(ready.width).toBe(8);
+    expect(ready.height).toBe(14);
+    expect(ready.codec).toBe("jpeg");
+    getEmulator().unsubscribe(SERIAL, sub as never);
   });
 
   it("uiTree: parse XML uiautomator → elemen ber-atribut", async () => {
@@ -188,12 +217,13 @@ describe("tools emulator_* (registry, fake adb)", () => {
     expect(readLog()).toContain(`adb -s ${SERIAL} shell monkey -p com.example.app`);
   });
 
-  it("emulator_screenshot: file JPEG ditulis di bawah reports/ workspace", async () => {
+  it("emulator_screenshot: file PNG (.png) ditulis di bawah reports/ workspace (D165)", async () => {
     const r = (await callTool("emulator_screenshot", { deviceId: SERIAL })) as {
-      result: { saved: string; bytes: number };
+      result: { saved: string; bytes: number; note: string };
     };
-    expect(r.result.saved).toMatch(/^reports[\\/]emu-/);
-    expect(r.result.bytes).toBeGreaterThan(100);
+    expect(r.result.saved).toMatch(/^reports[\\/]emu-.*\.png$/);
+    expect(r.result.bytes).toBeGreaterThan(60);
+    expect(r.result.note).toContain("PNG");
   });
 
   it("emulator_ui_tree: elemen + total", async () => {

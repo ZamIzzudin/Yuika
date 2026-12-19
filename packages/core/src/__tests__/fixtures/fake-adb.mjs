@@ -5,7 +5,7 @@
 // Env:
 //   FAKE_ADB_LOG    — file log semua perintah + kontrol binary (assertions)
 //   FAKE_ADB_SERIAL — serial device yang dilist (default emulator-5554)
-//   FAKE_ADB_JPEG   — path file JPEG yang di-emit screencap (default 1x1)
+//   FAKE_ADB_JPEG   — path file gambar yang di-emit screencap (default: PNG 8x14 — adb asli screencap -p = PNG)
 import net from "node:net";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -24,8 +24,8 @@ function writeState(v) {
   try { v ? fs.writeFileSync(STATE, v) : fs.rmSync(STATE, { force: true }); } catch { }
 }
 
-const JPEG_1x1 = Buffer.from(
-  "/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD3+iiigD//2Q==",
+const SCREENCAP_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAOCAIAAACdNMrBAAAAEUlEQVR4nGOwwQEYRiUolwAA2blOwZKb/fMAAAAASUVORK5CYII=",
   "base64",
 );
 
@@ -116,7 +116,7 @@ function startFakeScrcpy(port, scid) {
 function jpegBody() {
   const p = process.env.FAKE_ADB_JPEG;
   if (p && fs.existsSync(p)) return fs.readFileSync(p);
-  return JPEG_1x1;
+  return SCREENCAP_PNG;
 }
 
 const args = process.argv.slice(2);

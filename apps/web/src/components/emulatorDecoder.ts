@@ -26,8 +26,18 @@ export class EmulatorDecoder {
   lastFps = 0;
   private fpsWindow = { at: 0, n: 0 };
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
+  /** D165: ukuran frame ASLI terakhir (displayWidth/Height h264, bitmap
+   * JPEG/PNG) — dipanggil setiap kali berubah (frame pertama / rotasi /
+   * resolusi berganti). Client memakai ini sebagai sumber rasio utama
+   * supaya canvas TIDAK pernah ter-stretch walau pesan "ready" hilang. */
+  private readonly onSize: ((w: number, h: number) => void) | null;
+
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    onSize?: (w: number, h: number) => void,
+  ) {
     this.ctx = canvas.getContext("2d");
+    this.onSize = onSize ?? null;
   }
 
   /** Ukuran kanvas di-update dari frame pertama / perubahan resolusi. */
@@ -35,6 +45,7 @@ export class EmulatorDecoder {
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w;
       this.canvas.height = h;
+      this.onSize?.(w, h);
     }
   }
 

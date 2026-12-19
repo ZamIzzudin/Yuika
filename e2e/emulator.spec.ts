@@ -39,14 +39,24 @@ test("D143: Emulator window — device list, Use + JPEG stream, input tap/button
   // D151: device remote (redroid) ikut daftar — auto adb connect di poll.
   await expect(page.getByText(/redroid:5555/)).toBeVisible();
 
-  // 2. Use → subscribe → stream JPEG 1x1 terdecode ke kanvas.
+  // 2. Use → subscribe → stream JPEG (PNG nyata, D165) terdecode ke kanvas.
   // (fake-adb men-list emulator-5554 lebih dulu — device redroid kedua.)
   await page.getByRole("button", { name: "Use", exact: true }).first().click();
   const canvas = page.getByRole("img", { name: "Emulator screen Fake Pixel 8" });
   await expect(canvas).toBeVisible({ timeout: 15_000 });
   await expect
     .poll(async () => canvas.evaluate((c: HTMLCanvasElement) => c.width), { timeout: 15_000 })
-    .toBe(1);
+    .toBe(8);
+  // D165: rasio render = rasio frame (8:14) — TIDAK ter-stretch (bug VPS:
+  // ready tidak pernah terkirim → dims null → CSS 300x380 memaksa 720x1600).
+  const boxRatio = await canvas.evaluate((c: HTMLCanvasElement) => {
+    const b = c.getBoundingClientRect();
+    return b.width / b.height;
+  });
+  expect(boxRatio).toBeGreaterThan(8 / 14 - 0.03);
+  expect(boxRatio).toBeLessThan(8 / 14 + 0.03);
+  // D165 verifikasi visual: ukuran 1 (auto) — rasio kotak kanvas = rasio frame.
+  await win.screenshot({ path: "e2e/.tmp/emu-pip-size1.png" });
 
   // 3. Input: klik kanvas (tap) + tombol Home → adb input tercatat.
   // (posisi 5,5 aman dari pojok window; layar 1x1 → dinormalisasi 0,0)
@@ -58,6 +68,28 @@ test("D143: Emulator window — device list, Use + JPEG stream, input tap/button
   await expect
     .poll(() => readLog(), { timeout: 15_000 })
     .toContain("adb -s emulator-5554 shell input keyevent 3");
+
+  // 3b. D165: resize handle — drag kanan → lebar naik, tinggi ikut RASIO
+  // (terkunci: rasio kotak kanvas tetap 8:14 setelah resize).
+  const handle = page.getByRole("separator", { name: "Resize emulator window" });
+  const hb = await handle.boundingBox();
+  const before = await canvas.evaluate((c: HTMLCanvasElement) => {
+    const b = c.getBoundingClientRect();
+    return { w: b.width, h: b.height };
+  });
+  await page.mouse.move(hb!.x + hb!.width / 2, hb!.y + hb!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(hb!.x + hb!.width / 2 + 60, hb!.y + hb!.height / 2, { steps: 6 });
+  await page.mouse.up();
+  const after = await canvas.evaluate((c: HTMLCanvasElement) => {
+    const b = c.getBoundingClientRect();
+    return { w: b.width, h: b.height };
+  });
+  expect(after.w).toBeGreaterThan(before.w + 40);
+  expect(after.w / after.h).toBeGreaterThan(8 / 14 - 0.03);
+  expect(after.w / after.h).toBeLessThan(8 / 14 + 0.03);
+  // D165 verifikasi visual: ukuran 2 (setelah resize +60px) — rasio tetap.
+  await win.screenshot({ path: "e2e/.tmp/emu-pip-size2.png" });
 
   // 4. Kembali ke daftar device + tutup window.
   await page.getByRole("button", { name: "Back to device list" }).click();

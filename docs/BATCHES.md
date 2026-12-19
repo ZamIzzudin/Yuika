@@ -1556,3 +1556,11 @@ Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catat
 - toolchainEnv: tambah ~/.yuika/gh/<v>/bin (gh.exe/gh).
 - Tes flutter-sdk baru; full suite 108 files hijau.
 
+
+## Batch D165 - PNG dims + no-stretch + input akurat
+
+- imageSize (PNG IHDR + JPEG SOF); ready per-frame sync + warm restart.
+- Decoder onSize; canvas aspect-ratio frame; pointOf multi-fallback.
+- Resize handle rasio terkunci; fixture PNG 8x14.
+- e2e 2 ukuran rasio 8:14 persis; core 108 files; typecheck; web build.
+

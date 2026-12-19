@@ -330,20 +330,28 @@ class EmulatorManager {
 
   private startJpeg(st: DeviceState): { width: number; height: number } {
     st.streamKind = "jpeg";
+    // D165: warm re-subscribe (dims sudah diketahui dari stream sebelumnya)
+    // → kirim ready LANGSUNG; kalau tidak, client baru tidak pernah menerima
+    // dims (sync per-frame hanya broadcast saat dims BERUBAH).
+    if (st.width && st.height) {
+      this.broadcastJson(st, { type: "ready", deviceId: st.id, width: st.width, height: st.height, codec: "jpeg" });
+    }
     const period = Math.max(200, Math.round(1000 / JPEG_FPS));
     st.jpegTimer = setInterval(() => {
       void screencap(st.id)
         .then((jpeg) => {
           if (st.lastJpeg && jpeg.equals(st.lastJpeg)) return; // frame identik → skip
           st.lastJpeg = jpeg;
-          // ukur dari frame pertama (SOF marker) — dims nyata, bukan default
-          if (!st.width || !st.height) {
-            const dim = jpegSize(jpeg);
-            if (dim) {
-              st.width = dim.width;
-              st.height = dim.height;
-              this.broadcastJson(st, { type: "ready", deviceId: st.id, width: st.width, height: st.height, codec: "jpeg" });
-            }
+          // D165: ukur dari SETIAP frame (PNG IHDR = O(1)) — dims nyata,
+          // sinkron saat rotasi/ubah resolusi, bukan hanya frame pertama.
+          // AKAR BUG VPS: `screencap -p` = PNG (magic 89 50), jpegSize menolak
+          // → "ready" TIDAK PERNAH terkirim → client dims null → canvas
+          // ter-stretch + pointOf null = input mati total di mode JPEG.
+          const dim = imageSize(jpeg);
+          if (dim && (dim.width !== st.width || dim.height !== st.height)) {
+            st.width = dim.width;
+            st.height = dim.height;
+            this.broadcastJson(st, { type: "ready", deviceId: st.id, width: st.width, height: st.height, codec: "jpeg" });
           }
           this.broadcast(st, buildEnvelope(0, false, jpeg));
         })
@@ -466,6 +474,26 @@ export function parseUiTree(xml: string): UIElement[] {
   return out;
 }
 
+/** Ukuran PNG dari IHDR (magic + offset tetap — O(1), tanpa decode). */
+export function pngSize(buf: Buffer): { width: number; height: number } | null {
+  if (
+    buf.length < 24 ||
+    buf[0] !== 0x89 ||
+    buf[1] !== 0x50 ||
+    buf[2] !== 0x4e ||
+    buf[3] !== 0x47 ||
+    buf[4] !== 0x0d ||
+    buf[5] !== 0x0a ||
+    buf[6] !== 0x1a ||
+    buf[7] !== 0x0a
+  )
+    return null;
+  const w = buf.readUInt32BE(16);
+  const h = buf.readUInt32BE(20);
+  if (w > 0 && h > 0 && w < 20000 && h < 20000) return { width: w, height: h };
+  return null;
+}
+
 /** Ukuran JPEG dari marker SOF (tanpa decode). Byte-scan dengan
  * validasi sanity — beberapa JPEG minimal punya segment-length yang tidak
  * konforman, jadi walk-by-length tidak reliable. */
@@ -486,6 +514,12 @@ export function jpegSize(jpeg: Buffer): { width: number; height: number } | null
     }
   }
   return null;
+}
+
+/** Dims frame screenshot (D165): PNG (screencap -p nyata) dulu, lalu JPEG.
+ * Fixture lama hanya mengeluarkan JPEG → bug produksi PNG tak terdeteksi. */
+export function imageSize(buf: Buffer): { width: number; height: number } | null {
+  return pngSize(buf) ?? jpegSize(buf);
 }
 
 let instance: EmulatorManager | null = null;

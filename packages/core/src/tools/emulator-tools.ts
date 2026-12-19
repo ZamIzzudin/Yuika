@@ -289,15 +289,16 @@ function emitLive(ctx: ToolContext, deviceId: string): void {
       try {
         await needDevice(args.deviceId);
         emitLive(ctx, args.deviceId);
-        const jpeg = await emu().screenshot(args.deviceId);
+        const png = await emu().screenshot(args.deviceId);
         if (!ctx.workspacePath) throw new Error("emulator_screenshot needs an active project");
         const fs = await import("node:fs");
         const path = await import("node:path");
         const dir = path.join(ctx.workspacePath, "reports");
         fs.mkdirSync(dir, { recursive: true });
-        const file = path.join(dir, `emu-${args.deviceId.replace(/[^a-z0-9-]/gi, "")}-${Date.now()}.jpg`);
-        fs.writeFileSync(file, jpeg);
-        return ok({ saved: path.relative(ctx.workspacePath, file), bytes: jpeg.length, note: "JPEG screenshot written under reports/" });
+        // D165: adb `screencap -p` = PNG — ekstensi & note jujur (dulu .jpg).
+        const file = path.join(dir, `emu-${args.deviceId.replace(/[^a-z0-9-]/gi, "")}-${Date.now()}.png`);
+        fs.writeFileSync(file, png);
+        return ok({ saved: path.relative(ctx.workspacePath, file), bytes: png.length, note: "PNG screenshot written under reports/" });
       } catch (e) {
         return fail(e);
       }
