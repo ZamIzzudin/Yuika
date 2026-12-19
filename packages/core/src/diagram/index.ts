@@ -1,2 +1,5 @@
-// @yuika/core, D172: barrel diagram (model) untuk tools + apps/web.
+// @yuika/core, D172/D174: barrel diagram (model + layout + lint) untuk
+// tools + apps/web.
 export * from "./model.js";
+export * from "./layout.js";
+export * from "./lint.js";

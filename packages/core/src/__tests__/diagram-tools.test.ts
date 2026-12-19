@@ -125,6 +125,45 @@ describe("diagram_write (D172)", () => {
     if (!bad.ok) expect(bad.errors[0]).toContain("JSON tidak valid");
   });
 
+  it("D174: hasil tulis menyertakan lint warning (self-correct loop); doc bersih tanpa lint", async () => {
+    const overlapDoc = {
+      ...validDoc,
+      version: 2,
+      nodes: [
+        { id: "a", type: "text", x: 40, y: 40, w: 200, h: 80, text: "x" },
+        { id: "b", type: "text", x: 60, y: 60, w: 200, h: 80, text: "y" },
+      ],
+      edges: [],
+    };
+    const r = await registry.dispatch(
+      "diagram_write",
+      { path: "reports/bad.diagram.json", doc: overlapDoc },
+      ctx(),
+    );
+    expect(r.isError).toBeFalsy();
+    const res = r.result as { lint?: string[]; note: string };
+    expect(res.lint?.some((m) => /overlap/i.test(m))).toBe(true);
+    expect(res.note).toContain("perbaiki");
+
+    const clean = await registry.dispatch(
+      "diagram_write",
+      {
+        path: "reports/ok.diagram.json",
+        doc: {
+          ...validDoc,
+          nodes: [
+            { id: "a", type: "text", x: 40, y: 40, w: 300, h: 100, text: "x" },
+            { id: "b", type: "text", x: 400, y: 40, w: 300, h: 100, text: "y" },
+          ],
+          edges: [{ from: "a", to: "b" }],
+        },
+      },
+      ctx(),
+    );
+    const resClean = clean.result as { lint?: string[] };
+    expect(resClean.lint).toBeUndefined();
+  });
+
   it("DiagramDoc: format/version literal dijaga", () => {
     const r = DiagramDoc.safeParse({ ...validDoc, format: "mermaid" });
     expect(r.success).toBe(false);

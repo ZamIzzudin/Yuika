@@ -174,3 +174,94 @@ test("D172: diagram_write via sesi → file di project + tab Diagram + canvas", 
   await page.getByRole("tab", { name: "Files" }).click();
   await expect(page.getByText("flow.diagram.json").first()).toBeVisible({ timeout: 10_000 });
 });
+
+// E2E D174: Diagram Maker v2 — auto-layout flow-lr (tanpa x/y), chart
+// waterfall (delta hijau) + timeline (bar accent), legend + subtitle, dan
+// LINT bar amber utk dokumen bermasalah (node overlap) — sesi tidak
+// dibutuhkan (seed file langsung; gating = file ada).
+test("D174: v2 flow-lr + waterfall/timeline/legend + lint bar overlap", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).click();
+  const nm = `DiagramV2 ${Date.now()}`;
+  await page.getByPlaceholder("Project Name").fill(nm);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  const API = "http://127.0.0.1:3291";
+  const list = (await (await page.request.get(`${API}/api/projects`)).json()) as {
+    projects: { id: string; name: string }[];
+  };
+  const pid = list.projects.find((p) => p.name === nm)!.id;
+
+  await page.getByRole("button", { name: "Picasso Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByPlaceholder(/Describe a task/)).toBeVisible({ timeout: 30_000 });
+
+  // file A: v2 bersih — layout flow-lr TANPA x/y + waterfall + timeline.
+  const docA = {
+    format: "yui-diagram",
+    version: 2,
+    title: "Revenue quality 2026",
+    subtitle: "internal ledger, Rp M",
+    footer: "source: finance export",
+    size: { w: 1100, h: 780 },
+    layout: { algorithm: "flow-lr", spacing: 70 },
+    nodes: [
+      { id: "start", type: "shape", shapeKind: "circle", label: "FY25" },
+      { id: "bridge", type: "chart", w: 440, h: 300, title: "Revenue bridge", chartKind: "waterfall", unit: "Rp M", showValues: true, categories: ["FY25", "users", "pricing", "churn", "FY26 total"], series: [{ name: "revenue", values: [412, 150, 60, -24, 598] }] },
+      { id: "plan", type: "timeline", w: 460, h: 300, title: "FY27 plan", unit: "month", rows: [{ label: "pricing v2", start: 1, end: 6, progress: 40, milestones: [{ at: 6, label: "GA", kind: "milestone" }] }] },
+    ],
+    edges: [
+      { from: "start", to: "bridge", rel: "leads" },
+      { from: "bridge", to: "plan", rel: "contributes", routing: "ortho" },
+    ],
+    legend: { items: [{ label: "positive", color: "#3dd68c" }, { label: "negative", color: "#f26d6d" }] },
+    annotations: [{ text: "pricing gain in enterprise tier", target: "bridge", kind: "insight" }],
+  };
+  // file B: overlap dua node → lint bar amber.
+  const docB = {
+    format: "yui-diagram",
+    version: 2,
+    title: "Broken",
+    size: { w: 900, h: 600 },
+    nodes: [
+      { id: "a", type: "text", x: 40, y: 80, w: 300, h: 120, text: "first" },
+      { id: "b", type: "text", x: 80, y: 100, w: 300, h: 120, text: "second" },
+    ],
+    edges: [{ from: "a", to: "b", label: "jammed" }],
+  };
+  const dir = path.join(WS, "projects", pid, "reports");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "a-clean.diagram.json"), JSON.stringify(docA, null, 1));
+  fs.writeFileSync(path.join(dir, "b-overlap.diagram.json"), JSON.stringify(docB, null, 1));
+
+  await expect(page.getByRole("tab", { name: "Diagram" })).toBeVisible({ timeout: 12_000 });
+  await page.getByRole("tab", { name: "Diagram" }).click();
+  const cv = page.locator("canvas").last();
+  await expect(cv).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(1400);
+
+  // file default (a-*) terpilih: waterfall = delta hijau #3dd68c signifikan
+  // + timeline/metric accent biru + TIDAK ada lint bar (doc bersih).
+  const { green, blue } = await page.evaluate(() => {
+    const cvs = document.querySelectorAll("canvas");
+    const c = cvs[cvs.length - 1] as HTMLCanvasElement | undefined;
+    if (!c) return { green: -1, blue: -1 };
+    const ctx = c.getContext("2d")!;
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    let g = 0;
+    let b = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (Math.abs(d[i]! - 61) < 60 && Math.abs(d[i + 1]! - 214) < 60 && Math.abs(d[i + 2]! - 140) < 60) g++;
+      if (Math.abs(d[i]! - 0) < 70 && Math.abs(d[i + 1]! - 124) < 70 && Math.abs(d[i + 2]! - 247) < 70) b++;
+    }
+    return { green: g, blue: b };
+  });
+  expect(green).toBeGreaterThan(120); // waterfall delta up
+  expect(blue).toBeGreaterThan(200); // timeline bars + start/total bars + edges
+  await expect(page.getByText(/Nodes overlap/)).toHaveCount(0);
+
+  // pindah ke file overlap → bar lint amber memunculkan pesan actionable.
+  await page.getByLabel("Diagram file").selectOption("reports/b-overlap.diagram.json");
+  await expect(page.getByText(/Nodes overlap: a, b/)).toBeVisible({ timeout: 10_000 });
+});

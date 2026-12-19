@@ -5,7 +5,7 @@
 // export PNG; TIDAK ada editing by design (persona = sumber kebenaran).
 // File dibaca via API project files biasa; image node memakai mesin
 // asset design canvas (http URL + path workspace).
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChartPie, FilePng, FrameCorners, MagnifyingGlassMinus, MagnifyingGlassPlus } from "@phosphor-icons/react";
 import type { FileNode } from "@yuika/contracts";
 import type { DiagramDoc } from "@yuika/core/diagram";
@@ -13,7 +13,8 @@ import { parseDiagramDoc } from "@yuika/core/diagram";
 import { apiUrl, authFetch } from "@/lib/api";
 import { Button, EmptyState, Select } from "./ui";
 import { toastErr, toastOk } from "./ui/toast";
-import { drawDiagramDoc, diagramFit, exportDiagramPng } from "@/lib/diagramRender";
+import { drawDiagramDoc, diagramFit, exportDiagramPng } from "@/lib/diagram/render";
+import { diagramLint, prepareDiagramDoc } from "@yuika/core/diagram";
 import { useAssetNotify } from "@/lib/designAssets";
 
 interface Row {
@@ -58,6 +59,10 @@ export function DiagramTab({
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
   const assetTick = useAssetNotify();
+  // D174: prepare (auto-layout + band judul) + lint (masalah visual
+  // dihasilkan persona; bar amber utk user, bukan error keras).
+  const prepared = useMemo(() => (doc ? prepareDiagramDoc(doc) : null), [doc]);
+  const issues = useMemo(() => (prepared ? diagramLint(prepared) : []), [prepared]);
 
   const refreshList = useCallback(async () => {
     try {
@@ -129,17 +134,17 @@ export function DiagramTab({
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [doc]);
+  }, [prepared]);
 
   useEffect(() => {
-    if (!doc || size.w < 40) return;
-    setView(diagramFit(doc, size.w, size.h));
-  }, [doc, size.w, size.h]);
+    if (!prepared || size.w < 40) return;
+    setView(diagramFit(prepared, size.w, size.h));
+  }, [prepared, size.w, size.h]);
 
   // render canvas (DPR-aware; image asset async → tick re-render).
   useEffect(() => {
     const cv = cvRef.current;
-    if (!cv || !doc || !view) return;
+    if (!cv || !prepared || !view) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     cv.width = Math.max(1, Math.round(size.w * dpr));
     cv.height = Math.max(1, Math.round(size.h * dpr));
@@ -163,9 +168,9 @@ export function DiagramTab({
     ctx.save();
     ctx.translate(view.ox, view.oy);
     ctx.scale(view.scale, view.scale);
-    drawDiagramDoc(ctx, doc);
+    drawDiagramDoc(ctx, prepared);
     ctx.restore();
-  }, [doc, view, size.w, size.h, assetTick]);
+  }, [prepared, view, size.w, size.h, assetTick]);
 
   // interaksi: wheel zoom ke kursor, drag pan, dblclick reset fit.
   useEffect(() => {
@@ -174,7 +179,7 @@ export function DiagramTab({
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       setView((v) => {
-        if (!v || !doc) return v;
+        if (!v || !prepared) return v;
         const rect = cv.getBoundingClientRect();
         const mx = e.clientX - rect.left;
         const my = e.clientY - rect.top;
@@ -202,7 +207,7 @@ export function DiagramTab({
       cv.style.cursor = "grab";
     };
     const onDbl = () => {
-      if (doc) setView(diagramFit(doc, size.w, size.h));
+      if (prepared) setView(diagramFit(prepared, size.w, size.h));
     };
     cv.addEventListener("wheel", onWheel, { passive: false });
     cv.addEventListener("mousedown", onDown);
@@ -216,12 +221,12 @@ export function DiagramTab({
       window.removeEventListener("mouseup", onUp);
       cv.removeEventListener("dblclick", onDbl);
     };
-  }, [doc, view, size.w, size.h]);
+  }, [prepared, view, size.w, size.h]);
 
   async function onExport(): Promise<void> {
-    if (!doc) return;
+    if (!prepared) return;
     try {
-      const name = await exportDiagramPng(doc);
+      const name = await exportDiagramPng(prepared);
       toastOk(`Exported ${name}`);
     } catch (e) {
       toastErr(e instanceof Error && /tainted|SecurityError/i.test(e.message) ? "Export blocked by image CORS, use local files" : "Export failed, try again");
@@ -290,11 +295,11 @@ export function DiagramTab({
             size="sm" className="!w-8 !px-0"
             aria-label="Fit to view"
             title="Fit to view (double-click canvas)"
-            onClick={() => doc && setView(diagramFit(doc, size.w, size.h))}
+            onClick={() => prepared && setView(diagramFit(prepared, size.w, size.h))}
           >
             <FrameCorners size={15} />
           </Button>
-          <Button variant="primary" size="sm" onClick={() => void onExport()} disabled={!doc}>
+          <Button variant="primary" size="sm" onClick={() => void onExport()} disabled={!prepared}>
             <FilePng size={14} /> Export PNG
           </Button>
         </div>
@@ -303,6 +308,21 @@ export function DiagramTab({
         <div className="border-b border-line bg-danger-soft px-4 py-2 text-caption text-secondary">
           {current ? `${current.name}: ` : ""}
           invalid diagram ({parseError.slice(0, 3).join("; ")})
+        </div>
+      ) : null}
+      {issues.filter((i) => i.severity !== "info").length > 0 ? (
+        <div
+          className="border-b border-line bg-warn-soft px-4 py-2 text-caption text-secondary"
+          title={`${issues.length} issue${issues.length === 1 ? "" : "s"} (incl. suggestions)`}
+        >
+          {issues
+            .filter((i) => i.severity !== "info")
+            .slice(0, 3)
+            .map((i) => i.message)
+            .join("; ")}
+          {issues.filter((i) => i.severity !== "info").length > 3
+            ? ` (+${issues.filter((i) => i.severity !== "info").length - 3} more)`
+            : ""}
         </div>
       ) : null}
       <div ref={wrapRef} className="relative min-h-0 flex-1">

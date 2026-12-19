@@ -27,10 +27,11 @@
 | F3 Design-to-code (embedded canvas) | 100% | SELESAI (D86): draw loop live + generate acceptance + golden path |
 | F4 Persona training & QA | 100% | CLOSED 2026-11-14: blind test dihapus (konsep), Forge v2 + share jadi penutup |
 | F5 Publish prep (GERBANG) | 60% | 9/15 gerbang; sisa: PUB-2 lisensi, smoke rutin, sandbox run staging, 10 user, mobile push, analytics, feedback, sec-review |
+| F6 Diagram Maker (visual workspace) | 70% | v2 core selesai (D174); sisa roadmap: sankey/network/geo/cohort, export SVG/PDF, interaksi hover/drill |
 
 ```
 F1 [##########] 100%  F2 [##########] 100%  F3 [##########] 100%
-F4 [##########] 100%  F5 [######····] 60%
+F4 [##########] 100%  F5 [######····] 60%  F6 [#######···] 70%
 ```
 
 Urutan eksekusi yang disarankan: **F1 → F2 → F4 → F5** (F3 selesai D86).
@@ -355,6 +356,37 @@ Keputusan sadar, bukan hilang. Dirinci kembali saat masuk fasenya:
 - **P3 ekosistem**: marketplace persona/skill/MCP, teams multi-user,
   voice per persona, eval harness, self-host license server.
 - **P4 skala**: visual workflow builder, sandbox microVM, enterprise.
+
+---
+
+## F6 · Diagram Maker (visual workspace) — 70%
+
+Persona menulis dokumen visual deklaratif (.diagram.json); user melihat
+tab Diagram read-only (canvas Yuika, zoom/pan, export PNG). Semua persona
+bisa (tool diagram_write + skill).
+
+Selesai (2):
+- [x] **v1 (D172)**: 7 node (text/shape/table/chart bar-line-pie/image/
+      metric/code) + edge arrow/line/dashed; renderer canvas 2D satu jalur
+      (preview = export); gating tab = file ada di project.
+- [x] **v2 (D174, spec enhancement user)**: bentuk visual mengikuti makna
+      informasi — 12 chartKind (tambah donut/area/stacked-bar/waterfall/
+      lollipop/scatter/heatmap/funnel/bullet + unit/showValues/reference/
+      axisLabels), node timeline (gantt) + group (swimlane), rel edge
+      semantik (10 tipe, warna konsisten) + routing ortho/curve, legend/
+      annotation anchored/footer, auto-layout (flow/tree/grid, x/y opsional
+      = data terpisah dari rendering), lint layer actionable (overlap/clip/
+      orphan/cycle/dsb) dengan loop self-correct tool → persona, band lint
+      amber di tab utk user. Renderer dipecah 5 file (<800 baris masing2).
+
+Sisa (roadmap, prioritas rendah sampai ada permintaan):
+- [ ] Chart/node lanjutan: sankey, network/force-directed, treemap,
+      histogram/box-plot, radar, geo map, cohort.
+- [ ] Export SVG/PDF (PNG 2x saat ini) + CSV data chart.
+- [ ] Interaksi output: hover tooltip, drill-down, expand/collapse branch,
+      legend filtering (kini read-only murni by design).
+- [ ] Rekomendasi otomatis pilihan chart dari struktur data (kini panduan
+      skill).
 
 ## Selesai (konteks; tidak dibahas lagi di papan ini)
 

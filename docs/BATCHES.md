@@ -1695,3 +1695,11 @@ Verifikasi: tsc, biome, boundary, web vitest 44, web build, e2e smoke+chat-slash
 Input: PLAN-QUALITY P1-QUA-3 sisa (real-sleep suite emulator/screen, target <10s + 0 flake di bawah beban).
 Output: vitest unit/integration split (docker+browser eksplisit), knob periode env di manager/scrcpy/engine, poll bermargin menggantikan sleep tetap, D166 rework invariant, golang job-leak fix.
 Verifikasi: unit 627/627 14.5s (dari 55.4s), integration 44/44 20.8s, load-sim 8 worker x5 hijau, turbo typecheck 6/6, web+crypto+contracts+relay vitest, e2e smoke+workflow+chat-slash+emulator 6/6.
+
+### Batch D174 - Diagram Maker v2 (2026-12-20)
+
+Input: spec product enhancement diagram-maker (download user) — P0+P1+P2-ringan.
+Output: model v2 (12 chart, timeline/group node, rel edge, legend/annotation,
+layout otomatis, x/y opsional), layout engine + lint core (murni + tool loop),
+renderer web dipecah 5 file, SKILL v2, e2e baru.
+Verifikasi: core 663, web 44, build, boundary, e2e diagram 3/3 (D174 baru).

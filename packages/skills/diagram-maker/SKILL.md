@@ -1,7 +1,7 @@
 ---
 name: diagram-maker
-description: "Create visual diagrams and visual reports as .diagram.json files the user views in the Diagram tab (read-only canvas, PNG export): flows, concept maps, stats charts, tables, screenshots, metrics - for pitching and handoffs. Works for every persona via the diagram_write tool."
-version: 0.1.0
+description: "Create visual diagrams and visual reports as .diagram.json files the user views in the Diagram tab (read-only canvas, PNG export): flows, concept maps, stats charts, tables, screenshots, metrics, timelines, strategy maps - for pitching and handoffs. Works for every persona via the diagram_write tool."
+version: 2.0.0
 author: Yuika Team
 license: MIT
 metadata:
@@ -12,7 +12,7 @@ metadata:
     tags: [diagram, visual, report, chart]
 ---
 
-# Diagram Maker (yui-diagram)
+# Diagram Maker (yui-diagram v2)
 
 Write a `.diagram.json` file with `diagram_write`. The user opens it in the
 **Diagram tab**: a clean read-only canvas (Yuika house style), zoom and pan,
@@ -22,93 +22,188 @@ interface. Read a diagram back with `read_file`, reference it in chat with
 
 Use this when the deliverable is a visual: pipeline/architecture flow,
 concept map, decision tree, stats summary, comparison table, research
-report with screenshots, pitch page. If you need a full styled interactive
-HTML document instead, that is a different skill (`diagram-design`); if you
-need an editable app design, use the design canvas (`design-canvas-basics`).
+report with screenshots, pitch page, plan timeline, strategy map. If you
+need a full styled interactive HTML document instead, that is a different
+skill (`diagram-design`); if you need an editable app design, use the
+design canvas (`design-canvas-basics`).
 
-## When to use which node
+## Core principle: form follows meaning
 
-| Need | Node | Notes |
+Pick the visual from what the information MEANS, not from habit. Never
+default everything to bar charts or text cards.
+
+| The information shows... | Use | Not |
 | --- | --- | --- |
-| Narrative block, takeaways | `text` | title + body; keep body < ~500 chars per card |
-| Flow step, decision | `shape` | rect = step, diamond = decision, circle = start/end |
-| Big number, KPI | `metric` | value + label + optional delta |
-| Data comparison | `chart` | bar (compare), line (trend), pie (share, <=6 slices) |
-| Structured rows | `table` | <=8 columns; short cells |
+| Compare categories | `bar`, `lollipop`, `stacked-bar` | pie |
+| Change over time | `line`, `area` | bar |
+| Parts of a whole | `pie`, `donut` (<=6 slices) | bar |
+| Contribution to a total (+/-) | `waterfall` | table |
+| Two variables per item | `scatter` | bar |
+| Matrix / correlation | `heatmap` | table |
+| Stage-to-stage conversion | `funnel` | bar |
+| Target vs actual | `bullet`, `metric` + status | bar |
+| Process / decision flow | `shape` nodes + edges + `layout: flow-lr` | text cards |
+| Hierarchy / org / goals | `shape` nodes + `layout: tree-td` | nested boxes |
+| Plan over time | `timeline` (gantt: start/end/progress) | table |
+| Cross-function process | `group` (swimlane) + `flow-td` | plain boxes |
+
+## Node types
+
+| Need | Node | Key fields |
+| --- | --- | --- |
+| Narrative block, takeaways | `text` | title + text (wrapped) |
+| Flow step / decision / store | `shape` | shapeKind: rect, circle (start/end), diamond (decision), hexagon, cylinder (storage), document, parallelogram (I/O) + label |
+| Big number, KPI, target status | `metric` | value + label + delta |
+| Data comparison / trend / share | `chart` | chartKind (12 kinds, table above) |
+| Structured rows | `table` | columns (<=8) + rows |
 | Screenshot, photo evidence | `image` | src = project file path or http URL |
-| Command, snippet, code | `code` | monospace block |
+| Command, snippet | `code` | code |
+| Plan / schedule | `timeline` | rows: label, start, end (numbers = your time unit), progress, milestones (at, kind: milestone/deadline/today) |
+| Container / swimlane / section | `group` | children: node ids (1 level, no nesting) |
 
-`style: "card"` (default) draws a surface panel; `style: "plain"` draws
-content without a panel (labels on open canvas, chart on page background).
+Every node may carry `title`, `subtitle` (small context line: unit, period),
+`status` (ok / warn / fail / active → color dot: green, amber, red, blue),
+`style: "card"|"plain"`.
 
-## Layout rules
+## Chart node extras
 
-- World coordinates start at 0,0 top-left. Keep a 40px gutter between nodes.
-- Grid rows: think in lanes of ~120-160px height, aligned `y` per row.
-- Left-to-right flow: arrows read better than spaghetti. Max ~12 nodes per
-  diagram; above that split into two files.
-- `size.w/h` is the page: make it snug around content (bbox + 40 margin).
-- Edge labels only when the relationship is not obvious. An edge that just
-  restates layout is noise - delete it.
-- Titles on every card that carries a claim; the file `title` is the page
-  headline.
+- `unit` ("%", "Rp M", "ms") — consistent data labels.
+- `showValues: true` — value labels on bars/points.
+- `horizontal: true` — for long category names (bar, stacked-bar, lollipop).
+- `axisLabels: { x, y }` — dimension titles.
+- `reference: { value, label }` — target/average/threshold line (dashed amber).
+- `categories` — labels per value.
+- Series: 1-3 x `{ name, values }` (multi-series needs a doc legend).
+- `waterfall`: values = [start, ...deltas]; a LAST category named
+  "total"/"end"/"net" renders as the absolute final bar.
+- `scatter`: `points: [{ x, y, label? }]` (not series).
+- `heatmap`: `matrix: { cols, rows, values }`.
+- `bullet`: `bullet: { value, target, max?, bands? }`.
+
+## Edges and relationships
+
+Edge fields: `from`, `to`, `label`, `kind` (arrow/line/dashed), plus
+semantic fields:
+
+- `rel` — relationship type, styled consistently: causes/triggers (blue),
+  leads/contributes/supports (green), depends/precedes (gray),
+  contains (gray dashed), measures (amber), blocks (red dashed).
+  When `label` is empty the rel name shows on the edge.
+- `routing` — "straight" (default), "ortho" (elbow, good for flows),
+  "curve" (bezier, good for dense maps).
+- `both: true` — bidirectional arrows.
+- `color` (#rrggbb), `width` (1/2/3) — only when the semantic styles do not fit.
+
+Rule: an edge must carry meaning (causality, sequence, containment). An
+edge that just restates layout is noise — delete it.
+
+## Auto layout (recommended for flows and trees)
+
+Set `layout: { algorithm, spacing? }` and OMIT x/y on nodes (width/height
+get sensible defaults per type; you can still set w/h):
+
+- `flow-lr` / `flow-td` — layered flow left-to-right / top-down (DAG).
+- `tree-td` / `tree-lr` — hierarchy, parents centered over children.
+- `grid` — card grid in document order (reports, dashboards).
+
+No layout (default `manual`) requires explicit x/y per node. Keep a 40px
+gutter; title band occupies the top ~64px.
+
+## Document chrome (v2)
+
+- `subtitle` — context line under the title ("Q4 2026, internal CRM").
+- `footer` — data source / unit note at the bottom.
+- `legend` — explains encodings: `{ title?, placement?, items: [{ label, color?, shape?, lineStyle?, note? }] }`. Required when multiple series or semantic colors are used.
+- `annotations` — callouts anchored to nodes: `[{ text, target?, kind: "note"|"warning"|"insight" }]`. Use for insight ("spike from campaign"), not decoration.
+
+Titles carry the claim, not a label ("On-device TTS rising 3.4x", not
+"Report").
+
+## The lint loop (use it)
+
+`diagram_write` returns `lint` warnings (overlap, clipped nodes, orphan
+nodes, missing legend, cycles, text that will not fit...). The Diagram tab
+shows the same warnings to the user. When the result contains lint:
+
+1. fix the listed problems (move/resize/relayout/shorten/relabel),
+2. write the file again (one full write per revision).
+
+A diagram is done when the lint list is empty or only "info" suggestions
+you deliberately accept.
+
+## Limits
+
+80 nodes, 120 edges, 20 annotations, 12 legend items, 30 timeline rows,
+24 values per series, 60 scatter points, 12x12 heatmap, table 8 cols x 20
+rows. Labels wrap inside node boxes, but keep them short on purpose (one
+glanceable phrase; sentences go in `text` nodes).
 
 ## Schema (validated before write)
 
 ```json
 {
   "format": "yui-diagram",
-  "version": 1,
-  "title": "TTS landscape 2026",
+  "version": 2,
+  "title": "Revenue quality improved despite flat traffic",
+  "subtitle": "FY2026, internal ledger",
+  "footer": "source: finance export 2026-12-18; unit: Rp M",
   "size": { "w": 1200, "h": 800 },
+  "layout": { "algorithm": "flow-lr", "spacing": 80 },
   "nodes": [
-    { "id": "intro", "type": "text", "x": 40, "y": 40, "w": 400, "h": 120,
-      "title": "Voice AI market", "text": "3.4x growth vs 2024, on-device rising" },
-    { "id": "kpi", "type": "metric", "x": 480, "y": 40, "w": 220, "h": 120,
-      "value": "3.4x", "label": "market growth", "delta": "+240%" },
-    { "id": "bar", "type": "chart", "x": 40, "y": 200, "w": 360, "h": 260,
-      "title": "Vendor share", "chartKind": "bar",
-      "categories": ["A", "B", "C", "D"],
-      "series": [{ "name": "share", "values": [12, 30, 8, 22] }] },
-    { "id": "shot", "type": "image", "x": 760, "y": 200, "w": 400, "h": 260,
-      "title": "Competitor home", "src": "reports/competitor.png" },
-    { "id": "go", "type": "shape", "x": 480, "y": 300, "w": 140, "h": 80,
-      "shapeKind": "diamond", "label": "build or buy" }
+    { "id": "kpi", "type": "metric", "value": "+18%", "label": "net revenue",
+      "delta": "vs FY25", "status": "ok" },
+    { "id": "wf", "type": "chart", "w": 420, "h": 280, "title": "Revenue bridge FY25 to FY26",
+      "chartKind": "waterfall", "unit": "Rp M", "showValues": true,
+      "categories": ["FY25", "new users", "pricing", "churn", "FY26 total"],
+      "series": [{ "name": "revenue", "values": [412, 150, 60, -24, 598] }] },
+    { "id": "plan", "type": "timeline", "w": 520, "h": 300, "title": "FY27 plan",
+      "unit": "month", "timeStart": 1, "timeEnd": 12,
+      "rows": [
+        { "label": "pricing v2", "start": 1, "end": 4, "progress": 35,
+          "milestones": [{ "at": 4, "label": "GA", "kind": "milestone" }] },
+        { "label": "retention", "start": 3, "end": 9 }
+      ] },
+    { "id": "decide", "type": "shape", "shapeKind": "diamond", "label": "double down?" },
+    { "id": "team", "type": "group", "label": "growth squad", "children": ["kpi", "wf"] }
   ],
   "edges": [
-    { "from": "intro", "to": "go", "label": "implies" },
-    { "from": "kpi", "to": "go", "kind": "dashed" }
+    { "from": "kpi", "to": "decide", "rel": "causes" },
+    { "from": "wf", "to": "decide", "rel": "leads", "routing": "ortho" }
+  ],
+  "legend": { "title": "encoding",
+    "items": [
+      { "label": "positive delta", "color": "#3dd68c", "shape": "rect" },
+      { "label": "negative delta", "color": "#f26d6d", "shape": "rect" }
+    ] },
+  "annotations": [
+    { "text": "pricing gain concentrated in Q4 enterprise tier", "target": "wf", "kind": "insight" }
   ]
 }
 ```
 
-Node fields: `id` (unique, [a-z0-9._-]), `x y w h`, optional `style`
-("card"|"plain") and `title`. Per type: text `text`; shape
-`shapeKind` (rect|circle|diamond) + `label`; table `columns` (<=8) +
-`rows` (<=20, every row must match column count); chart `chartKind`
-(bar|line|pie) + `series` (1-3 x {name?, values 1-24}) + optional
-`categories`; image `src`; metric `value` + `label` + `delta`;
-code `code`. Edges: `from`, `to`, optional `label` and `kind`
-(arrow|line|dashed, default arrow). Limits: 80 nodes, 120 edges.
-Text length caps are generous (labels <=400 chars) because the canvas
-wraps text inside each node box — but keep labels SHORT on purpose
-(one glanceable phrase, not sentences); put sentences in `text` nodes.
+Version 1 files (x/y everywhere, no layout) still render unchanged.
 
-## Recipe: research report for pitching
+## Recipes
 
-1. `metric` row of 3 KPIs across the top.
-2. `chart` (bar = share, line = trend) mid-left.
-3. `image` cards with screenshots mid-right (path from emulator/browser
-   capture, e.g. `reports/home.png`).
-4. `table` with vendor comparison below.
-5. `text` card with the recommendation, arrows from evidence to it.
-6. Title carries the claim, not a label ("Build now: 3 reasons", not
-   "Report").
+**Research report for pitching (grid):** metric row of 3 KPIs (status dots)
+top, chart (bar = share, line = trend) mid-left, image cards mid-right
+(screenshots), table comparison, text recommendation. `layout: grid`.
+
+**Strategy map (flow-td):** Problem → Objective → Initiative → KPI →
+Target as shape nodes connected with `rel` (causes/leads/measures);
+group initiatives by owner (swimlanes); annotate the key risk (warning).
+
+**Decision flow (flow-lr):** circle start, rect steps, diamond decision,
+cylinder data stores; `routing: "ortho"`; label the branches only.
+
+**Execution plan (grid + timeline):** one timeline node for the gantt
+(milestones + today marker), metrics for target progress, bullet chart for
+the main KPI vs target.
 
 ## After writing
 
-- Tell the user the file path: "Diagrams tab, tts-landscape" - the tab
+- Tell the user the file path: "Diagrams tab, revenue-bridge" - the tab
   appears when the file exists.
 - Iterate: `read_file` the doc, edit nodes, `diagram_write` again (whole
-  file, one write per revision).
+  file, one write per revision). Fix lint warnings before finishing.
 - `attach_artifact` the file for a chat card.

@@ -2909,3 +2909,73 @@ P1-QUA-3 (parsial, [~]):
 - [x] **Anti-flake**: fixed sleep di test diganti `expect.poll` bermargin (mcp-pin/ondown/startup-retry, scrcpy, manager); testTimeout file/global dinaikkan (20s unit, 45s integration, 30s gh-install/workflow-engine — hanya batas atas); test D166 di-rework jadi invariant kecepatan-mesin-independent (poll `jpegBackoff > 1` selagi loop hidup; bound hitungan lama marginnya tipis 12 vs 12.5 dan timing-fragile); golang-sdk: job `again` kini di-await (bocor ke test berikutnya) + timeout 20s (ekor job memanggil goStatus() nyata).
 - Hasil: suite unit core 55.4s → **14.5s** lokal (109 file + 3 skip; docker/browser keluar). Simulasi mesin lambat (8 busy-worker CPU): **5x run berturut-turut hijau** (unit) + 1x integration hijau — sebelumnya flake bermunculan tiap 2-3 run.
 - [~] **Target < 10 dtk di CI belum tercapai**: estimasi CI (4 vCPU) ~25-35s — sisa waktu = worker startup/import (34% profil lokal) + kerja nyata (spawn fixture, dispatch design 8.5s, project-files 10.7s). Opsi lanjutan: runner lebih besar, vitest sharding lintas job CI, atau `isolate:false` (DITOLAK sekarang: registry state + env lintas file berisiko bocor). Flake-proof-nya SUDAH tuntas.
+
+## D174 - Diagram Maker v2: visualization foundation + diagram diversity
+
+Plan input: D:/download/diagram-maker-product-enhancement-specification.md (spec
+produk: bentuk visual mengikuti makna informasi; P0 komponen standar +
+overflow/collision/lint, P1 keragaman chart/node, P2 relationship semantik).
+Diambil P0+P1+P2-ringan dalam SATU batch karena schema/renderer/lint/lengkapi
+saling tergantung (version 2 dokumen); P3 (sankey/network/force, geo, cohort,
+progressive detail) tetap roadmap.
+
+Core (packages/core/src/diagram/):
+- model.ts v2 (v1 tetap valid): chartKind 3 → 12 (donut/area/stacked-bar/
+  waterfall/lollipop/scatter/heatmap/funnel/bullet) + unit/showValues/
+  horizontal/axisLabels/reference; shapeKind + hexagon/cylinder/document/
+  parallelogram; node timeline (rows start/end/progress/milestones, sumbu
+  numerik) + group (kontainer semantik, bbox dari children, 1 level); node
+  status (ok/warn/fail/active) + subtitle; edge rel semantik (10: causes/
+  depends/leads/contributes/contains/triggers/blocks/measures/supports/
+  precedes) + routing straight/ortho/curve + both/color/width; doc subtitle/
+  footer/legend/annotations (note/warning/insight, anchored); layout
+  (flow-lr/flow-td/tree-td/tree-lr/grid). x/y node jadi OPSIONAL (wajib hanya
+  bila manual) = pemisahan data vs rendering (spec 2.2).
+- layout.ts (baru): applyNodeDefaults (auto-size per tipe), computeAutoLayout
+  (layered DAG longest-path utk flow; tree: parent dipusatkan di atas anak,
+  axis per depth PRECOMPUTE supaya sibling konsisten; grid sqrt(n)),
+  prepareDiagramDoc (defaults → layout → band subtitle/legend pada size).
+  Bebas tabrakan by construction (ukuran aktual node, spec 5.1).
+- lint.ts (baru): diagramLint → issue actionable EN (node-overlap,
+  canvas-clip, title-overlap, edge-label-overlap, orphan-node, layout-cycle,
+  duplicate-edge, pie-slices, legend-missing, text-overflow/table-overflow
+  heuristik). diagramLintToolReport (warn/error saja) → loop self-correct
+  persona: tool diagram_write mengembalikan lint + instruksi perbaiki.
+- tools/diagram-tools.ts: hasil tulis + lint; description baru.
+- Test: diagram-v2.test.ts (20: model v2/v1-compat/superRefine per kind/
+  group rules; layout layering/stack/tree-centering/grid/cycle-safe/band;
+  lint tiap rule + tool report) + diagram-tools.test (lint di result).
+
+Web (apps/web/src/lib/diagram/, pecah dari diagramRender.ts 542 → 5 file):
+- shared.ts: token C/CHART_COLORS/SANS/wrapLines/fmtValue/nodeBox (daun
+  graf — anti siklus TDZ render↔edges).
+- render.ts: orchestrator (group → edge → node → annotation → chrome:
+  title/subtitle/footer/legend 4 penempatan) + export auto-expand bounds
+  (canvas bukan pemotong tak terlihat, spec 5.4) + PNG 2x.
+- charts.ts: 12 chartKind (waterfall: nilai awal absolut + delta +/-hijau/
+  merah + kategori total/end/net absolut + konektor dashed; bullet: band
+  kualitatif + tick target putih; heatmap: skala biru + nilai sel; funnel:
+  trapesium + konversi%; scatter: crosshair kuadran; dsb) + reference line
+  dashed amber + unit konsisten.
+- shapes.ts: 7 shapeKind + timeline (label kolom + bar progress overlay +
+  milestone diamond deadline merah/today putih + sumbu 4 tick) + group
+  (kotak dashed + chip judul).
+- edges.ts: routing straight/ortho (elbow membulat arcTo)/curve (bezier),
+  rel → warna/dash/label default (blue=causes/triggers, green=leads/
+  contributes/supports, gray=depends/precedes, gray-dashed=contains,
+  amber=measures, red-dashed=blocks), arrowhead dua arah, label pill
+  anti-overlap node (offset tegak lurus), annotations callout + leader
+  line anchor ke node (kandidat sisi + fallback).
+- DiagramTab.tsx: prepare+lint memo; bar amber lint (warn/error, first 3;
+  info = title hint) sejajar error parse; render/export pakai prepared.
+
+Skill: packages/skills/diagram-maker/SKILL.md v2 — tabel semantik (informasi
+→ bentuk), tabel node + fields chart/edge/layout/legend, konvensi waterfall
+(kategori total/end/net), loop lint (tulis → perbaiki warning → tulis ulang),
+4 resep (pitching grid, strategy map flow-td swimlane, decision flow, plan
+timeline+bullet).
+
+Verifikasi: core vitest 663/663 (2 file diagram baru); web vitest 44; web
+build rm .next; boundary 9 exception (file baru semua < 800, terbesar
+charts.ts 638); e2e diagram 3/3 (test baru D174: flow-lr tanpa x/y +
+waterfall hijau + timeline biru + pindah file overlap → lint bar).

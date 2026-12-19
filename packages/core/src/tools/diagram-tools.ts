@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { registry } from "../registry.js";
 import { DiagramDoc } from "../diagram/model.js";
+import { diagramLint, diagramLintToolReport, prepareDiagramDoc } from "../diagram/index.js";
 import { safeProjectPath } from "../project/files.js";
 import { moduleLogger } from "../logger.js";
 import * as fs from "node:fs";
@@ -26,7 +27,7 @@ export function registerDiagramTools(): void {
   registry.register({
     name: "diagram_write",
     description:
-      "Tulis dokumen diagram visual (node + edge) sebagai file .diagram.json di workspace — user melihatnya di tab Diagram (read-only, bisa export PNG) tanpa perlu membaca kode. Node types: text, shape (rect/circle/diamond), table, chart (bar/line/pie), image (src = path workspace atau URL http), metric, code. Edge: arrow/line/dashed dengan label. Untuk alur, konsep, statistik, tabel, laporan riset visual. Validasi skema dilakukan SEBELUM menulis; minta skema lengkap + contoh lewat skill_view diagram-maker. Baca ulang hasil (termasuk edit orang lain) dengan read_file; attach ke chat dengan attach_artifact.",
+      "Tulis dokumen diagram visual (node + edge) sebagai file .diagram.json di workspace — user melihatnya di tab Diagram (read-only, bisa export PNG) tanpa perlu membaca kode. Node types: text, shape (rect/circle/diamond/hexagon/cylinder/document/parallelogram), table, chart (bar/line/pie/donut/area/stacked-bar/waterfall/lollipop/scatter/heatmap/funnel/bullet), image (src = path workspace atau URL http), metric, code, timeline (baris gantt: start/end/progress/milestone), group (kontainer semantic utk swimlane). Edge: arrow/line/dashed + rel semantik (causes/depends/leads/contributes/contains/triggers/blocks/measures/supports/precedes) + routing straight/ortho/curve. Doc: legend, annotations (note/warning/insight), footer/subtitle, layout otomatis (flow-lr/flow-td/tree-td/tree-lr/grid — x/y boleh absen, ukuran di-default). Hasil tulis menyertakan LINT (overlap, clip, orphan, dsb) — bila ada warning, perbaiki posisi/data lalu tulis ulang. Baca ulang hasil (termasuk edit orang lain) dengan read_file; attach ke chat dengan attach_artifact.",
     parameters: writeSchema,
     approvalPolicy: (args: z.infer<typeof writeSchema>) => {
       const rel = args.path.replace(/\\/g, "/");
@@ -52,6 +53,9 @@ export function registerDiagramTools(): void {
       await fs.promises.mkdir(path.dirname(abs), { recursive: true });
       await fs.promises.writeFile(abs, JSON.stringify(doc, null, 1), "utf-8");
       log.info({ path: rel, nodes: doc.nodes.length, edges: doc.edges.length }, "diagram written");
+      // D174: lint pasca-tulis (posisi final via prepare) — warning
+      // ramah dikembalikan ke agent utk self-correct loop (spec 13.5).
+      const lint = diagramLintToolReport(diagramLint(prepareDiagramDoc(doc)));
       return {
         result: {
           path: rel,
@@ -59,7 +63,10 @@ export function registerDiagramTools(): void {
           nodes: doc.nodes.length,
           edges: doc.edges.length,
           size: doc.size,
-          note: "file siap dilihat user di tab Diagram; attach_artifact bila ingin kartu di chat",
+          lint: lint.length ? lint : undefined,
+          note: lint.length
+            ? "file tersimpan + terlihat di tab Diagram, TAPI ada masalah visual di atas — perbaiki (geser/resize/relabel) lalu tulis ulang"
+            : "file siap dilihat user di tab Diagram; attach_artifact bila ingin kartu di chat",
         },
       };
     },
