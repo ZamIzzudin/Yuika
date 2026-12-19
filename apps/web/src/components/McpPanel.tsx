@@ -118,6 +118,68 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
   const [fl, setFl] = useState<FlStatus | null>(null);
   const [flConfirm, setFlConfirm] = useState(false);
 
+  // D168: Go + Rust toolchain (pola FlStatus — satu endpoint per toolchain).
+  interface ToolStatus {
+    installed: boolean;
+    path: string | null;
+    version: string | null;
+    rustcVersion?: string | null;
+    hosted?: boolean;
+    job?: FlJob | null;
+  }
+  const [go, setGo] = useState<ToolStatus | null>(null);
+  const [goConfirm, setGoConfirm] = useState(false);
+  const [rust, setRust] = useState<ToolStatus | null>(null);
+  const [rustConfirm, setRustConfirm] = useState(false);
+
+  const refreshTool = useCallback(async (kind: "go" | "rust") => {
+    try {
+      const res = await authFetch(apiUrl(kind === "go" ? "/api/golang/sdk" : "/api/rust/sdk"));
+      const st = (await res.json()) as ToolStatus;
+      if (kind === "go") setGo(st);
+      else setRust(st);
+    } catch {
+      /* card diam bila endpoint belum siap */
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshTool("go");
+    void refreshTool("rust");
+    const t = setInterval(() => {
+      void refreshTool("go");
+      void refreshTool("rust");
+    }, 15_000);
+    return () => clearInterval(t);
+  }, [refreshTool]);
+
+  // Poll cepat saat job setup berjalan (download besar).
+  const goJobRunning = go?.job?.running === true;
+  const rustJobRunning = rust?.job?.running === true;
+  useEffect(() => {
+    if (!goJobRunning && !rustJobRunning) return;
+    const t = setInterval(() => {
+      void refreshTool("go");
+      void refreshTool("rust");
+    }, 3_000);
+    return () => clearInterval(t);
+  }, [goJobRunning, rustJobRunning, refreshTool]);
+
+  /** Mulai job setup toolchain (POST, konfirmasi UI dulu). */
+  async function startToolSetup(kind: "go" | "rust") {
+    if (kind === "go") setGoConfirm(false);
+    else setRustConfirm(false);
+    try {
+      const res = await authFetch(apiUrl(kind === "go" ? "/api/golang/sdk" : "/api/rust/sdk"), { method: "POST" });
+      if (!res.ok && res.status !== 409) {
+        toastErr(kind === "go" ? "failed to start the Go setup job" : "failed to start the Rust setup job");
+      }
+      void refreshTool(kind);
+    } catch {
+      toastErr(kind === "go" ? "failed to start the Go setup job" : "failed to start the Rust setup job");
+    }
+  }
+
   const refreshFl = useCallback(async () => {
     try {
       const res = await authFetch(apiUrl("/api/flutter/sdk"));
@@ -815,6 +877,161 @@ export function McpPanel({ onOpenEmulator }: { onOpenEmulator?: () => void } = {
                 <small className="flex-1 text-caption leading-5 text-dim">
                   Not detected. Install Flutter locally (flutter.dev) to build
                   Android APKs on this machine.
+                </small>
+              )}
+            </div>
+            {/* D168: Go toolchain — server-side CLI/backend/services. */}
+            <div className="flex flex-wrap items-center gap-2 rounded-md2 border border-line bg-inset px-3 py-2">
+              <span className="text-caption font-medium text-secondary">Go toolchain</span>
+              {go === null ? (
+                <small className="text-caption text-dim">checking…</small>
+              ) : go.job?.running ? (
+                <div className="flex w-full flex-col gap-1.5">
+                  {go.job.steps.map((s) => (
+                    <small key={s.id} className="flex items-center gap-1.5 text-caption text-secondary">
+                      {s.status === "ok" ? (
+                        <Check size={12} weight="bold" aria-hidden className="shrink-0 text-success" />
+                      ) : s.status === "running" ? (
+                        <Dot className="shrink-0 animate-pulse" />
+                      ) : s.status === "fail" ? (
+                        <X size={12} weight="bold" aria-hidden className="shrink-0 text-danger" />
+                      ) : (
+                        <span className="w-3 shrink-0" aria-hidden />
+                      )}
+                      <span className={s.status === "pending" ? "text-dim" : ""}>
+                        {s.label}
+                        {s.detail ? <span className="text-dim"> — {s.detail}</span> : null}
+                      </span>
+                    </small>
+                  ))}
+                  {go.job.logTail && (
+                    <small className="truncate font-mono text-[11px] text-dim">
+                      {go.job.logTail.split("\n").pop()}
+                    </small>
+                  )}
+                </div>
+              ) : go.installed ? (
+                <small className="flex items-center gap-1.5 text-caption text-secondary">
+                  <Check size={12} weight="bold" aria-hidden className="text-success" />{" "}
+                  {go.version ? `Go ${go.version} ready for builds` : "ready for builds"}
+                </small>
+              ) : go.job?.error ? (
+                <>
+                  <small className="flex-1 truncate text-caption text-danger">setup failed: {go.job.error}</small>
+                  <Button size="sm" onClick={() => setGoConfirm(true)}>
+                    Try again
+                  </Button>
+                </>
+              ) : go.hosted ? (
+                goConfirm ? (
+                  <>
+                    <small className="flex-1 text-caption leading-5 text-secondary">
+                      <b>Set up the Go toolchain?</b> Downloads the latest stable
+                      Go archive (~70 MB) into
+                      <code className="font-mono"> ~/.yuika</code> (root-free,
+                      persists across redeploys).
+                    </small>
+                    <Button size="sm" variant="primary" onClick={() => void startToolSetup("go")}>
+                      Yes, set up
+                    </Button>
+                    <Button size="sm" onClick={() => setGoConfirm(false)}>
+                      Cancel
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <small className="flex-1 text-caption leading-5 text-dim">
+                      Not installed. Needed to build Go services and CLIs on this
+                      server.
+                    </small>
+                    <Button size="sm" onClick={() => setGoConfirm(true)}>
+                      Set up
+                    </Button>
+                  </>
+                )
+              ) : (
+                <small className="flex-1 text-caption leading-5 text-dim">
+                  Not detected. Install Go locally (go.dev/dl) to build Go
+                  projects on this machine.
+                </small>
+              )}
+            </div>
+            {/* D168: Rust toolchain — server-side CLI/services/wasm. */}
+            <div className="flex flex-wrap items-center gap-2 rounded-md2 border border-line bg-inset px-3 py-2">
+              <span className="text-caption font-medium text-secondary">Rust toolchain</span>
+              {rust === null ? (
+                <small className="text-caption text-dim">checking…</small>
+              ) : rust.job?.running ? (
+                <div className="flex w-full flex-col gap-1.5">
+                  {rust.job.steps.map((s) => (
+                    <small key={s.id} className="flex items-center gap-1.5 text-caption text-secondary">
+                      {s.status === "ok" ? (
+                        <Check size={12} weight="bold" aria-hidden className="shrink-0 text-success" />
+                      ) : s.status === "running" ? (
+                        <Dot className="shrink-0 animate-pulse" />
+                      ) : s.status === "fail" ? (
+                        <X size={12} weight="bold" aria-hidden className="shrink-0 text-danger" />
+                      ) : (
+                        <span className="w-3 shrink-0" aria-hidden />
+                      )}
+                      <span className={s.status === "pending" ? "text-dim" : ""}>
+                        {s.label}
+                        {s.detail ? <span className="text-dim"> — {s.detail}</span> : null}
+                      </span>
+                    </small>
+                  ))}
+                  {rust.job.logTail && (
+                    <small className="truncate font-mono text-[11px] text-dim">
+                      {rust.job.logTail.split("\n").pop()}
+                    </small>
+                  )}
+                </div>
+              ) : rust.installed ? (
+                <small className="flex items-center gap-1.5 text-caption text-secondary">
+                  <Check size={12} weight="bold" aria-hidden className="text-success" />{" "}
+                  {rust.version
+                    ? `Rust ${rust.rustcVersion ?? rust.version} ready for builds`
+                    : "ready for builds"}
+                </small>
+              ) : rust.job?.error ? (
+                <>
+                  <small className="flex-1 truncate text-caption text-danger">setup failed: {rust.job.error}</small>
+                  <Button size="sm" onClick={() => setRustConfirm(true)}>
+                    Try again
+                  </Button>
+                </>
+              ) : rust.hosted ? (
+                rustConfirm ? (
+                  <>
+                    <small className="flex-1 text-caption leading-5 text-secondary">
+                      <b>Set up the Rust toolchain?</b> Installs rustup with the
+                      stable toolchain (~400 MB) into
+                      <code className="font-mono"> ~/.yuika</code> (root-free,
+                      persists across redeploys). First run can take several
+                      minutes.
+                    </small>
+                    <Button size="sm" variant="primary" onClick={() => void startToolSetup("rust")}>
+                      Yes, set up
+                    </Button>
+                    <Button size="sm" onClick={() => setRustConfirm(false)}>
+                      Cancel
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <small className="flex-1 text-caption leading-5 text-dim">
+                      Not installed. Needed to build Rust services, CLIs, and
+                      WebAssembly modules on this server.
+                    </small>
+                    <Button size="sm" onClick={() => setRustConfirm(true)}>
+                      Set up
+                    </Button>
+                  </>
+                )
+              ) : (
+                <small className="flex-1 text-caption leading-5 text-dim">
+                  Not detected. Install Rust locally (rustup.rs) to build Rust
+                  projects on this machine.
                 </small>
               )}
             </div>

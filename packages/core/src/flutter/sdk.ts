@@ -18,6 +18,8 @@ import os from "node:os";
 import path from "node:path";
 import { cmdOf, sdkRoot } from "../emulator/adb.js";
 import { findJava, installCmdlineTools, installJava, runSdkmanager } from "../emulator/setup.js";
+import { goVersionDirs } from "../golang/sdk.js";
+import { cargoHome, rustToolchainEnv } from "../rust/sdk.js";
 
 const STATUS_CACHE_MS = 30_000;
 const MANIFEST_URL = "https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json";
@@ -51,6 +53,9 @@ export function flutterCandidates(home: string = flutterHome()): string[] {
  * `flutter`/`java`/`adb` LANGSUNG jalan di terminal project (dev loop D154).
  * D163: gh (managed D150 ~/.yuika/gh/<v>/bin) ikut masuk PATH — loop build
  * via GitHub Actions butuh `gh` di sesi terminal tanpa path absolut.
+ * D168: Go (managed ~/.yuika/go/<v>/bin) + Rust (managed ~/.yuika/rust —
+ * PATH <cargo>/bin + RUSTUP_HOME/CARGO_HOME; proxy rustup butuh env ini
+ * untuk menemukan toolchain managed, bukan ~/.rustup default).
  * Best-effort: hanya menambah bila ada; tidak menyentuh env yang sudah ada. */
 export function toolchainEnv(): NodeJS.ProcessEnv {
   const env: Record<string, string> = {};
@@ -65,6 +70,18 @@ export function toolchainEnv(): NodeJS.ProcessEnv {
     }
   const fb = path.join(flutterManagedRoot(), "bin");
   if (fs.existsSync(path.join(fb, process.platform === "win32" ? "flutter.bat" : "flutter"))) extra.push(fb);
+  // Go ter-manage (D168): ~/.yuika/go/<versi>/bin — terbaru dulu.
+  for (const d of goVersionDirs()) {
+    const bin = path.join(d, "bin");
+    if (!extra.includes(bin)) extra.push(bin);
+  }
+  // Rust ter-manage (D168): <cargo>/bin + RUSTUP_HOME/CARGO_HOME.
+  const cbin = path.join(cargoHome(), "bin");
+  const rustBin = process.platform === "win32" ? "cargo.exe" : "cargo";
+  if (fs.existsSync(path.join(cbin, rustBin))) {
+    if (!extra.includes(cbin)) extra.push(cbin);
+    Object.assign(env, rustToolchainEnv());
+  }
   // JDK ter-manage (D149): ~/.yuika/java/<dir>/bin — JAVA_HOME = dir-nya.
   const jhome = path.join(flutterHome(), ".yuika", "java");
   if (fs.existsSync(jhome)) {

@@ -1578,3 +1578,11 @@ Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catat
 - Test patch startScrcpy/startJpeg: retry & fallback tepat 2 attempt.
 - Regresi penuh hijau.
 
+
+## Batch D168 - toolchain Go + Rust
+
+- golang/sdk.ts + rust/sdk.ts root-free managed; job 2 langkah.
+- toolchainEnv: go PATH + rust PATH/RUSTUP_HOME/CARGO_HOME.
+- Routes /api/golang/sdk + /api/rust/sdk; kartu McpPanel x2.
+- 17 test baru; regresi penuh hijau.
+

@@ -78,6 +78,8 @@ import { env } from "./env.js";
 import { findUvx, installUv } from "./mcp/uv.js";
 import { ghStatus, installGh, syncGhFromMcp, findGithubMcpToken } from "./mcp/gh.js";
 import { flutterStatus, startFlutterSetup, getFlutterSetup } from "./flutter/sdk.js";
+import { goStatus, startGoSetup, getGoSetup } from "./golang/sdk.js";
+import { rustStatus, startRustSetup, getRustSetup } from "./rust/sdk.js";
 import { buildModelRouter, loadModelOverrides, saveModelOverride } from "./model-router.js";
 import { smokeModel } from "./provider/smoke.js";
 import type { ModelSmokeResult } from "@yuika/contracts";
@@ -1625,6 +1627,22 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
     flutterSetupStart: () => startFlutterSetup(),
     /** Snapshot job setup flutter (null bila belum pernah dijalankan). */
     flutterJob: () => getFlutterSetup(),
+    // ---- Go toolchain (server-side, D168) ----
+    /** Status go: installed/path/version (PATH lokal atau managed). */
+    goCheck: async () => goStatus(),
+    /** Mulai job setup toolchain go; job di-poll lewat goCheck; hanya untuk
+     *  linux server (win/mac pakai PATH). */
+    goSetupStart: () => startGoSetup(),
+    /** Snapshot job setup go (null bila belum pernah dijalankan). */
+    goJob: () => getGoSetup(),
+    // ---- Rust toolchain (server-side, D168) ----
+    /** Status rust: installed/path/version/rustcVersion (PATH atau managed). */
+    rustCheck: async () => rustStatus(),
+    /** Mulai job setup toolchain rust; job di-poll lewat rustCheck; hanya
+     *  untuk linux server (win/mac pakai PATH). */
+    rustSetupStart: () => startRustSetup(),
+    /** Snapshot job setup rust (null bila belum pernah dijalankan). */
+    rustJob: () => getRustSetup(),
  // ---- Memory manager ----
     /** Baca dokumen memori (header dibuat bila belum ada). */
     readMemory: (scope: "user" | "project", projectId?: string | null) =>

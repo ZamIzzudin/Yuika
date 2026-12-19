@@ -2548,3 +2548,36 @@ Test: patch startScrcpy/startJpeg di instance manager - (1) gagal
 transien sekali - codec h264, retry terjadi, JPEG tidak dipakai;
 (2) gagal dua kali - fallback jpeg, tepat 2 attempt (tanpa loop gantung).
 Regresi: core 108 files; typecheck 6/6; e2e emulator 2 specs; web build.
+
+## D168 - toolchain Go + Rust: kartu setup ala Flutter SDK
+
+Permintaan user: konsep yang sama seperti Flutter setup card untuk Go dan
+Rust - project berbasis Go/Rust bisa dikerjakan persona server-side
+(CLI, service, backend; Rust + wasm bisa diverifikasi di tab browser).
+
+Core baru (pola D154 flutter/sdk.ts + D150 gh):
+- packages/core/src/golang/sdk.ts - arsip resmi go.dev (~70 MB) ke
+  ~/.yuika/go/<versi>; kandidat managed (urut versi numerik desc) lalu PATH;
+  job 2 langkah (go, verify); parseGoReleases murni (?mode=json, kind
+  archive, bukan source).
+- packages/core/src/rust/sdk.ts - rustup-init resmi dengan RUSTUP_HOME/
+  CARGO_HOME di ~/.yuika/rust (~400 MB, profile minimal, --no-modify-path);
+  PENTING: biner cargo = proxy rustup - SEMUA pemanggilan menyuntik env
+  managed; job 2 langkah (rustup, verify).
+- toolchainEnv (flutter/sdk.ts): Go bin semua versi managed masuk PATH
+  + Rust <cargo>/bin + RUSTUP_HOME/CARGO_HOME (best-effort, tidak menimpa
+  env user) - `go`/`cargo` jalan natural di sesi terminal (pola D164).
+
+API: GET/POST /api/golang/sdk + /api/rust/sdk (pola flutter.ts: status +
+job poll, POST konfirmasi UI, 409 saat job berjalan). Runtime: goCheck/
+goSetupStart/goJob + rustCheck/rustSetupStart/rustJob.
+
+Web: McpPanel dua kartu baru (Go toolchain + Rust toolchain) - state
+checking/job-steps/installed/error/confirm/local; poll 15s + 3s saat job.
+
+Test: golang-sdk.test.ts (9) + rust-sdk.test.ts (8) - parse murni, kandidat,
+install deps-stub (staging bersih, layout guard, error diag), job ok/fail,
+toolchainEnv parity per-tool (YUI_GO_HOME/YUI_RUST_HOME override).
+Regresi: core 110 files (1 flake input-key = stale-cache, isolasi + 3x
+rerun + full rerun hijau - preseden D163); typecheck 6/6; web build; e2e
+emulator 2 specs.

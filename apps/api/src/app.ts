@@ -15,6 +15,8 @@ import { registerProjectRoutes } from "./routes/projects.js";
 import { registerDungeonRoutes } from "./routes/dungeons.js";
 import { registerMcpRoutes } from "./routes/mcp.js";
 import { registerFlutterRoutes } from "./routes/flutter.js"; // D154: Flutter SDK server-side (redroid build chain)
+import { registerGolangRoutes } from "./routes/golang.js"; // D168: Go toolchain server-side
+import { registerRustRoutes } from "./routes/rust.js"; // D168: Rust toolchain server-side
 import { registerMemoryRoutes } from "./routes/memory.js";
 import { registerPersonaRoutes } from "./routes/personas.js";
 import { registerDesignRoutes } from "./routes/design.js";
@@ -95,6 +97,8 @@ export function buildApp(rt?: YuiRuntime, opts?: { settingsDeps?: SettingsDeps }
   registerDungeonRoutes(app, getRt);
   registerMcpRoutes(app, getRt);
   registerFlutterRoutes(app, getRt); // D154: Flutter build chain server-side
+  registerGolangRoutes(app, getRt); // D168: Go toolchain server-side
+  registerRustRoutes(app, getRt); // D168: Rust toolchain server-side
   registerMemoryRoutes(app, getRt);
   registerPersonaRoutes(app, getRt);
   registerDesignRoutes(app, getRt); // P2-DSN-3: tab Design (embed viewer)
