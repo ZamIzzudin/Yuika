@@ -201,6 +201,15 @@ export class ScrcpySession {
       );
     }
     log.info({ serial }, `scrcpy ready: ${info.deviceName} ${info.width}x${info.height}`);
+    // D161: control socket mati mid-stream tadinya senyap (input mati tanpa jejak)
+    for (const [name, sock] of [
+      ["control", this.controlSocket],
+      ["video", this.videoSocket],
+    ] as const) {
+      sock?.on("close", (hadErr) => {
+        if (!this.stopped) log.warn({ serial, socket: name, hadError: hadErr }, `scrcpy ${name} socket closed`);
+      });
+    }
     return info;
   }
 

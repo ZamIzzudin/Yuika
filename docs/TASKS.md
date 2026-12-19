@@ -2365,3 +2365,34 @@ D159) DIPERTAHANKAN — resolusi tidak terkait versi image.
 
 Downgrade major juga wajib wipe volume redroid-data (aturan D156, dua arah).
 YAML 5 compose tervalidasi. Tanpa perubahan kode TypeScript.
+## D161 - instrumentasi input emulator (tap mati senyap) + verifikasi live penuh
+
+Laporan user VPS: window Android tampil tapi tap tidak berefek. Audit
+rantai web→WS→route→manager→scrcpy: format INJECT_TOUCH_EVENT 32 byte
+identik dengan referensi tapflow (proven); jalur kode sehat.
+
+Masalah observability: SEMUA jalur kegagalan input senyap —
+- manager.tap() menelan error adb (catch kosong)
+- keyEvent/inputType button .catch(() => {})
+- control socket scrcpy mati mid-stream tanpa event log
+→ tidak ada cara mendiagnosis remote.
+
+Fix D161 (packages/core/src/emulator/manager.ts + scrcpy.ts):
+- touchstart jatuh ke fallback adb → log.info path+codec+control
+- tap/key/button/type gagal → log.warn dengan error asli
+- scrcpy: socket control/video 'close' → log.warn (kecuali stop disengaja)
+
+Verifikasi live lokal AVD API 36.1 (rantai PENUH via EmulatorManager,
+bukan session langsung): subscribe h264 1080x2400 → tap → screencap
+BERUBAH + 13 frame; swipe up → screencap BERUBAH + 33 frame total —
+input injection + broadcast + fallback semua sehat lokal. Jadi kegagalan
+di VPS pasti salah satu dari: (a) scrcpy gagal start → JPEG fallback +
+adb input tap gagal, (b) control socket mati mid-stream, (c) redroid
+menolak injeksi — log baru akan membedakan ketiganya.
+
+Catatan: ditemukan juga flake — subscribe SEGERA setelah boot bisa kena
+scrcpy start gagal → JPEG fallback permanen sampai stream-end (run 1 dari
+3 live test). Log "scrcpy failed; falling back" akan menunjukkan bila ini
+yang terjadi di VPS.
+
+Regresi: core 594 passed | 20 skipped; typecheck fresh; emulator tests 29.

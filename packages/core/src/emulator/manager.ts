@@ -217,7 +217,15 @@ class EmulatorManager {
     switch (msg.action) {
       case "touchstart":
         if (st.scrcpy?.controlReady()) st.scrcpy.touchDown(0, x, y);
-        else (st as DeviceState & { pendingTap?: { x: number; y: number } }).pendingTap = { x, y };
+        else {
+          // D161: jalur fallback adb — log supaya input mati kelihatan di log
+          // (codec h264 + control mati = control socket closed, layak dicurigai).
+          log.info(
+            { device: st.id, x, y, codec: st.streamKind, control: false },
+            "emu input via adb fallback (scrcpy control not ready)",
+          );
+          (st as DeviceState & { pendingTap?: { x: number; y: number } }).pendingTap = { x, y };
+        }
         break;
       case "touchmove":
         if (st.scrcpy?.controlReady()) st.scrcpy.touchMove(0, x, y);
@@ -234,14 +242,14 @@ class EmulatorManager {
         break;
       case "key": {
         const code = KEY_CODES[msg.code];
-        if (code !== undefined) void keyEvent(st.id, code).catch(() => {});
+        if (code !== undefined) void keyEvent(st.id, code).catch((e: unknown) => log.warn({ device: st.id, err: String(e) }, "emu key via adb failed"));
         break;
       }
       case "button":
-        void keyEvent(st.id, msg.name === "home" ? 3 : 4).catch(() => {});
+        void keyEvent(st.id, msg.name === "home" ? 3 : 4).catch((e: unknown) => log.warn({ device: st.id, err: String(e) }, "emu button via adb failed"));
         break;
       case "type":
-        void inputText(st.id, msg.text).catch(() => {});
+        void inputText(st.id, msg.text).catch((e: unknown) => log.warn({ device: st.id, err: String(e) }, "emu type via adb failed"));
         break;
     }
   }
@@ -250,8 +258,9 @@ class EmulatorManager {
     try {
       const { sendInput } = await import("./adb.js");
       await sendInput(deviceId, "tap", String(x), String(y));
-    } catch {
-      /* device sibuk — input berikutnya akan mencoba lagi */
+    } catch (e) {
+      // D161: sebelumnya senyap — error adb input terlihat di log
+      log.warn({ device: deviceId, x, y, err: String(e) }, "emu tap via adb failed");
     }
   }
 
