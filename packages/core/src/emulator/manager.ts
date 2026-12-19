@@ -49,6 +49,11 @@ interface DeviceState {
   /** D166: multiplier periode polling JPEG (1 = base; layar diam → tumbuh). */
   jpegBackoff: number;
   restarting: boolean;
+  /** D169: startStream in-flight (guard race: dua subscriber hampir bersamaan
+   *  memicu dua loop scrcpy paralel di device yang sama — dua server + dua
+   *  proses CleanUp + dua push jar; log VPS menunjukkan dua attempt=1 gagal
+   *  berdampingan). Subscriber kedua menunggu promise yang sama. */
+  starting: Promise<{ width: number; height: number }> | null;
 }
 
 class EmulatorManager {
@@ -187,7 +192,16 @@ class EmulatorManager {
     st.subs.add(sub);
     if (mode === "use") st.holder = "user";
     if (!st.streamKind && !st.restarting) {
-      return this.startStream(st).then((info) => ({ width: info.width, height: info.height, codec: st.streamKind! }));
+      // D169: serialize startStream — subscriber berikutnya yang datang saat
+      // start masih berjalan (scrcpy connect ~5 dtk) menunggu promise yang
+      // sama, bukan memulai stream kedua.
+      if (!st.starting) {
+        st.starting = this.startStream(st);
+        st.starting.finally(() => {
+          st.starting = null;
+        }).catch(() => {});
+      }
+      return st.starting.then((info) => ({ width: info.width, height: info.height, codec: st.streamKind! }));
     }
     if (st.streamKind) {
       sub.onJson({ type: "ready", deviceId, width: st.width, height: st.height, codec: st.streamKind });
@@ -300,7 +314,7 @@ class EmulatorManager {
     return {
       id: d.id, name: d.name, state: d.state, holder: null,
       scrcpy: null, streamKind: null, subs: new Set(),
-      width: 0, height: 0, jpegTimer: null, lastJpeg: null, jpegBackoff: 1, restarting: false,
+      width: 0, height: 0, jpegTimer: null, lastJpeg: null, jpegBackoff: 1, restarting: false, starting: null,
     };
   }
 

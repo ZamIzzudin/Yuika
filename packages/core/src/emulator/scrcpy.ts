@@ -34,10 +34,12 @@ function serverArgs(scid: string): string[] {
     `scid=${scid}`,
     "tunnel_forward=true",
     "video_codec=h264",
-    // c2 = Codec2 software, ada di SEMUA Android 12+ (emulator, redroid, hp).
-    // OMX.google.h264.encoder (pilihan tapflow utk fleet hp fisik) sudah
-    // DIHAPUS di Android modern → server exit(1) di redroid Android 16.
-    "video_encoder=c2.android.avc.encoder",
+    // D169: JANGAN pin video_encoder. Diagnosis VPS (redroid 15.0.0-250627):
+    // image itu HANYA punya OMX.google.h264.encoder — c2.android.avc.encoder
+    // tidak ada → "Video encoder not found" → JPEG fallback selamanya.
+    // Device lain (hp fisik, Android 16+) kebalikannya (OMX dihapus, ada c2).
+    // Default scrcpy = auto-select encoder pertama yang tersedia di device
+    // (server mencoba codec terdaftar; benar di semua device).
     "video_bit_rate=4000000",
     "max_fps=30",
     "audio=false",
@@ -46,7 +48,11 @@ function serverArgs(scid: string): string[] {
     "send_device_meta=true",
     "send_frame_meta=true",
     "send_dummy_byte=false",
-    "video_codec_options=profile:int=1,i-frame-interval:int=1",
+    // D169: video_codec_options DIHAPUS. profile:int=1 + i-frame-interval:int
+    // bikin OMX.google.h264.encoder CodecException di configure() (laporan VPS;
+    // i-frame-interval resminya key Float di MediaFormat). Tanpa options,
+    // encoder pakai default profile + IDR on-demand lewat RESET_VIDEO —
+    // terverifikasi h264 streaming 720x1600 di redroid user.
   ];
 }
 
@@ -150,14 +156,20 @@ export class ScrcpySession {
 
     const { cmd, pre } = cmdOf(adb);
     const proc = spawn(cmd, [...pre, "-s", serial, "shell", serverArgs(this.scid).join(" ")], {
-      stdio: ["ignore", "pipe", "ignore"],
+      stdio: ["ignore", "pipe", "pipe"],
     });
     this.serverProc = proc;
-    proc.stdout?.on("data", (d: Buffer) => {
+    // D169: scrcpy menulis ERROR ke stderr (adb shell v2 memisahkan stdout/
+    // stderr lokal) — stderr tadinya di-ignore, jadi "Video encoder not
+    // found" tidak pernah terlihat di log API dan kegagalan h264 selama ini
+    // terdiagnosis buta. Kedua stream masuk ring buffer yang sama.
+    const appendTail = (d: Buffer): void => {
       const s = d.toString();
       // ring kecil: simpan ~2 KB terakhir saja
       this.stderrTail = (this.stderrTail + s).slice(-2048);
-    });
+    };
+    proc.stdout?.on("data", appendTail);
+    proc.stderr?.on("data", appendTail);
     proc.on("error", (e) => log.warn({ serial, err: e.message }, "scrcpy server spawn failed"));
     proc.unref();
 

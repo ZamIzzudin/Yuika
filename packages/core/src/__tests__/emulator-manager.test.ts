@@ -356,3 +356,53 @@ describe("startStream scrcpy retry (D167)", () => {
     }
   });
 });
+
+describe("startStream serialize (D169: dua subscriber = satu sesi)", () => {
+  type DeviceStateLike = { id: string; streamKind: string | null; subs: Set<unknown> };
+  const mgr = getEmulator() as unknown as {
+    subscribe: (id: string, m: "use", sub: unknown) => Promise<{ codec: string }>;
+    unsubscribe: (id: string, sub: unknown) => void;
+    devices: () => Promise<unknown[]>;
+    startScrcpy: (st: DeviceStateLike) => Promise<{ width: number; height: number }>;
+    startJpeg: (st: DeviceStateLike) => { width: number; height: number };
+  };
+  const patch = (name: "startScrcpy" | "startJpeg", fn: unknown): void => {
+    (mgr as unknown as Record<string, unknown>)[name] = fn;
+  };
+
+  it("dua subscribe hampir bersamaan -> SATU startScrcpy (race guard)", async () => {
+    const savedScrcpy = mgr.startScrcpy;
+    const savedJpeg = mgr.startJpeg;
+    const savedEnv = process.env.YUI_EMULATOR_NO_SCRCPY;
+    delete process.env.YUI_EMULATOR_NO_SCRCPY;
+    let calls = 0;
+    try {
+      // startScrcpy lambat (60ms) — menirukan connect asli ~5 dtk: subscriber
+      // kedua tiba saat start masih in-flight.
+      patch("startScrcpy", async (st: DeviceStateLike) => {
+        calls += 1;
+        await new Promise((r) => setTimeout(r, 60));
+        st.streamKind = "h264";
+        return { width: 7, height: 9 };
+      });
+      patch("startJpeg", (st: DeviceStateLike) => {
+        st.streamKind = "jpeg";
+        return { width: 1, height: 1 };
+      });
+      await mgr.devices();
+      const sub1 = { mode: "use" as const, onFrame: () => {}, onJson: () => {}, ready: () => true };
+      const sub2 = { mode: "use" as const, onFrame: () => {}, onJson: () => {}, ready: () => true };
+      const [r1, r2] = await Promise.all([mgr.subscribe(SERIAL, "use", sub1), mgr.subscribe(SERIAL, "use", sub2)]);
+      expect(calls).toBe(1); // sebelum D169: 2 (dua server scrcpy paralel di device yang sama)
+      expect(r1.codec).toBe("h264");
+      expect(r2.codec).toBe("h264");
+      mgr.unsubscribe(SERIAL, sub1);
+      mgr.unsubscribe(SERIAL, sub2);
+    } finally {
+      patch("startScrcpy", savedScrcpy);
+      patch("startJpeg", savedJpeg);
+      if (savedEnv === undefined) delete process.env.YUI_EMULATOR_NO_SCRCPY;
+      else process.env.YUI_EMULATOR_NO_SCRCPY = savedEnv;
+    }
+  });
+});

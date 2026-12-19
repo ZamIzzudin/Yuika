@@ -2581,3 +2581,41 @@ toolchainEnv parity per-tool (YUI_GO_HOME/YUI_RUST_HOME override).
 Regresi: core 110 files (1 flake input-key = stale-cache, isolasi + 3x
 rerun + full rerun hijau - preseden D163); typecheck 6/6; web build; e2e
 emulator 2 specs.
+
+## D169 - emulator h264: encoder redroid + stderr server + race subscriber
+
+Laporan VPS user: emulator selalu JPEG fallback (hanya tap, video 4 fps).
+Diagnosis via SSH langsung ke VPS (43.156.229.60):
+
+Akar #1 - video_encoder=c2.android.avc.encoder HARDCODED tidak ada di image
+redroid 15.0.0-250627 (satu-satunya h264 = OMX.google.h264.encoder, hybrid);
+server exit 'Video encoder not found' tiap kali -> D167 retry 2x -> JPEG
+selamanya. Komen lama 'c2 ada di SEMUA Android 12+' salah untuk image ini.
+FIX: buang video_encoder (scrcpy auto-select encoder yang tersedia).
+
+Akar #2 - video_codec_options=profile:int=1,i-frame-interval:int=1 bikin
+OMX CodecException di configure() (i-frame-interval resminya key Float).
+FIX: buang codec options; IDR on-demand tetap ada via RESET_VIDEO.
+
+Akar #3 - spawn server membuang stderr ('ignore') - scrcpy menulis ERROR
+ke stderr sehingga 'encoder not found' tak pernah terlihat di log API
+(diagnosis buta selama ini). FIX: pipe + ring buffer stdout+stderr digabung.
+
+Akar #4 - subscribe() race: dua subscriber hampir bersamaan (connect scrcpy
+~5 dtk) memicu DUA startStream paralel = dua server scrcpy + dua CleanUp +
+dua push jar di device sama (log VPS: dua 'attempt=1' gagal berdampingan).
+FIX: guard st.starting (promise in-flight) - subscriber kedua menunggu
+promise yang sama.
+
+Temuan samping: com.genymobile.scrcpy.CleanUp (prores bawaan scrcpy) menghapus
+/data/local/tmp/scrcpy-server.jar setiap sesi berakhir - normal; startStream
+kita selalu push ulang jadi aman.
+
+Verifikasi langsung di redroid user (manual): tanpa encoder+options, server
+auto-select OMX, meta header 720x1600 + stream h264 mengalir (CONFIG
+SPS/PPS + IDR keyframe 20 KB, format persis parser kita).
+
+File: packages/core/src/emulator/scrcpy.ts (args + stderr),
+packages/core/src/emulator/manager.ts (starting guard),
+emulator-manager.test.ts (test race D169).
+Regresi: core 110 files, typecheck 6/6, web build, e2e emulator 2 specs.

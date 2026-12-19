@@ -1586,3 +1586,11 @@ Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catat
 - Routes /api/golang/sdk + /api/rust/sdk; kartu McpPanel x2.
 - 17 test baru; regresi penuh hijau.
 
+
+## Batch D169 - h264 di redroid (encoder + stderr + race)
+
+- Buang video_encoder + video_codec_options (OMX configure gagal).
+- stderr server masuk ring buffer log.
+- subscribe race guard (st.starting).
+- Test race D169; verifikasi manual h264 720x1600 di VPS user.
+
