@@ -21,15 +21,26 @@ WORKDIR /app
 # (unduh), bila terhalang -> kompilasi dari source (python3/make/g++).
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends python3 make g++ && rm -rf /var/lib/apt/lists/*
 
-# Deps dulu (layer cache: package*.json jarang berubah vs source)
+# Deps dulu (layer cache: package*.json jarang berubah vs source).
+# Retry x2: npm ci bisa "sukses" diam-diam saat fetch optional platform
+# dep (mis. @next/swc-linux) gagal network (diamati lokal: 391 vs 395
+# packages, swc hilang → next build download-swc fallback). Retry layer
+# mendorong flake network keluar, bukan error asing di next build.
 COPY package.json package-lock.json turbo.json ./
+COPY vendor/ vendor/
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/core/package.json packages/core/
 COPY packages/personas packages/personas
 COPY packages/skills packages/skills
 COPY apps/web/package.json apps/web/
 COPY apps/api/package.json apps/api/
-RUN npm ci --no-audit --no-fund
+RUN npm ci --no-audit --no-fund || npm ci --no-audit --no-fund
+
+# getPkgManager (next) tanpa lockfile di cwd apps/web mem-probe yarn;
+# yarn 1.22.22 (bundled node image) menolak project ber-packageManager
+# npm@ → crash saat download-swc fallback. Pin user-agent agar next
+# selalu memilih npm utk registry lookup.
+ENV npm_config_user_agent=npm/11
 
 # Source (di-copy setelah .dockerignore membuang .next/node_modules lokal)
 COPY . .
@@ -82,15 +93,17 @@ RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends python3
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 
 # Prod deps seluruh workspaces (npm workspaces tidak punya filter per-package
-# untuk ci; v1: prune, catat di TASKS)
+# untuk ci; v1: prune, catat di TASKS). vendor/ WAJIB ikut sebelum npm ci:
+# xlsx = dep file: tarball ter-mirror (P3-QUA-3), lockfile memintanya.
 COPY package.json package-lock.json turbo.json ./
+COPY vendor/ vendor/
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/core/package.json packages/core/
 COPY packages/personas packages/personas
 COPY packages/skills packages/skills
 COPY apps/web/package.json apps/web/
 COPY apps/api/package.json apps/api/
-RUN npm ci --omit=dev --no-audit --no-fund
+RUN npm ci --omit=dev --no-audit --no-fund || npm ci --omit=dev --no-audit --no-fund
 
 # Source runtime: core+contracts (TS, dimuat tsx), api, konfigurasi MCP,
 # turbo.json WAJIB (resolveRepoRoot berjalan mencari file ini!)

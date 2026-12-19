@@ -147,7 +147,7 @@ Urutan = prioritas, bukan urutan pengerjaan mutlak (lihat §4).
 
 ### P1 — kualitas output (fokus utama pasca-freeze)
 
-- [ ] **P1-QUA-1** Eval harness per persona · _B · bertahap, mulai Scholar_ →
+- [x] **P1-QUA-1** Eval harness per persona · _B · bertahap, mulai Scholar_ →
   generalisasi pola yang sudah terbukti di design (`runDesignLintEval`):
   20–50 golden task per persona, tiap task punya input + kriteria penerimaan
   **deterministik** (tool yang benar dipilih, file hasil valid/ter-parse,
@@ -157,6 +157,11 @@ Urutan = prioritas, bukan urutan pengerjaan mutlak (lihat §4).
   **Selesai bila**: mengubah prompt/skill inti tanpa sengaja menurunkan skor
   persona membuat CI merah; skor per persona terlihat di satu file tren.
   Urutan persona: Scholar (output paling terukur) → Scribe → Coder → Analyst.
+  ✅ HASIL (Q4): rubric.ts + eval.ts + persona-eval.test.ts (mode (i) 12 test
+  deterministik CI) + scripts/persona-eval.mts (mode (ii) live provider nyata,
+  pra-rilis manual, hasil di benchmarks/persona-eval-trend.md — validasi live
+  1/1 skor 100). v1 = 6 golden task Scholar; Scribe/Coder menyusul bertahap
+  (pola sudah generik di rubricForArtifact).
   Konductor/qa menyusul (butuh golden task multi-langkah).
 - [x] **P1-QUA-2** ✅ Q3 — gate + trend log + runbook; baseline 2026-12-19 FAIL (p95 2.37s @ 100 sesi, dev) → item optimasi turn-start TERBUKA sebelum rilis berikut (gerbang bekerja). Load test sebagai gerbang rilis · _B · 1d_ → jalankan
   `scripts/load-test.mjs` (stack lokal + mock provider) sebelum tiap release
@@ -175,12 +180,17 @@ Urutan = prioritas, bukan urutan pengerjaan mutlak (lihat §4).
   tool. Regex sederhana bocor di kasus ini — lebih baik ketahuan di test
   daripada di audit. **Selesai bila**: semua varian di atas merah kalau
   redaksi dimatikan (test benar-benar menjaga).
-- [ ] **P1-QUA-5** Rubric check artifact · _B · 1–2d_ → untuk output yang tak
+- [x] **P1-QUA-5** Rubric check artifact · _B · 1–2d_ → untuk output yang tak
   bisa dinilai deterministik penuh (laporan riset, PRD): validator ringan
   pasca-turn (struktur heading, panjang min/max, rujukan sumber ada/tidak,
   house style) hasilnya masuk event trace tab Logs. Persona mendapat
   feedback implisit untuk iterasi; user mendapat angka kualitas per fitur.
   **Selesai bila**: satu jenis artifact (laporan Scholar) punya rubric
+  ✅ HASIL (Q4): personas/post-turn.ts + wiring runtime.ts .finally() fire-and-
+  forget — setiap turn dengan write_file/diagram_write di-scan, event qa.check
+  per kriteria masuk store/trace (tab Logs). Probe stack mock: 5/5 pass. Turn
+  tanpa artifact = tanpa event (tanpa noise); error rubric ditelan (tak pernah
+  mengganggu turn).
   aktif + hasilnya terlihat di trace.
 
 ### P2 — maintainability (dikerjakan saat momentum fitur tenang)

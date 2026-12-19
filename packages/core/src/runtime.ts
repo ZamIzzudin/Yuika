@@ -72,6 +72,7 @@ import { registerSessionSearchTools } from "./tools/session-search.js";
 import { registerDocTools } from "./tools/doc-tools.js";
 import { registerDesignTools } from "./tools/design-tools.js";
 import { registerDiagramTools } from "./tools/diagram-tools.js";
+import { runPostTurnRubric } from "./personas/post-turn.js";
 import { resolvePaths, resolveRepoRoot, type YuiPaths } from "./paths.js";
 import { buildBackupBundle, restoreScriptText, type BackupBundle } from "./backup/bundle.js";
 import { updateEnvFile } from "./env-file.js";
@@ -888,6 +889,10 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
       .finally(() => {
         turnAborts.delete(sessionId);
         admission.settleTurn(sessionId); // CRED-2: hold dilepas (actual sudah di ledger)
+        // P1-QUA-5: rubric artifact pasca-turn (fire-and-forget, event qa.check
+        // non-blocking — sinyal kualitas di tab Logs; tak pernah mengganggu turn).
+        const rubricEmit = makeEmitter(store, EventBus, sessionId);
+        void runPostTurnRubric({ store, workspacePath: effectiveWorkspace(sessionId), sessionId, emit: rubricEmit });
       });
   }
 

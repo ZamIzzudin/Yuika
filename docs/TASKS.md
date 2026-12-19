@@ -2857,3 +2857,11 @@ P1-QUA-3 (parsial, [~]):
   sebelum bisa dipalsukan; target '< 10 dtk' belum tercapai (93 dtk
   total kerja, wall ~47 dtk @ 2 worker). DiCatat sebagai item lanjutan
   Q-late, bukan penghalang rilis.
+
+## Q4 (PLAN-QUALITY): P1-QUA-1 + P1-QUA-5 + docker/audit hotfix
+
+- [x] **P1-QUA-1 Persona eval harness (Scholar first)**: `packages/core/src/personas/rubric.ts` (kriteria deterministik: headings/emoji/em-dash/panjang/secrets/sumber scholar/diagram JSON) + `eval.ts` (6 golden task Scholar, `runPersonaEval` + laporan) + `scripts/persona-eval.mts` (mode live provider nyata, pra-rilis manual, append `benchmarks/persona-eval-trend.md`). Mode mock deterministik: 12 test `persona-eval.test.ts`. Validasi live: 1/1 lulus skor 100 (glm real, tercatat di trend log).
+- [x] **P1-QUA-5 Rubric artifact ke trace**: `personas/post-turn.ts` + wiring `runtime.ts` `.finally()` fire-and-forget (observability tak pernah mengganggu turn). Setiap turn dengan write_file/diagram_write di-scan; event `qa.check` per kriteria muncul di Logs/trace. Probe e2e stack mock: turn done + 5/5 event pass.
+- [x] **Docker hotfix (regresi Q1)**: `COPY vendor/ vendor/` di stage build+api (dep file: xlsx membuat `npm ci` gagal ENOENT — docker workflow GHCR merah sejak a4b61ed, kini hijau; verifikasi lokal api+web target). Hardening: retry npm ci x2 (flake fetch optional platform dep terlihat lokal: 391 vs 395 paket, @next/swc hilang) + `npm_config_user_agent=npm/11` (getPkgManager next mem-probe yarn tanpa lockfile di cwd; yarn 1.22.22 tolak projectManager npm@ via corepack).
+- [x] **Audit gate hotfix (pre-existing)**: CI step "Security audit gate (prod deps)" merah sejak 719706d (advisory cross-spawn critical / ws high / postcss via next). Fix: `npm audit fix` (cross-spawn/css-what/ws) + npm `overrides` next>postcss 8.5.32 (nested 8.4.31 rentan; fix next 16 = breaking, ditunda). `npm audit --omit=dev` = 0 vulnerabilities.
+- Regresi: core 671 test hijau, typecheck 6/6, web build (postcss 8.5.32 di bawah next) + docker api & web target no-cache hijau, e2e smoke hijau.

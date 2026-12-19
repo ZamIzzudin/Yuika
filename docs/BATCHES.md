@@ -1648,3 +1648,8 @@ Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catat
   tercatat).
 - vi.waitFor 5s di 6 file: full-suite parallel 655/655 hijau.
 
+### Q4 - persona eval + rubric ke trace + docker/audit green (2026-12-19)
+
+Input: PLAN-QUALITY P1-QUA-1/P1-QUA-5 + laporan user docker build gagal (`/app/vendor/xlsx-0.20.3.tgz` ENOENT).
+Output: rubric.ts + eval.ts (6 golden Scholar) + post-turn.ts wiring runtime; scripts/persona-eval.mts live (1/1 skor 100, trend log); Dockerfile vendor COPY + retry + user-agent pin; audit 0 vuln (overrides postcss).
+Verifikasi: core 671 hijau; typecheck 6/6; web build; docker api+web target no-cache; e2e smoke; probe qa-wire 5/5.
