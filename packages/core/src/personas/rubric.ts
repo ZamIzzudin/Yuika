@@ -51,7 +51,7 @@ export const noEmoji: RubricCriterion = {
   id: "no-emoji",
   description: "tanpa emoji",
   check: (ctx) => {
-    const emoji = ctx.content.match(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{2190}-\u{21FF}\u{2B00}-\u{2BFF}]/gu);
+    const emoji = ctx.content.match(/[\p{Extended_Pictographic}\u{2190}-\u{21FF}\u{2B00}-\u{2BFF}]/gu);
     return emoji ? res(ctx, "no-emoji", "fail", `emoji: ${[...new Set(emoji)].slice(0, 5).join(" ")}`) : res(ctx, "no-emoji", "pass");
   },
 };
