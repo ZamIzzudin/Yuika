@@ -29,10 +29,11 @@ describe("MCP startup failure → reconnect backoff (fix 2026-11)", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "yui-mcpretry-"));
     const runtime = makeRuntime(dir, { broken: { command: "yui-definitely-missing-cmd", args: [] } });
 
-    // startup connect async, beri jendela untuk ENOENT + scheduleMcpRetry
-    await new Promise((r) => setTimeout(r, 800));
+    // startup connect async, ENOENT + scheduleMcpRetry — poll status siap
+    await expect
+      .poll(() => runtime.mcpServerStatuses().find((s) => s.name === "broken")?.state, { timeout: 15_000 })
+      .toBe("reconnecting");
     const st = runtime.mcpServerStatuses().find((s) => s.name === "broken");
-    expect(st?.state).toBe("reconnecting");
     expect(st?.nextRetryAt).not.toBeNull();
     expect(st?.lastError).toBeTruthy();
   }, 10_000);

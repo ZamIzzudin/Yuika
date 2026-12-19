@@ -44,8 +44,13 @@ jobs:
       - name: Typecheck semua package
         run: npx turbo run typecheck --cache-dir=.turbo
 
-      - name: Test (contracts + core)
+      - name: Test (contracts + core unit; tanpa docker/browser)
         run: npx turbo run test --cache-dir=.turbo
+
+      # P1-QUA-3: lane integration terpisah (docker: workshop/terminal —
+      # runner ubuntu punya docker; browser asli: screen/qa skipIf otomatis).
+      - name: Test core integration (docker/browser)
+        run: npx turbo run test:integration --cache-dir=.turbo
 
       - name: Lint (Biome per-package + boundary checker repo)
         run: npm run lint

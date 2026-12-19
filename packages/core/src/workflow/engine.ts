@@ -502,8 +502,10 @@ export class WorkflowEngine {
         return await handle.summary;
       } catch (err) {
         // cap delegation tercapai saat wave start bersamaan → backoff singkat
+        // (P1-QUA-3: knob env — test bisa mempercepat; default 150ms.)
         if (attempt < 5 && err instanceof Error && /batas delegation paralel/.test(err.message)) {
-          await new Promise((r) => setTimeout(r, 150 * (attempt + 1)));
+          const retryBaseMs = Number(process.env.YUI_WORKFLOW_RETRY_BASE_MS ?? "150");
+          await new Promise((r) => setTimeout(r, retryBaseMs * (attempt + 1)));
           continue;
         }
         throw err;

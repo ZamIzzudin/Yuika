@@ -173,8 +173,10 @@ export class ScrcpySession {
     proc.on("error", (e) => log.warn({ serial, err: e.message }, "scrcpy server spawn failed"));
     proc.unref();
 
-    // Tunggu abstract socket ter-bind di device.
-    await new Promise((r) => setTimeout(r, 1500));
+    // Tunggu abstract socket ter-bind di device. (P1-QUA-3: knob env —
+    // test memakai 50ms; default 1.5 dtk menjaga cold start perangkat asli.)
+    const bindWaitMs = Number(process.env.YUI_SCRCPY_BIND_WAIT_MS ?? "1500");
+    await new Promise((r) => setTimeout(r, bindWaitMs));
     if (proc.exitCode !== null && proc.exitCode !== 0) {
       throw new Error(`scrcpy server exited immediately (${proc.exitCode})`);
     }

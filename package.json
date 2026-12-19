@@ -18,6 +18,7 @@
     "dev": "turbo run dev",
     "build": "turbo run build",
     "test": "turbo run test",
+    "test:integration": "turbo run test:integration",
     "lint": "turbo run lint && node scripts/lint-boundaries.mjs",
     "typecheck": "turbo run typecheck",
     "data:clean": "node scripts/clean-data.mjs",

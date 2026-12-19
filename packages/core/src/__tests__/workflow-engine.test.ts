@@ -2,10 +2,15 @@
 // event workflow.*, persist run + resume pasca-restart (step done tak diulang,
 // gate yang belum diputuskan ditanya ulang).
 // Acceptance FLOW-2: template 7 fase jalan E2E (provider fake tanpa script habis).
-import { describe, expect, it, beforeEach, afterEach } from "vitest";
+import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
+// P1-QUA-3: tiap test menyiapkan runtime + delegation anak (I/O nyata) —
+// di mesin terbebani bisa melewati default 5 dtk. Timeout file dinaikkan;
+// run sehat tidak melambat (timeout hanya batas atas).
+vi.setConfig({ testTimeout: 30_000 });
 import type { ProviderAdapter, ChatRequest, ProviderChunk, ProviderDone } from "../provider/adapter.js";
 import { SessionStore } from "../session/store.js";
 import { EventBus } from "../bus.js";

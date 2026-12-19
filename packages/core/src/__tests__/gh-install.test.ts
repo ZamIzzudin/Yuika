@@ -4,6 +4,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+// P1-QUA-3: test spawn proses `gh` fake — di mesin terbebani spawn bisa
+// melewati default 5 dtk; timeout file dinaikkan (tidak memperlambat run
+// sehat — timeout hanya batas atas).
+vi.setConfig({ testTimeout: 30_000 });
+
 const FAKE_GH = path.resolve(__dirname, "fixtures", "fake-gh.mjs");
 
 async function fresh() {

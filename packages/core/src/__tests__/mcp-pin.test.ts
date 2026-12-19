@@ -38,9 +38,12 @@ describe("MCP TOFU pin (P2-QUA-4)", () => {
       { srv: { command: "yui-missing-cmd-b", args: ["-y", "pkg-b"] } },
       { servers: [{ server: "srv", trusted: true, denyTools: [], pinned: pinForServer(SERVER) }] },
     );
-    await new Promise((r) => setTimeout(r, 700));
+    // P1-QUA-3: poll alih-alih sleep tetap — startup-connect berjalan di
+    // background; poll selesai begitu status siap (spawn ENOENT ~100ms).
+    await expect
+      .poll(() => runtime.mcpServerStatuses().find((s) => s.name === "srv")?.trustStale, { timeout: 15_000 })
+      .toBe(true);
     const st = runtime.mcpServerStatuses().find((s) => s.name === "srv");
-    expect(st?.trustStale).toBe(true);
     expect(st?.state).toBe("off"); // tidak masuk loop retry (kondisi permanen)
     // connect manual juga menolak dengan pesan jelas
     await expect(runtime.mcpRetryConnect("srv")).rejects.toThrow(/BERUBAH sejak di-trust/);
@@ -53,14 +56,16 @@ describe("MCP TOFU pin (P2-QUA-4)", () => {
       { srv: { command: "yui-missing-cmd-b", args: ["-y", "pkg-b"] } },
       { servers: [{ server: "srv", trusted: true, denyTools: [], pinned: pinForServer(SERVER) }] },
     );
-    await new Promise((r) => setTimeout(r, 300));
+    await expect
+      .poll(() => runtime.mcpServerStatuses().find((s) => s.name === "srv")?.trustStale, { timeout: 15_000 })
+      .toBe(true);
     // user trust ulang dari panel → pin baru = identitas SEKARANG.
     // (connect akan gagal ENOENT — ditangkap, trust file SUDAH tertulis dulu.)
     await runtime.setMcpTrust({ server: "srv", trusted: true, denyTools: [] }).catch(() => undefined);
     const st = runtime.mcpServerStatuses().find((s) => s.name === "srv");
     expect(st?.trustStale).toBe(false);
-    // command tetap tidak ada → jadi kegagalan connect biasa (retry backoff)
-    await new Promise((r) => setTimeout(r, 300));
+    // (connect ulang berjalan di background — ENOENT tertangkap backoff
+    // retry seperti test "entri legacy"; tidak di-assert di sini.)
   }, 10_000);
 
   it("entri legacy tanpa pin → tetap connect (tidak dikunci keluar pasca-upgrade)", async () => {
@@ -70,9 +75,10 @@ describe("MCP TOFU pin (P2-QUA-4)", () => {
       { srv: { command: "yui-missing-cmd-legacy", args: [] } },
       { servers: [{ server: "srv", trusted: true, denyTools: [] }] },
     );
-    await new Promise((r) => setTimeout(r, 500));
+    await expect
+      .poll(() => runtime.mcpServerStatuses().find((s) => s.name === "srv")?.state, { timeout: 15_000 })
+      .toBe("reconnecting");
     const st = runtime.mcpServerStatuses().find((s) => s.name === "srv");
     expect(st?.trustStale).toBe(false);
-    expect(st?.state).toBe("reconnecting"); // ENOENT → retry backoff normal
   }, 10_000);
 });

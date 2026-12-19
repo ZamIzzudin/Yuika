@@ -21,9 +21,8 @@ describe("MCP onDown", () => {
     const res = await registry.dispatch("mcp__boom__boom", {}, ctx());
     expect(res.isError).toBeFalsy(); // balasan terakhir sebelum mati
 
-    // server exit(1) → transport.onclose → onDown (kasih jendela waktu)
-    await new Promise((r) => setTimeout(r, 700));
-    expect(down).toBeTruthy();
+    // server exit(1) → transport.onclose → onDown (poll, bukan sleep tetap)
+    await expect.poll(() => down, { timeout: 15_000 }).toBeTruthy();
 
     await conn.close().catch(() => undefined);
   }, 15_000);

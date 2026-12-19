@@ -162,16 +162,23 @@ describe("go sdk (D168)", () => {
       verify: async () => true,
     });
     expect(first.ok).toBe(true);
-    await waitFor(() => {
-      const j = mod.getGoSetup();
-      expect(j?.running).toBe(false);
-      expect(j?.error).toBeNull();
-    });
+    // P1-QUA-3: ekor job memanggil goStatus() nyata (probe PATH) — di bawah
+    // beban bisa lama; 20 dtk batas atas. Job "again" juga DITUNGGU: kalau
+    // tidak, job berjalan bocor ke test berikutnya (guard already → TypeError).
+    await waitFor(
+      () => {
+        const j = mod.getGoSetup();
+        expect(j?.running).toBe(false);
+        expect(j?.error).toBeNull();
+      },
+      { timeout: 20_000 },
+    );
     const j = mod.getGoSetup();
     expect(j?.steps.map((s) => s.status)).toEqual(["ok", "ok"]);
     // guard: job berjalan → already (di sini sudah selesai, mulai lagi boleh)
     const again = mod.startGoSetup({ alreadyInstalled: async () => true, verify: async () => true });
     expect(again.ok).toBe(true);
+    await waitFor(() => expect(mod.getGoSetup()?.running).toBe(false), { timeout: 20_000 });
   });
 
   it("job setup: step gagal → status fail + error jelas", async () => {
@@ -184,11 +191,14 @@ describe("go sdk (D168)", () => {
       },
       verify: async () => true,
     });
-    await waitFor(() => {
-      const j = mod.getGoSetup();
-      expect(j?.running).toBe(false);
-      expect(j?.error).toMatch(/tar exploded/);
-    });
+    await waitFor(
+      () => {
+        const j = mod.getGoSetup();
+        expect(j?.running).toBe(false);
+        expect(j?.error).toMatch(/tar exploded/);
+      },
+      { timeout: 20_000 },
+    );
     const j = mod.getGoSetup();
     expect(j?.steps?.[0]?.status).toBe("fail");
   });

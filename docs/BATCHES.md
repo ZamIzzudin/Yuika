@@ -1689,3 +1689,9 @@ Verifikasi: tsc, biome, web vitest 44, web build fresh, e2e 14/14 (smoke, chat-s
 Input: CI lint-boundaries merah di 7a5325e (ChatBubbles 1037 > 800 + entri ChatView usang).
 Output: chat/{FillCards (kartu kredensial uncontrolled), delegation (hook steer/cancel/pause)}; ChatBubbles 751; SIZE_EXCEPTIONS 9 file.
 Verifikasi: tsc, biome, boundary, web vitest 44, web build, e2e smoke+chat-slash+workflow 4/4.
+
+### Q11 - core test dua lane + anti-flake (2026-12-20)
+
+Input: PLAN-QUALITY P1-QUA-3 sisa (real-sleep suite emulator/screen, target <10s + 0 flake di bawah beban).
+Output: vitest unit/integration split (docker+browser eksplisit), knob periode env di manager/scrcpy/engine, poll bermargin menggantikan sleep tetap, D166 rework invariant, golang job-leak fix.
+Verifikasi: unit 627/627 14.5s (dari 55.4s), integration 44/44 20.8s, load-sim 8 worker x5 hijau, turbo typecheck 6/6, web+crypto+contracts+relay vitest, e2e smoke+workflow+chat-slash+emulator 6/6.

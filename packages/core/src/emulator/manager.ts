@@ -129,12 +129,16 @@ class EmulatorManager {
       );
     }
     if (this.booting.has(avd)) {
-      await new Promise<void>((r) => setTimeout(r, 500));
+      // P1-QUA-3: knob env — test memakai nilai kecil; default 500ms.
+      const dupWaitMs = Number(process.env.YUI_EMU_DUP_WAIT_MS ?? "500");
+      await new Promise<void>((r) => setTimeout(r, dupWaitMs));
       return this.avdSerial.get(avd) ?? "";
     }
     const before = new Set((await this.devices()).map((d) => d.id));
     launchAvd(avd);
     const startedAt = Date.now();
+    // P1-QUA-3: knob env — boot polling test 100ms; default 3 dtk.
+    const bootPollMs = Number(process.env.YUI_EMU_BOOT_POLL_MS ?? "3000");
     const serial = await new Promise<string>((resolve, reject) => {
       const t = setInterval(() => {
         void (async () => {
@@ -159,7 +163,7 @@ class EmulatorManager {
             reject(e instanceof Error ? e : new Error(String(e)));
           }
         })().catch(() => clearInterval(t));
-      }, 3_000);
+      }, bootPollMs);
       this.booting.set(avd, t);
     });
     return serial;
@@ -330,7 +334,11 @@ class EmulatorManager {
               ? "scrcpy failed; retrying once before JPEG fallback"
               : "scrcpy failed twice; falling back to JPEG polling",
           );
-          if (attempt === 1) await new Promise((r) => setTimeout(r, 1_200));
+          if (attempt === 1) {
+            // P1-QUA-3: knob env — test 30ms; default 1.2 dtk.
+            const retryMs = Number(process.env.YUI_EMU_STREAM_RETRY_MS ?? "1200");
+            await new Promise((r) => setTimeout(r, retryMs));
+          }
         }
       }
     }
@@ -368,7 +376,10 @@ class EmulatorManager {
     // - menghormati durasi capture (took + 80ms headroom),
     // - idle backoff: frame identik (layar diam) → periode x1.5 (cap 5x =
     //   layar diam di-poll ~1/detik, bukan 4-5/detik); frame berubah → reset.
-    const base = Math.max(200, Math.round(1000 / JPEG_FPS));
+    // P1-QUA-3: knob env untuk floor base — test memakai 10ms agar polling
+    // cepat deterministik; default 200ms menjaga perangkat nyata.
+    const baseMinMs = Number(process.env.YUI_EMULATOR_JPEG_MIN_MS ?? "200");
+    const base = Math.max(baseMinMs, Math.round(1000 / JPEG_FPS));
     st.jpegBackoff = 1;
     const tick = async (): Promise<void> => {
       if (!st.streamKind || st.restarting) return; // stream berhenti → jangan jadwalkan lagi

@@ -31,12 +31,17 @@ Useful checks before opening a PR:
 
 ```bash
 npm run typecheck      # all workspaces
-npm test               # unit tests (vitest per workspace)
+npm test               # unit tests (vitest per workspace; core = unit lane,
+                       #   no Docker/browser needed)
+npm run test:integration   # core integration lane: docker (workshop,
+                           #   terminal) + real browser (screen, qa)
+                           #   — run explicitly when touching those areas
 npm run e2e            # Playwright smoke (spins its own stack, ports 3291/3990)
 ```
 
-Docker is optional; sandbox execution and the sandbox integration suites
-fall back or skip cleanly without it.
+Docker is optional for `npm test`; sandbox execution and the sandbox
+integration suites fall back or skip cleanly without it. Docker is required
+for `npm run test:integration` (workshop, terminal).
 
 ## Conventions
 

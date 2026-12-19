@@ -169,7 +169,7 @@ Urutan = prioritas, bukan urutan pengerjaan mutlak (lihat §4).
   (`docs` atau `benchmarks/`). **Selesai bila**: ada angka historis per rilis
   dan target p95 turn-start < 2 dtk @ 100 sesi jadi gerbang eksplisit
   (gagal = rilis ditunda, sama seperti gerbang audit CI).
-- [~] **P1-QUA-3** ⚙ Q3 parsial — flake tuntas (waitFor 5s, full-parallel 655/655); sisanya real-sleep suite emulator/screen butuh clock injeksi produksi + target <10s belum tercapai (93 dtk kerja). Item lanjutan Q-late. Test timing → fake timers · _B · 1–2d_ → ganti sleep nyata
+- [~] **P1-QUA-3** ⚙ Q3 parsial → Q11: flake TUNTAS total — suite unit dipecah dua lane (unit tanpa docker/browser via vitest.config exclude; docker+browser eksplisit `npm run test:integration`), fixed sleep → poll bermargin, testTimeout dinaikkan (batas atas), knob periode env di emulator manager/scrcpy + workflow engine (default = nilai lama), D166 rework invariant kecepatan-mesin-independent, golang job-leak di-await. Unit 55.4s → 14.5s lokal; simulasi beban 8 busy-worker 5x hijau + integration 1x hijau. SISA: <10 dtk di CI (est. ~25-35s @ 4 vCPU; sisa = worker startup/import 34% + kerja nyata spawn/dispatch) — opsi: runner besar, sharding vitest lintas job, `isolate:false` (ditolak: risiko bocor state module lintas file). Item lanjutan Q-late. Test timing → fake timers · _B · 1–2d_ → ganti sleep nyata
   di test retry/backoff/dispose (8 test gagal di bawah beban; workflow-engine
   19,7 dtk hampir pasti full sleep) dengan fake timers / clock injectable.
   **Selesai bila**: suite core < 10 dtk di CI dan 0 test gagal saat mesin

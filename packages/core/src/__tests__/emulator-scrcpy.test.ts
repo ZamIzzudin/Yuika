@@ -26,6 +26,8 @@ beforeAll(() => {
   process.env.YUI_EMULATOR_ADB = FIXTURE;
   process.env.FAKE_ADB_LOG = logFile;
   process.env.FAKE_ADB_SERIAL = SERIAL;
+  // P1-QUA-3: bind wait singkat (default 1.5 dtk menjaga cold start nyata)
+  process.env.YUI_SCRCPY_BIND_WAIT_MS = "50";
 });
 
 afterEach(() => {
@@ -36,6 +38,7 @@ afterEach(() => {
 afterAll(() => {
   delete process.env.YUI_EMULATOR_ADB;
   delete process.env.FAKE_ADB_LOG;
+  delete process.env.YUI_SCRCPY_BIND_WAIT_MS;
   try {
     fs.rmSync(logFile, { force: true });
   } catch {
@@ -51,8 +54,10 @@ describe("ScrcpySession (protokol scrcpy 3.3 via fake adb)", () => {
     expect(info.deviceName).toBe("Fake Pixel 8");
     expect(info.width).toBe(320);
     expect(info.height).toBe(480);
-    expect(readLog()).toContain("adb -s emulator-5554 push");
-    expect(readLog()).toContain("fake-scrcpy listening tcp:");
+    // P1-QUA-3: log di-flush proses fixture — poll (bukan baca sekali) agar
+    // tahan beban paralel penuh.
+    await expect.poll(() => readLog(), { timeout: 15_000 }).toContain("adb -s emulator-5554 push");
+    await expect.poll(() => readLog(), { timeout: 15_000 }).toContain("fake-scrcpy listening tcp:");
   }, 20_000);
 
   it("video: frame pertama = keyframe (CONFIG SPS/PPS merge ke IDR), P-frame menyusul", async () => {
@@ -61,7 +66,9 @@ describe("ScrcpySession (protokol scrcpy 3.3 via fake adb)", () => {
     await s.start(SERIAL);
     const frames: { payload: Buffer; keyframe: boolean }[] = [];
     s.onVideo((f) => frames.push({ payload: Buffer.from(f.payload), keyframe: f.keyframe }));
-    await new Promise((r) => setTimeout(r, 1500));
+    // P1-QUA-3: poll alih-alih sleep 1.5 dtk — fake server mengirim IDR
+    // langsung + P-frame tiap 400ms; poll menunggu yang DIBUTUHKAN saja.
+    await expect.poll(() => frames.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
     expect(frames.length).toBeGreaterThanOrEqual(2);
     const first = frames[0]!;
     // access unit pertama: SPS (0x67) + PPS (0x68) + IDR (0x65) — CONFIG
@@ -79,9 +86,10 @@ describe("ScrcpySession (protokol scrcpy 3.3 via fake adb)", () => {
     sessions.push(s);
     await s.start(SERIAL);
     s.touchDown(7, 123, 456);
-    await new Promise((r) => setTimeout(r, 600));
+    await expect
+      .poll(() => readLog().split("\n").filter((l) => l.startsWith("scrcpy-control")).pop(), { timeout: 15_000 })
+      .toBeTruthy();
     const line = readLog().split("\n").filter((l) => l.startsWith("scrcpy-control")).pop();
-    expect(line).toBeTruthy();
     const hex = line!.split(" ")[1]!;
     const buf = Buffer.from(hex, "hex");
     expect(buf.length).toBe(32);
@@ -102,7 +110,12 @@ describe("ScrcpySession (protokol scrcpy 3.3 via fake adb)", () => {
     const lineCountBefore = readLog().split("\n").length;
     s.keyEvent(66);
     s.resetVideo();
-    await new Promise((r) => setTimeout(r, 600));
+    await expect
+      .poll(
+        () => readLog().split("\n").slice(lineCountBefore).filter((l) => l.startsWith("scrcpy-control")).length,
+        { timeout: 15_000 },
+      )
+      .toBeGreaterThanOrEqual(2);
     const lines = readLog()
       .split("\n")
       .slice(lineCountBefore)
@@ -123,7 +136,7 @@ describe("ScrcpySession (protokol scrcpy 3.3 via fake adb)", () => {
     await s.start(SERIAL);
     const frames: { payload: Buffer; keyframe: boolean }[] = [];
     s.onVideo((f) => frames.push({ payload: Buffer.from(f.payload), keyframe: f.keyframe }));
-    await new Promise((r) => setTimeout(r, 1200));
+    await expect.poll(() => frames.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
     const first = frames[0]!;
     // bungkus seperti manager lakukan, parse seperti decoder web
     const { buildEnvelope } = await import("../emulator/envelope.js");

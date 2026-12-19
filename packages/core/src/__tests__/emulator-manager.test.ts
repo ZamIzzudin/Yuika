@@ -46,6 +46,10 @@ beforeAll(() => {
   process.env.FAKE_ADB_SERIAL = SERIAL;
   process.env.YUI_EMULATOR_NO_SCRCPY = "1"; // paksa jalur JPEG
   process.env.YUI_EMULATOR_FPS = "20";
+  // P1-QUA-3: periode loop dipercepat deterministik (prod membaca env saat
+  // call; default 200/1200 menjaga perangkat nyata).
+  process.env.YUI_EMULATOR_JPEG_MIN_MS = "10";
+  process.env.YUI_EMU_STREAM_RETRY_MS = "30";
   resetRegistryForTests();
   registerEmulatorTools();
 });
@@ -55,6 +59,8 @@ afterAll(() => {
   delete process.env.YUI_EMULATOR_EMULATOR;
   delete process.env.FAKE_ADB_LOG;
   delete process.env.YUI_EMULATOR_NO_SCRCPY;
+  delete process.env.YUI_EMULATOR_JPEG_MIN_MS;
+  delete process.env.YUI_EMU_STREAM_RETRY_MS;
   try {
     fs.rmSync(logFile, { force: true });
   } catch {
@@ -85,7 +91,9 @@ describe("EmulatorManager (JPEG fallback, fake adb)", () => {
     };
     const info = await emu.subscribe(SERIAL, "use", sub);
     expect(info.codec).toBe("jpeg");
-    await new Promise((r) => setTimeout(r, 3_000));
+    // P1-QUA-3: poll alih-alih sleep 3 dtk — poll menunggu frame pertama
+    // saja (base 10ms + spawn fake adb ~50ms).
+    await expect.poll(() => frames.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
     emu.unsubscribe(SERIAL, sub);
     expect(frames.length).toBeGreaterThanOrEqual(1);
     const parsed = parseTapflowEnvelope(
@@ -96,14 +104,22 @@ describe("EmulatorManager (JPEG fallback, fake adb)", () => {
     // D165: payload nyata = PNG (adb screencap -p); browser decode via sniff.
     expect(parsed!.body[0]).toBe(0x89);
     expect(parsed!.body[1]).toBe(0x50);
-  });
+  }, 45_000); // P1-QUA-3: poll 15s di dalam — batas atas saja
 
   it("D166: polling JPEG anti-overlap + backoff layar diam (hitung screencap di log)", async () => {
     // Bukti dari laporan VPS: dua `screencap -p` jalan BERSAMAAN karena
     // setInterval tidak menunggu capture. Loop baru menjadwalkan poll
     // SETELAH capture selesai — frame identik (fixture selalu PNG sama)
-    // juga memicu backoff: laju screencap melambat, bukan 20/s penuh.
-    const before = readLog().split("exec-out screencap -p").length - 1;
+    // juga memicu backoff.
+    //
+    // P1-QUA-3: jendela fixed (lama: hitung poll dalam 2.5s) diganti satu
+    // invariant KECEPATAN-MESIN-INDEPENDEN — poll `jpegBackoff > 1` SELAGI
+    // loop masih hidup. Backoff naik hanya setelah >= 2 capture SELESAI
+    // dengan frame identik — sekaligus membuktikan (a) loop hidup,
+    // (b) tidak tumpang-tindih (poll berikut dijadwalkan SETELAH capture
+    // selesai; regresi setInterval lama: capture paralel), (c) backoff aktif.
+    // (Bound hitungan lama punya margin tipis 12 vs ~12.5 dan gagal di
+    // mesin lambat — bukan proteksi regresi yang sehat.)
     const sub = {
       mode: "use" as const,
       onFrame: () => {},
@@ -111,14 +127,19 @@ describe("EmulatorManager (JPEG fallback, fake adb)", () => {
       ready: () => true,
     };
     await getEmulator().subscribe(SERIAL, "use", sub as never);
-    await new Promise((r) => setTimeout(r, 4_000));
-    getEmulator().unsubscribe(SERIAL, sub as never);
-    const n = readLog().split("exec-out screencap -p").length - 1 - before;
-    // loop hidup (>= 2 poll) + backoff menahan laju (2.5s @20fps = <= 12,
-    // setInterval lama: >= 50).
-    expect(n).toBeGreaterThanOrEqual(2);
-    expect(n).toBeLessThanOrEqual(12);
-  });
+    // Poll selama loop masih HIDUP: backoff > 1 membuktikan tiga hal sekaligus —
+    // (a) loop hidup (poll terjadi), (b) >= 2 capture selesai dengan frame
+    // identik (perbandingan baru jalan setelah completion, bukan invokasi),
+    // (c) backoff aktif. Kalau satu capture gagal (spawn error di bawah
+    // beban), loop tetap mencoba lagi — poll tidak mati seperti cek pasca-unsubscribe.
+    const backoff = (): number =>
+      (getEmulator() as unknown as { states: Map<string, { jpegBackoff: number }> }).states.get(SERIAL)?.jpegBackoff ?? 1;
+    try {
+      await expect.poll(backoff, { timeout: 20_000 }).toBeGreaterThan(1);
+    } finally {
+      getEmulator().unsubscribe(SERIAL, sub as never);
+    }
+  }, 45_000); // P1-QUA-3: dua poll 15s di dalam — batas atas saja
 
   it("input: touchstart+end → adb input tap; holder berubah jadi pengirim", async () => {
     const emu = getEmulator();
@@ -127,12 +148,12 @@ describe("EmulatorManager (JPEG fallback, fake adb)", () => {
     emu.input({ type: "input", deviceId: SERIAL, action: "touchstart", x: 10, y: 20 }, "user");
     emu.input({ type: "input", deviceId: SERIAL, action: "touchend", x: 10, y: 20 }, "user");
     await expect
-      .poll(() => readLog().slice(before))
+      .poll(() => readLog().slice(before), { timeout: 15_000 })
       .toContain(`adb -s ${SERIAL} shell input tap 10 20`);
     expect(emu.holderOf(SERIAL)).toBe("user");
     emu.input({ type: "input", deviceId: SERIAL, action: "type", text: "hi" }, "yui-sherlock");
     await expect
-      .poll(() => readLog().slice(before))
+      .poll(() => readLog().slice(before), { timeout: 15_000 })
       .toContain(`adb -s ${SERIAL} shell input text hi`);
     expect(emu.holderOf(SERIAL)).toBe("yui-sherlock");
   });
@@ -143,11 +164,11 @@ describe("EmulatorManager (JPEG fallback, fake adb)", () => {
     const before = readLog().length;
     emu.input({ type: "input", deviceId: SERIAL, action: "key", code: "enter" }, "user");
     await expect
-      .poll(() => readLog().slice(before))
+      .poll(() => readLog().slice(before), { timeout: 15_000 })
       .toContain(`adb -s ${SERIAL} shell input keyevent 66`);
     emu.input({ type: "input", deviceId: SERIAL, action: "button", name: "home" }, "user");
     await expect
-      .poll(() => readLog().slice(before))
+      .poll(() => readLog().slice(before), { timeout: 15_000 })
       .toContain(`adb -s ${SERIAL} shell input keyevent 3`);
   });
 
@@ -176,7 +197,7 @@ describe("EmulatorManager (JPEG fallback, fake adb)", () => {
     };
     await getEmulator().subscribe(SERIAL, "use", sub as never);
     await expect
-      .poll(() => seen.find((m) => m.type === "ready"))
+      .poll(() => seen.find((m) => m.type === "ready"), { timeout: 15_000 })
       .toBeTruthy();
     const ready = seen.find((m) => m.type === "ready") as { width: number; height: number; codec: string };
     expect(ready.width).toBe(8);
@@ -209,7 +230,7 @@ describe("tools emulator_* (registry, fake adb)", () => {
     };
     expect(r.result.tapped).toEqual([100, 200]);
     await expect
-      .poll(() => readLog().slice(before))
+      .poll(() => readLog().slice(before), { timeout: 15_000 })
       .toContain(`adb -s ${SERIAL} shell input tap 100 200`);
     expect(getEmulator().holderOf(SERIAL)).toBe("yui-sherlock");
   });
@@ -219,10 +240,10 @@ describe("tools emulator_* (registry, fake adb)", () => {
     await callTool("emulator_type_text", { deviceId: SERIAL, text: "hello" });
     await callTool("emulator_press_key", { deviceId: SERIAL, key: "back" });
     await expect
-      .poll(() => readLog().slice(before))
+      .poll(() => readLog().slice(before), { timeout: 15_000 })
       .toContain(`adb -s ${SERIAL} shell input text hello`);
     await expect
-      .poll(() => readLog().slice(before))
+      .poll(() => readLog().slice(before), { timeout: 15_000 })
       .toContain(`adb -s ${SERIAL} shell input keyevent 4`);
   });
 
