@@ -46,6 +46,8 @@ interface DeviceState {
   height: number;
   jpegTimer: NodeJS.Timeout | null;
   lastJpeg: Buffer | null;
+  /** D166: multiplier periode polling JPEG (1 = base; layar diam → tumbuh). */
+  jpegBackoff: number;
   restarting: boolean;
 }
 
@@ -298,7 +300,7 @@ class EmulatorManager {
     return {
       id: d.id, name: d.name, state: d.state, holder: null,
       scrcpy: null, streamKind: null, subs: new Set(),
-      width: 0, height: 0, jpegTimer: null, lastJpeg: null, restarting: false,
+      width: 0, height: 0, jpegTimer: null, lastJpeg: null, jpegBackoff: 1, restarting: false,
     };
   }
 
@@ -336,11 +338,30 @@ class EmulatorManager {
     if (st.width && st.height) {
       this.broadcastJson(st, { type: "ready", deviceId: st.id, width: st.width, height: st.height, codec: "jpeg" });
     }
-    const period = Math.max(200, Math.round(1000 / JPEG_FPS));
-    st.jpegTimer = setInterval(() => {
-      void screencap(st.id)
-        .then((jpeg) => {
-          if (st.lastJpeg && jpeg.equals(st.lastJpeg)) return; // frame identik → skip
+    // D166: loop DULU setInterval + capture async tanpa busy-guard — capture
+    // >250ms (device lambat) → tick menumpuk → BEBERAPA `screencap` jalan
+    // bersamaan → adbd + surfaceflinger panas (laporan VPS: 2 screencap
+    // paralel, CPU tinggi). Sekarang: poll berikutnya DUAJADWALKAN SETELAH
+    // capture selesai (overlap mustahil) + periode adaptif:
+    // - minimal base (YUI_EMULATOR_FPS),
+    // - menghormati durasi capture (took + 80ms headroom),
+    // - idle backoff: frame identik (layar diam) → periode x1.5 (cap 5x =
+    //   layar diam di-poll ~1/detik, bukan 4-5/detik); frame berubah → reset.
+    const base = Math.max(200, Math.round(1000 / JPEG_FPS));
+    st.jpegBackoff = 1;
+    const tick = async (): Promise<void> => {
+      if (!st.streamKind || st.restarting) return; // stream berhenti → jangan jadwalkan lagi
+      let period = base;
+      try {
+        const t0 = Date.now();
+        const jpeg = await screencap(st.id);
+        const took = Date.now() - t0;
+        if (!jpeg || jpeg.length === 0) {
+          // frame kosong (device sementara sibuk) — loop tetap hidup.
+        } else if (st.lastJpeg && jpeg.equals(st.lastJpeg)) {
+          st.jpegBackoff = Math.min(st.jpegBackoff * 1.5, 5); // layar diam → melambat
+        } else {
+          st.jpegBackoff = 1;
           st.lastJpeg = jpeg;
           // D165: ukur dari SETIAP frame (PNG IHDR = O(1)) — dims nyata,
           // sinkron saat rotasi/ubah resolusi, bukan hanya frame pertama.
@@ -354,10 +375,20 @@ class EmulatorManager {
             this.broadcastJson(st, { type: "ready", deviceId: st.id, width: st.width, height: st.height, codec: "jpeg" });
           }
           this.broadcast(st, buildEnvelope(0, false, jpeg));
-        })
-        .catch(() => {});
-    }, period);
-    st.jpegTimer.unref?.();
+        }
+        period = Math.max(base, took + 80, Math.round(base * st.jpegBackoff));
+      } catch {
+        // capture gagal (adb mati sesaat) — keep looping.
+      }
+      if (st.streamKind && !st.restarting) {
+        const t = setTimeout(() => void tick(), period);
+        st.jpegTimer = t;
+        t.unref?.();
+      }
+    };
+    const first = setTimeout(() => void tick(), base);
+    st.jpegTimer = first;
+    first.unref?.();
     return { width: st.width, height: st.height };
   }
 
@@ -376,7 +407,7 @@ class EmulatorManager {
       st.scrcpy = null;
     }
     if (st.jpegTimer) {
-      clearInterval(st.jpegTimer);
+      clearTimeout(st.jpegTimer);
       st.jpegTimer = null;
     }
     st.lastJpeg = null;

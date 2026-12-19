@@ -2507,3 +2507,24 @@ createImageBitmap jalan) — jalur produksi PNG tertutup tes.
 Verifikasi: e2e browser 2 ukuran (350/612 dan 410/717.5 — keduanya rasio
 8:14 persis) + tap + Home + drag resize; core 108 files hijau; typecheck
 6/6; web build hijau. Screenshot: e2e/.tmp/emu-pip-size{1,2}.png.
+
+## D166 - polling JPEG anti-overlap + backoff layar diam
+
+Laporan VPS user (ps): DUA `screencap -p` jalan bersamaan, adbd 13% +
+surfaceflinger 8% - CPU tinggi. AKAR: startJpeg pakai setInterval +
+capture async tanpa busy-guard - capture >250ms (device lambat) membuat
+tick menumpuk = capture paralel + adbd/surfaceflinger ikut panas. Jalan
+terus selama window emulator masih subscribe (tab background pun).
+
+Fix (packages/core/src/emulator/manager.ts):
+- loop kini recursive setTimeout - poll berikutnya dijadwalkan SETELAH
+  capture selesai (overlap mustahil).
+- periode adaptif: max(base FPS, durasi capture + 80ms, base x backoff).
+- idle backoff: frame identik (layar diam) - periode x1.5, cap 5x
+  (layar diam di-poll ~1x/detik); frame berubah - reset ke base.
+- stopStream: clearTimeout + jpegBackoff reset saat start ulang.
+
+Test baru: hitung panggilan `exec-out screencap` di log fake-adb
+selama 2.5s subscribe - loop hidup (>=2) + backoff menahan laju (<=12;
+setInterval lama ~50). Regresi: core 108 files; typecheck 6/6; web
+build; e2e emulator 2 specs (stream, resize, input tetap hijau).

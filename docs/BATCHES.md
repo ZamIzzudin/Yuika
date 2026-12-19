@@ -1564,3 +1564,10 @@ Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catat
 - Resize handle rasio terkunci; fixture PNG 8x14.
 - e2e 2 ukuran rasio 8:14 persis; core 108 files; typecheck; web build.
 
+
+## Batch D166 - JPEG polling CPU burn
+
+- Recursive setTimeout anti-overlap; periode adaptif capture-aware.
+- Idle backoff layar diam (cap 5x base).
+- Test laju screencap via log fixture; regresi penuh hijau.
+

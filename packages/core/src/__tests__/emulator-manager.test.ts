@@ -98,6 +98,28 @@ describe("EmulatorManager (JPEG fallback, fake adb)", () => {
     expect(parsed!.body[1]).toBe(0x50);
   });
 
+  it("D166: polling JPEG anti-overlap + backoff layar diam (hitung screencap di log)", async () => {
+    // Bukti dari laporan VPS: dua `screencap -p` jalan BERSAMAAN karena
+    // setInterval tidak menunggu capture. Loop baru menjadwalkan poll
+    // SETELAH capture selesai — frame identik (fixture selalu PNG sama)
+    // juga memicu backoff: laju screencap melambat, bukan 20/s penuh.
+    const before = readLog().split("exec-out screencap -p").length - 1;
+    const sub = {
+      mode: "use" as const,
+      onFrame: () => {},
+      onJson: () => {},
+      ready: () => true,
+    };
+    await getEmulator().subscribe(SERIAL, "use", sub as never);
+    await new Promise((r) => setTimeout(r, 4_000));
+    getEmulator().unsubscribe(SERIAL, sub as never);
+    const n = readLog().split("exec-out screencap -p").length - 1 - before;
+    // loop hidup (>= 2 poll) + backoff menahan laju (2.5s @20fps = <= 12,
+    // setInterval lama: >= 50).
+    expect(n).toBeGreaterThanOrEqual(2);
+    expect(n).toBeLessThanOrEqual(12);
+  });
+
   it("input: touchstart+end → adb input tap; holder berubah jadi pengirim", async () => {
     const emu = getEmulator();
     await emu.devices();
