@@ -46,6 +46,36 @@ export function flutterCandidates(home: string = flutterHome()): string[] {
   return out;
 }
 
+/** Env toolchain server-side (D162, laporan QA VPS "flutter: not found"):
+ * PATH + JAVA_HOME + ANDROID_HOME dari SDK ter-manage ~/.yuika/* supaya
+ * `flutter`/`java`/`adb` LANGSUNG jalan di terminal project (dev loop D154).
+ * Best-effort: hanya menambah bila ada; tidak menyentuh env yang sudah ada. */
+export function toolchainEnv(): NodeJS.ProcessEnv {
+  const env: Record<string, string> = {};
+  const extra: string[] = [];
+  const fb = path.join(flutterManagedRoot(), "bin");
+  if (fs.existsSync(path.join(fb, process.platform === "win32" ? "flutter.bat" : "flutter"))) extra.push(fb);
+  // JDK ter-manage (D149): ~/.yuika/java/<dir>/bin — JAVA_HOME = dir-nya.
+  const jhome = path.join(flutterHome(), ".yuika", "java");
+  if (fs.existsSync(jhome)) {
+    for (const d of fs.readdirSync(jhome)) {
+      const bin = path.join(jhome, d, "bin");
+      if (fs.existsSync(path.join(bin, process.platform === "win32" ? "java.exe" : "java"))) {
+        extra.push(bin);
+        env.JAVA_HOME = path.join(jhome, d);
+        break;
+      }
+    }
+  }
+  const sdk = sdkRoot();
+  if (fs.existsSync(path.join(sdk, "platform-tools"))) {
+    env.ANDROID_HOME = sdk;
+    env.ANDROID_SDK_ROOT = sdk;
+  }
+  if (extra.length) env.PATH = [...extra, process.env.PATH ?? ""].join(path.delimiter);
+  return env;
+}
+
 export interface FlutterStatus {
   installed: boolean;
   path: string | null;

@@ -305,9 +305,32 @@ export async function shutdown(serial: string): Promise<void> {
   await adb(["-s", serial, "emu", "kill"], { timeoutMs: 15_000 });
 }
 
-/** UI hierarchy via uiautomator dump (XML) — utk QA assertions. */
+/** UI hierarchy via uiautomator dump (XML) — utk QA assertions.
+ * D162 (laporan QA redroid): uiautomator BISA exit 0 tanpa menulis file
+ * saat layar mati ("could not get idle state", dump senyap). Wake layar
+ * lalu retry sekali; bila tetap gagal lempar error berisi output dump
+ * aslinya supaya bisa didiagnosis remote. */
 export async function uiDump(serial: string): Promise<string> {
-  await adb(["-s", serial, "shell", "uiautomator", "dump", "/sdcard/uidump.xml"], { timeoutMs: 20_000 });
-  const xml = await adb(["-s", serial, "shell", "cat", "/sdcard/uidump.xml"], { timeoutMs: 10_000 });
-  return xml.trim();
+  let dumpOut = "";
+  for (let attempt = 0; ; attempt++) {
+    dumpOut = (
+      await adb(["-s", serial, "shell", "uiautomator", "dump", "/sdcard/uidump.xml"], { timeoutMs: 20_000 })
+    ).trim();
+    if (/dumped to/i.test(dumpOut)) break;
+    if (attempt >= 1) break;
+    await adb(["-s", serial, "shell", "input", "keyevent", "224"], { timeoutMs: 10_000 }); // KEYCODE_WAKEUP
+    await new Promise((r) => setTimeout(r, 800));
+  }
+  let xml: string | null = null;
+  try {
+    xml = (await adb(["-s", serial, "shell", "cat", "/sdcard/uidump.xml"], { timeoutMs: 10_000 })).trim();
+  } catch {
+    xml = null;
+  }
+  if (!xml || !xml.startsWith("<?xml")) {
+    throw new Error(
+      `uiautomator dump produced no uidump.xml (screen off or uiautomator failed); dump output: ${dumpOut.slice(0, 200) || "(empty)"}`,
+    );
+  }
+  return xml;
 }

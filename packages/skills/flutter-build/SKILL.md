@@ -26,6 +26,13 @@ Never build release artifacts on a shared/web host.
 
 ## Dev loop (default)
 
+How to run the flutter CLI: use the `terminal` tool (the project terminal
+session the user sees). On self-hosted deployments the managed toolchain
+(flutter, java, adb under `~/.yuika/*`) is already on PATH there — `flutter`
+just works. Do NOT use `run_command` for flutter (it has no `flutter`
+command and its sandbox blocks network, which pub/gradle need on first
+build).
+
 1. Build a debug APK from the project workspace:
    `flutter build apk --debug` (add `--flavor`/`--dart-define` only when the project uses them).
 2. The output lands in `build/app/outputs/flutter-apk/app-debug.apk`.
@@ -33,6 +40,8 @@ Never build release artifacts on a shared/web host.
    call `attach_artifact` with `path: build/app/outputs/flutter-apk/app-debug.apk`.
 4. For QA, install it on the emulator (see the android-emulator skill context):
    `emulator_install` with the same path, then hand the device to QA or drive it yourself.
+5. First build downloads gradle and artifacts (several minutes on a server) —
+   use a generous `timeoutMs` and report progress instead of retrying.
 
 ## Prerequisites (first run only)
 

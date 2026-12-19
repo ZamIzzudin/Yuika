@@ -19,6 +19,7 @@ import os from "node:os";
 import path from "node:path";
 import { moduleLogger } from "../logger.js";
 import { redactSecrets } from "../redact.js";
+import { toolchainEnv } from "../flutter/sdk.js";
 import * as sandbox from "../tools/sandbox.js";
 import { readEgressAllow } from "../tools/egress.js";
 
@@ -229,7 +230,14 @@ export async function ensureSession(
     log.info({ id: s.info.id, backend: "docker", egress: egress.length }, "sesi terminal (sandbox) siap");
   } else {
     const shell = defaultShell();
-    const proc = spawn(shell.cmd, shell.args, { cwd: resolved, windowsHide: true });
+    // D162: env toolchain ter-manage (flutter/java/adb, ~/.yuika/*) melekat
+    // di sesi local — dev loop server-side (flutter build) jalan tanpa PATH
+    // manual (laporan QA VPS: "flutter: not found" padahal SDK terpasang).
+    const proc = spawn(shell.cmd, shell.args, {
+      cwd: resolved,
+      windowsHide: true,
+      env: { ...process.env, ...toolchainEnv() },
+    });
     s.proc = proc;
     proc.stdout?.on("data", (d: Buffer) => push(s, d.toString("utf8")));
     proc.stderr?.on("data", (d: Buffer) => push(s, d.toString("utf8")));

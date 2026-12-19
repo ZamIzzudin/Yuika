@@ -59,7 +59,9 @@ describe("emulator setup (D144)", () => {
     });
     expect(r.ok).toBe(true);
     // verify step memanggil emulatorEnvStatus (adb fake + avd fake).
-    await vi.waitFor(() => expect(m.getEmulatorSetup()?.running).toBe(false));
+    // timeout 5 dtk (D162): worker penuh 111 file bisa menunda spawn fake-adb
+    // melewati default 1 dtk → flake, bukan regresi.
+    await vi.waitFor(() => expect(m.getEmulatorSetup()?.running).toBe(false), { timeout: 5_000 });
     const job = m.getEmulatorSetup()!;
     expect(job.error).toBeNull();
     for (const s of job.steps) expect(s.status).toBe("ok");

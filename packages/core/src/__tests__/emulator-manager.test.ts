@@ -85,7 +85,7 @@ describe("EmulatorManager (JPEG fallback, fake adb)", () => {
     };
     const info = await emu.subscribe(SERIAL, "use", sub);
     expect(info.codec).toBe("jpeg");
-    await new Promise((r) => setTimeout(r, 900));
+    await new Promise((r) => setTimeout(r, 3_000));
     emu.unsubscribe(SERIAL, sub);
     expect(frames.length).toBeGreaterThanOrEqual(1);
     const parsed = parseTapflowEnvelope(

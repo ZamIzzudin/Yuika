@@ -1535,3 +1535,11 @@ Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catat
 
 - manager: log fallback adb path + warn tap/key/type failures; scrcpy: socket close warn; live full-chain lokal terverifikasi (tap+swipe berubah screencap); 594 tests.
 
+
+## Batch D162 - QA-driven fixes + binary preview
+
+- Laporan QA Hiro VPS: input hidup (pixel diff), ui_tree mati (uiautomator vs layar mati), flutter tidak di PATH.
+- uiDump wake+retry; toolchainEnv di spawn terminal local; skill flutter-build arahkan ke tool terminal.
+- Files tab: preview gambar/SVG/HTML/PDF inline (blob MIME asli, iframe sandbox, toggle source utk HTML).
+- Test flake hardening (JPEG 3s, setup waitFor 5s). 594 tests; typecheck; web build.
+

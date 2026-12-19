@@ -14,6 +14,7 @@ import type { FileNode } from "@yuika/contracts";
 import type { Icon } from "@phosphor-icons/react";
 import {
   ArrowsClockwise,
+  ArrowSquareOut,
   BracketsCurly,
   CaretDown,
   CaretRight,
@@ -97,6 +98,32 @@ const TEXT_EXT = new Set([
   "svg",
   "sql",
 ]);
+
+// D162: preview binary inline — gambar, SVG, HTML, PDF. Byte mentah diambil
+// dari endpoint artifact (?path=…, octet-stream) lalu dibungkus blob dengan
+// MIME asli (iframe PDF TIDAK render dari octet-stream; <img> iya tapi
+// konsisten saja). HTML dirender di iframe sandbox allow-scripts (skrip
+// prototype hidup, origin null → tidak bisa sentuh app kita).
+const BIN_MIME: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  bmp: "image/bmp",
+  avif: "image/avif",
+  ico: "image/x-icon",
+  svg: "image/svg+xml",
+  html: "text/html",
+  htm: "text/html",
+  pdf: "application/pdf",
+};
+
+function binPreviewOf(relPath: string): { ext: string; mime: string } | null {
+  const ext = relPath.toLowerCase().split(".").pop() ?? "";
+  const mime = BIN_MIME[ext];
+  return mime ? { ext, mime } : null;
+}
 
 function fmtSize(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -323,6 +350,8 @@ export function FileTab({ projectId }: { projectId: string }) {
     removed: number;
   } | null>(null);
   const [loadingContent, setLoadingContent] = useState(false);
+  // D162: preview binary (gambar/SVG/HTML/PDF) — object URL blob mentah.
+  const [bin, setBin] = useState<{ url: string; size: number; ext: string } | null>(null);
   // mode tampilan .md / run report: rendered (default, pengalaman baca) vs source
   const [view, setView] = useState<"rendered" | "source">("rendered");
 
@@ -378,7 +407,9 @@ export function FileTab({ projectId }: { projectId: string }) {
     }
     // sinkronkan file yang sedang dibuka bila ditimpa agent di background
     // (FIX: authFetch, dulu fetch polos → 401 "authentication required")
-    if (sel?.kind === "file") {
+    // D162: binary preview tidak di-refresh di poll (blob besar, tidak
+    // berubah tiap 5 dtk; user bisa klik ulang file untuk memuat versi baru).
+    if (sel?.kind === "file" && !binPreviewOf(sel.path)) {
       try {
         const [c, rv] = await Promise.all([
           authFetch(
@@ -416,11 +447,19 @@ export function FileTab({ projectId }: { projectId: string }) {
     setRuns(null);
     setSel(null);
     setContent(null);
+    setBin(null);
     setRevisions([]);
     setDiff(null);
     setView("rendered");
     void loadTreeRef.current();
   }, [projectId]);
+
+  // D162: object URL binary preview — revoke saat file diganti / unmount.
+  useEffect(() => {
+    return () => {
+      if (bin) URL.revokeObjectURL(bin.url);
+    };
+  }, [bin]);
 
   // FIX test user: file baru hasil agent tidak muncul, refresh berkala saat tab
   // terbuka + saat jendela kembali fokus (write_file bisa terjadi di background).
@@ -441,6 +480,32 @@ export function FileTab({ projectId }: { projectId: string }) {
     setDiff(null);
     setDiffRev("");
     setLoadingContent(true);
+    // D162: file binary preview → blob mentah dari endpoint artifact.
+    const bp = binPreviewOf(n.relPath);
+    if (bp) {
+      setBin(null);
+      setView("rendered");
+      try {
+        const r = await authFetch(
+          apiUrl(`/api/projects/${projectId}/artifact?path=${encodeURIComponent(n.relPath)}`),
+        );
+        if (!r.ok) {
+          toastErr(
+            ((await r.json().catch(() => ({}))) as { error?: string }).error ?? "failed to read file",
+          );
+          return;
+        }
+        const buf = await r.arrayBuffer();
+        const blob = new Blob([buf], { type: bp.mime });
+        setBin({ url: URL.createObjectURL(blob), size: blob.size, ext: bp.ext });
+      } catch {
+        toastErr("could not reach the server");
+      } finally {
+        setLoadingContent(false);
+      }
+      return;
+    }
+    setBin(null);
     try {
       // FIX: authFetch (bug user "authentication required" saat buka file)
       const [c, r] = await Promise.all([
@@ -489,6 +554,23 @@ export function FileTab({ projectId }: { projectId: string }) {
         size: 0,
         truncated: false,
       });
+    } finally {
+      setLoadingContent(false);
+    }
+  }
+
+  /** D162: sumber teks HTML — lazy, hanya saat user pilih mode "source". */
+  async function loadSource() {
+    if (!selPath || content) return;
+    setLoadingContent(true);
+    try {
+      const c = await authFetch(
+        apiUrl(`/api/projects/${projectId}/files?path=${encodeURIComponent(selPath)}`),
+      );
+      if (c.ok) setContent((await c.json()) as Content);
+      else toastErr("failed to read file source");
+    } catch {
+      toastErr("could not reach the server");
     } finally {
       setLoadingContent(false);
     }
@@ -689,6 +771,101 @@ export function FileTab({ projectId }: { projectId: string }) {
                 available.
               </p>
             )}
+          {/* D162: preview binary inline — gambar/SVG/HTML/PDF. */}
+          {!loadingContent && sel?.kind === "file" && bin && (
+            <>
+              <header className="mb-4 flex items-center gap-2 border-b border-line pb-3">
+                <b className="min-w-0 flex-1 truncate font-mono text-caption font-semibold text-primary">
+                  {selLabel}
+                </b>
+                <button
+                  type="button"
+                  onClick={() => window.open(bin.url, "_blank", "noopener")}
+                  title="Open raw in a new tab"
+                  aria-label={`Open ${sel.path} in a new tab`}
+                  className="shrink-0 cursor-pointer rounded-md2 border border-line px-2 py-0.5 text-[11px] font-medium text-dim transition-colors hover:bg-hover hover:text-primary"
+                >
+                  <ArrowSquareOut size={12} aria-hidden />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void downloadArtifact(sel.path)}
+                  disabled={downloading}
+                  title="Download this file"
+                  aria-label={`Download ${sel.path}`}
+                  className="shrink-0 cursor-pointer rounded-md2 border border-line px-2 py-0.5 text-[11px] font-medium text-dim transition-colors hover:bg-hover hover:text-primary disabled:pointer-events-none disabled:opacity-40"
+                >
+                  <DownloadSimple size={12} aria-hidden />
+                </button>
+                {(bin.ext === "html" || bin.ext === "htm") && (
+                  <span
+                    className="flex shrink-0 overflow-hidden rounded-md2 border border-line"
+                    role="group"
+                    aria-label="View mode"
+                  >
+                    {(["rendered", "source"] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        aria-pressed={view === m}
+                        className={`cursor-pointer px-2 py-0.5 text-[11px] font-medium capitalize transition-colors ${
+                          view === m
+                            ? "bg-hover text-primary"
+                            : "text-dim hover:bg-hover hover:text-secondary"
+                        }`
+                        }
+                        onClick={() => {
+                          setView(m);
+                          if (m === "source" && !content) void loadSource();
+                        }}
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </span>
+                )}
+                <small className="shrink-0 text-caption text-dim">
+                  {fmtSize(bin.size)}
+                </small>
+              </header>
+              {bin.ext === "html" || bin.ext === "htm" ? (
+                view === "rendered" ? (
+                  <iframe
+                    src={bin.url}
+                    sandbox="allow-scripts"
+                    referrerPolicy="no-referrer"
+                    title={`${sel.path} preview`}
+                    className="h-[70vh] w-full rounded-md2 border border-line bg-white"
+                  />
+                ) : content ? (
+                  <CodeBlock
+                    code={content.content}
+                    lang="html"
+                    filename={sel.path}
+                    lineNumbers
+                    className="mx-1"
+                  />
+                ) : (
+                  <SkeletonRows rows={6} />
+                )
+              ) : bin.ext === "pdf" ? (
+                <iframe
+                  src={bin.url}
+                  title={`${sel.path} preview`}
+                  className="h-[70vh] w-full rounded-md2 border border-line bg-white"
+                />
+              ) : (
+                <div className="flex h-[70vh] items-center justify-center overflow-auto">
+                  <img
+                    src={bin.url}
+                    alt={sel.path}
+                    onClick={() => window.open(bin.url, "_blank", "noopener")}
+                    className="max-h-full max-w-full cursor-zoom-in object-contain"
+                  />
+                </div>
+              )}
+            </>
+          )}
           {!loadingContent &&
             sel &&
             content &&
@@ -811,8 +988,8 @@ export function FileTab({ projectId }: { projectId: string }) {
                 Select a file to preview it here.
               </p>
               <p className="max-w-[300px] text-center text-caption text-dim/70">
-                Markdown renders rich; code files get editor-style syntax
-                highlighting.
+                Markdown renders rich; code gets syntax highlighting; images,
+                SVG, HTML and PDF preview inline.
               </p>
             </div>
           )}

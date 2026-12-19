@@ -2396,3 +2396,32 @@ scrcpy start gagal → JPEG fallback permanen sampai stream-end (run 1 dari
 yang terjadi di VPS.
 
 Regresi: core 594 passed | 20 skipped; typecheck fresh; emulator tests 29.
+## D162 - QA fixes dari laporan Hiro (ui_tree redroid, PATH flutter) + preview binary di Files
+
+Laporan QA Hiro (Bagian A) membuktikan input injection HIDUP di VPS
+(tap membangunkan layar, home, swipe buka keyguard — pixel diff).
+Dua bug nyata + satu permintaan fitur:
+
+1. emulator_ui_tree mati di redroid: uiautomator dump exit 0 TANPA file
+   saat layar mati ("could not get idle state") → cat gagal.
+   Fix adb.ts uiDump: deteksi output "dumped to", gagal → KEYCODE_WAKEUP
+   + retry 1x, error akhir menyertakan output dump asli.
+2. flutter: not found di terminal project VPS — SDK ter-manage ada di
+   /data/.yuika/flutter tapi tidak pernah di PATH sesi shell.
+   Fix: toolchainEnv() (flutter/sdk.ts) → flutter bin + JAVA_HOME +
+   ANDROID_HOME dari ~/.yuika/*, dipasang di spawn shell terminal
+   local (terminal/manager.ts). Skill flutter-build: flutter via tool
+   `terminal` (bukan run_command: enum tak punya flutter + sandbox
+   network-deny membunuh pub/gradle first build).
+3. Files tab preview binary: gambar (png/jpg/gif/webp/bmp/avif/ico),
+   SVG, HTML (iframe sandbox allow-scripts, toggle rendered/source),
+   PDF (iframe built-in viewer). Byte mentah via endpoint artifact
+   lalu Blob + MIME asli (octet-stream tidak merender di iframe PDF).
+   Object URL di-replace/unmount; poll 5 dtk skip binary (tidak   re-fetch blob besar); tombol open-in-new-tab + download.
+
+Test hardening (flake timing di run full 111 worker): manager JPEG
+900ms→3s; setup job vi.waitFor timeout 5s. Terverifikasi 3x full run
+hijau (bukan regresi — stash run pun pernah flake sebelum perubahan).
+
+Regresi: core 108 files 594 tests passed | 20 skipped; typecheck 6/6;
+web build rm -rf .next hijau.
