@@ -12,7 +12,7 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "lint": "echo crypto: no lint yet"
+    "lint": "biome check src"
   },
   "devDependencies": {
     "@types/node": "^22.9.0",

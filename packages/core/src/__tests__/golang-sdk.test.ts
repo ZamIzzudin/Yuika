@@ -185,7 +185,7 @@ describe("go sdk (D168)", () => {
       expect(j?.error).toMatch(/tar exploded/);
     });
     const j = mod.getGoSetup();
-    expect(j?.steps[0]!.status).toBe("fail");
+    expect(j?.steps?.[0]?.status).toBe("fail");
   });
 
   it("toolchainEnv: go managed ikut masuk PATH sesi terminal (pola D163/D164)", async () => {

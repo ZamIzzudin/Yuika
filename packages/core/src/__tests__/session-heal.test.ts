@@ -22,7 +22,7 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const push = (...drafts: EventDraft[]) => drafts.forEach((d) => store.appendEvent("s1", d));
+const push = (...drafts: EventDraft[]) => drafts.forEach((d) => { store.appendEvent("s1", d); });
 
 describe("healInterruptedTurns (boot heal)", () => {
   it("turn menggantung + delegasi anak tanpa done → ditutup jujur & idempoten", () => {

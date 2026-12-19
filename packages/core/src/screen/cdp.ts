@@ -90,8 +90,8 @@ export class CdpConnection {
     }
     if (typeof m.method === "string") {
       const key = typeof m.sessionId === "string" ? `${m.sessionId}|${m.method}` : `*|${m.method}`;
-      this.listeners.get(key)?.forEach((cb) => cb(m.params ?? {}, typeof m.sessionId === "string" ? m.sessionId : undefined));
-      this.listeners.get(`*|*`)?.forEach((cb) => cb(m, undefined));
+      this.listeners.get(key)?.forEach((cb) => { cb(m.params ?? {}, typeof m.sessionId === "string" ? m.sessionId : undefined); });
+      this.listeners.get(`*|*`)?.forEach((cb) => { cb(m, undefined); });
     }
   }
 

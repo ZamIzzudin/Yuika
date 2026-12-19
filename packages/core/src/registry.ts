@@ -16,6 +16,11 @@ export interface ToolContext {
   projectId?: string | null;
   emit: (draft: EventDraft) => void;
   requestApproval: (tool: string, args: Record<string, unknown>, reason: string) => Promise<boolean>;
+  /** P0-QUA-1: sinyal Stop user. Tool yang berjalan lama (run_command,
+   *  sandbox, web_fetch, workshop) wajib menghormatikan: hentikan proses/
+   *  fetch dalam < 1 dtk setelah abort. Optional — tool lama/test boleh
+   *  mengabaikan (loop tetap keluar graceful antar round). */
+  signal?: AbortSignal;
 }
 
 export interface ToolResult {
@@ -111,7 +116,7 @@ export const registry = {
     tools.set(def.name, def);
   },
   registerMany(defs: ToolDefinition[]): void {
-    defs.forEach((d) => registry.register(d));
+    defs.forEach((d) => { registry.register(d); });
   },
   /** Unregister a tool (used by dynamic MCP disconnects). */
   unregister(name: string): boolean {

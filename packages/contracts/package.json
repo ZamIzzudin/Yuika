@@ -10,7 +10,7 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "lint": "echo contracts: no lint yet"
+    "lint": "biome check src"
   },
   "dependencies": {
     "zod": "^4.6.7",

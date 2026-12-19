@@ -263,7 +263,7 @@ function drawShape(
     ctx.beginPath();
     ctx.rect(x, y, w, h);
     ctx.clip();
-    wrapped.forEach((t, i) => ctx.fillText(t, tx, y + blockTop + i * lh + half + asc));
+    wrapped.forEach((t, i) => { ctx.fillText(t, tx, y + blockTop + i * lh + half + asc); });
     ctx.restore();
   } else if (shape.type === "icon") {
     // D103: ikon SVG bank — image pre-warna (data URL), contain di kotak shape

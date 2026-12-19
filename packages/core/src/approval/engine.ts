@@ -146,6 +146,12 @@ export class ApprovalEngine {
     entry.resolve(false);
   }
 
+  /** P0-QUA-1: user menekan Stop saat approval menunggu → expire SEMUA
+   *  pending engine ini (kartu UI mati rapi, fail-closed, turn keluar < 1 dtk). */
+  abortPending(): void {
+    for (const id of [...this.pending.keys()]) this.expire(id);
+  }
+
   /** Dipanggil dari POST /api/approvals/:id, `remember` menandai tool bebas-approval
    *  untuk sisa sesi engine ini + persist (kartu "Setujui & ingat"). */
   resolve(requestId: string, approved: boolean, remember = false): boolean {

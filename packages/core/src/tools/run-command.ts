@@ -67,16 +67,28 @@ function lsInternal(dir: string, args: string[]): unknown {
   return { cwd: target, entries: lines.slice(0, 500) };
 }
 
-/** Eksekusi lokal (mode off / auto-tanpa-docker), JALAN DI HOST TANPA ISOLASI. */
-function runLocal(command: string, args: string[], cwd: string, env?: NodeJS.ProcessEnv): Promise<{ stdout: string; stderr: string; err: string }> {
+/** Eksekusi lokal (mode off / auto-tanpa-docker), JALAN DI HOST TANPA ISOLASI.
+ *  P0-QUA-1: signal Stop mematikan proses anak (execFile { signal }). */
+function runLocal(
+  command: string,
+  args: string[],
+  cwd: string,
+  env?: NodeJS.ProcessEnv,
+  signal?: AbortSignal,
+): Promise<{ stdout: string; stderr: string; err: string }> {
   return new Promise((resolve) => {
-    execFile(command, args, { cwd, timeout: TIMEOUT_MS, maxBuffer: 1_000_000, ...(env ? { env } : {}) }, (err, stdout, stderr) => {
-      resolve({
-        stdout: redactActive(redactSecrets(String(stdout).slice(0, 8_000))),
-        stderr: redactActive(redactSecrets(String(stderr).slice(0, 2_000))),
-        err: redactActive(redactSecrets(err?.message ?? "")),
-      });
-    });
+    execFile(
+      command,
+      args,
+      { cwd, timeout: TIMEOUT_MS, maxBuffer: 1_000_000, ...(env ? { env } : {}), ...(signal ? { signal } : {}) },
+      (err, stdout, stderr) => {
+        resolve({
+          stdout: redactActive(redactSecrets(String(stdout).slice(0, 8_000))),
+          stderr: redactActive(redactSecrets(String(stderr).slice(0, 2_000))),
+          err: redactActive(redactSecrets(err?.message ?? "")),
+        });
+      },
+    );
   });
 }
 
@@ -141,12 +153,15 @@ export function registerRunCommandTool(): void {
         const r = await sandbox.runInSandbox(args.command, args.args, ctx.workspacePath, {
           ...(egress.length ? { egress } : {}),
           ...(vEnv.env ? { env: vEnv.env } : {}),
+          ...(ctx.signal ? { signal: ctx.signal } : {}), // P0-QUA-1
         });
         // exit 125 = docker daemon error (image tak ada dsb.), pesan jelas utk agent
-        const dockerErr = r.exitCode === 125 || r.exitCode === null;
+        const dockerErr = !r.aborted && (r.exitCode === 125 || r.exitCode === null);
         const out = redactActive(redactSecrets(r.stdout.slice(0, 8_000)));
         const errOut = redactActive(redactSecrets(
-          (r.timedOut ? "[sandbox] timeout, container dimatikan\n" : "") + r.stderr.slice(0, 2_000),
+          (r.timedOut ? "[sandbox] timeout, container dimatikan\n" : "") +
+            (r.aborted ? "[sandbox] dibatalkan user (Stop), container dimatikan\n" : "") +
+            r.stderr.slice(0, 2_000),
         ));
         // FLOW #7: eksekusi terlihat di panel terminal (view "Commands")
         logCommand(ctx.workspacePath, {
@@ -164,7 +179,8 @@ export function registerRunCommandTool(): void {
             stdout: out,
             stderr: errOut,
             ...(r.timedOut ? { timedOut: true } : {}),
-            ...(dockerErr && !r.timedOut ? { error: "sandbox docker gagal (daemon/image?)" } : {}),
+            ...(r.aborted ? { aborted: true } : {}),
+            ...(dockerErr && !r.timedOut && !r.aborted ? { error: "sandbox docker gagal (daemon/image?)" } : {}),
           },
           isError: r.timedOut || dockerErr,
         };
@@ -173,7 +189,7 @@ export function registerRunCommandTool(): void {
       // fail-open hanya di mode auto: Docker tak ada → jalankan lokal + catatan
       // eksplisit agar agent & user tahu eksekusi TIDAK terisolasi (egress pun
       // TIDAK ditegakkan, proxy hanya jalan di dalam container).
-      const out = await runLocal(args.command, args.args, ctx.workspacePath, vEnv.env);
+      const out = await runLocal(args.command, args.args, ctx.workspacePath, vEnv.env, ctx.signal);
       logCommand(ctx.workspacePath, {
         command: args.command,
         args: args.args,
@@ -182,10 +198,12 @@ export function registerRunCommandTool(): void {
         stderr: out.stderr,
         note: (`local (tanpa isolasi)` + envNote).trim(),
       });
+      const aborted = /abort/i.test(out.err);
       return {
         result: {
           sandbox: false,
           note: "docker tidak tersedia, eksekusi lokal TANPA isolasi (YUI_SANDBOX=off/auto)",
+          ...(aborted ? { aborted: true } : {}),
           ...out,
         },
       };

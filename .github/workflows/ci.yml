@@ -47,5 +47,5 @@ jobs:
       - name: Test (contracts + core)
         run: npx turbo run test --cache-dir=.turbo
 
-      - name: Lint
-        run: npx turbo run lint --cache-dir=.turbo
+      - name: Lint (Biome per-package + boundary checker repo)
+        run: npm run lint

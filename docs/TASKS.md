@@ -2730,3 +2730,66 @@ chat-slash D170 assertion update (skill pertama kini diagram-maker).
 Regresi: core vitest 111 file/629 test (golang flake timing paralel =
 pre-existing, hijau pool=forks), typecheck 6/6, web build rm -rf .next,
 e2e 7/7 (diagram + design-canvas + chat-slash).
+
+## Q1 - P0-QUA-1..4 + P3-QUA-2/3 (gerbang murah) + fix limit diagram
+
+Batch pertama eksekusi docs/PLAN-QUALITY.md (disanksi user; D173 3D
+ditunda sampai quality tuntas).
+
+P0-QUA-2 (error surface args malformed):
+- ToolCallRequest.rawArgs + argsParseError (adapter openai-compat AND
+  anthropic; JSON.parse gagal → args {} + raw string + alasan, BUKAN
+  bungkus _raw yang membingungkan model).
+- Loop: rawArgs terisi → tool TIDAK di-dispatch; tool result = error
+  actionable (alasan parse + potongan args + instruksi kirim ulang) →
+  model self-correct iterasi berikutnya. Test: args rusak → retry sukses.
+
+P0-QUA-1 (AbortSignal end-to-end) - TODO(P0) loop.ts dihapus:
+- registry ToolContext.signal; loop meneruskan signal turn.
+- run_command: execFile { signal } (lokal) + sandbox opts.signal →
+  docker kill CONTAINER + CLI child (tanpa container yatim) →
+  result.aborted jujur.
+- web_fetch/web_search: race abort (watchdog tetap mengikat pipeline).
+- delegation: parent signal → anak abort graceful (job interrupted,
+  parsial tersimpan). Approval menunggu + Stop → abortPending() (kartu
+  approval expired rapi, fail-closed).
+- Test: tool menggantung dibatalkan < 1.5 dtk; approval aborted; proses
+  anak node dimatikan; anak mid-stream abort.
+
+P0-QUA-3 (linter):
+- Biome 2.6 (devDep root) + biome.json (lint saja; formatter/assist
+  off - format enforcement menyusul; a11y off dulu = utang tercatat).
+  Hasil: 0 error, 26 warning (useOptionalChain = perbaikan style
+  bertahap).
+- Bug NYATA ketemu & diperbaiki: CharacterStage useMemo SETELAH
+  early-return (rules-of-hooks violation, latent crash); EmulatorPip
+  'useDevice' = fungki biasa bernama use* (rename connectDevice);
+  komponen didefinisikan di dalam komponen (SkillRow, UsageTable
+  diekstrak ke module scope); flag write-only emulator manager
+  dihapus.
+- scripts/lint-boundaries.mjs (repo gate): web dilarang import root
+  @yuika/core + VALUE import dari export node-bound (./design barrel,
+  ./project/files; import type OK - dihapus kompilasi); export
+  isomorphic wajib node-free (graf di-walk, resolusi .js→.ts); file
+  > 800 baris hanya lewat daftar pengecualian yang harus menyusut.
+- 6 package lint script = biome check src (semua 'echo no lint yet'
+  dihapus); root lint = turbo + boundary; CI step Lint = npm run lint.
+
+P0-QUA-4 (main hijau): Q1 masuk main setelah typecheck 6/6 + web build
++ core vitest 639 + e2e hijau (pola ini dijaga tiap batch).
+
+P3-QUA-2: engines node >=24 di root package.json + .nvmrc (24).
+P3-QUA-3: xlsx di-vendor ke vendor/xlsx-0.20.3.tgz (sha512 identik
+  lockfile; file: dep dari packages/core) - lepas dari availability
+  CDN sheetjs; vendor/README.md mencatat prosedur upgrade.
+
+Fix user (diagram): 'nodes.8.label: Too big <=120' - label deskriptif
+panjang = perilaku model normal, renderer wrap text; limit dinaikkan
+toleran (label/table cell <=400, title <=300, metric label <=300,
+value <=32, edge label <=200, chart cat/name <=200); cap keras tetap
+jaga payload absurd; SKILL.md kini mengajar 'label pendek on purpose,
+kalimat panjang taruh di text node'.
+
+Regresi: typecheck 6/6; core vitest 639 passed (111 file); web build
+rm -rf .next OK; e2e persona-studio + smoke + chat-slash 3/3; biome 0
+error; boundary checker hijau.

@@ -65,6 +65,9 @@ export function runChildPersona(
   goal: string,
   context: string | null,
   parentEmit: Emit,
+  /** P0-QUA-1: signal Stop turn PARENT — anak ikut dibatalkan graceful
+   *  (progres tersimpan, job interrupted, kartu delegasi ditutup jujur). */
+  opts?: { signal?: AbortSignal },
 ): ChildRunHandle {
   const personas = listPersonas(deps.personasDir, deps.workspacePath);
   const persona = personas.find((p) => p.manifest.id === personaId);
@@ -129,9 +132,12 @@ export function runChildPersona(
   const wake = (): void => {
     const ws = wakeWaiters;
     wakeWaiters = [];
-    ws.forEach((f) => f());
+    ws.forEach((f) => { f(); });
   };
   ac.signal.addEventListener("abort", wake, { once: true });
+  // P0-QUA-1: Stop pada parent → abort anak (idempotent, once).
+  if (opts?.signal?.aborted) ac.abort();
+  else opts?.signal?.addEventListener("abort", () => ac.abort(), { once: true });
   deps.controls?.register(childSessionId, parent.sessionId, {
     abort: ac,
     steer: (text) => {

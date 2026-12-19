@@ -156,7 +156,7 @@ export function EmulatorPip({ onClose }: { onClose: () => void }): React.JSX.Ele
             list.filter((d) => d.state === "device").length === 1
           ) {
             autoPicked.current = true;
-            useDevice(list.find((d) => d.state === "device")!, "use");
+            connectDevice(list.find((d) => d.state === "device")!, "use");
           }
           break;
         }
@@ -211,7 +211,7 @@ export function EmulatorPip({ onClose }: { onClose: () => void }): React.JSX.Ele
   }, []);
 
   // ── aksi device ──────────────────────────────────────────────────────
-  const useDevice = (d: DeviceRow, mode: "use" | "watch"): void => {
+  const connectDevice = (d: DeviceRow, mode: "use" | "watch"): void => {
     decoderRef.current?.close();
     decoderRef.current = null;
     seenKeyframe.current = false;
@@ -470,7 +470,7 @@ export function EmulatorPip({ onClose }: { onClose: () => void }): React.JSX.Ele
                     <button
                       type="button"
                       className="rounded-md2 border border-line bg-control px-2 py-1 text-[11px] text-secondary hover:text-primary"
-                      onClick={() => useDevice(d, "watch")}
+                      onClick={() => connectDevice(d, "watch")}
                       title="Watch this persona-driven device (read-only)"
                     >
                       Watch
@@ -479,7 +479,7 @@ export function EmulatorPip({ onClose }: { onClose: () => void }): React.JSX.Ele
                     <button
                       type="button"
                       className="rounded-md2 border border-accent/40 bg-accent/10 px-2 py-1 text-[11px] text-accent hover:bg-accent/20"
-                      onClick={() => useDevice(d, "use")}
+                      onClick={() => connectDevice(d, "use")}
                       disabled={d.state !== "device"}
                       title="Use this device (interactive)"
                     >

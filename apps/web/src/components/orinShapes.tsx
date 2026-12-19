@@ -308,7 +308,7 @@ const shapeListeners = new Set<() => void>();
 /** Set peta override (dari GET /api/personas/shapes), mengganti seluruh peta. */
 export function setShapeOverrides(map: Record<string, OrinShapeKey>): void {
   shapeOverrides = { ...map };
-  shapeListeners.forEach((l) => l());
+  shapeListeners.forEach((l) => { l(); });
 }
 
 export function subscribeShapeOverrides(cb: () => void): () => void {

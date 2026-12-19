@@ -778,7 +778,7 @@ export function ProjectTabs({
     const out: Array<{ node: TaskNode; depth: number }> = [];
     const walk = (x: TaskNode, d: number) => {
       out.push({ node: x, depth: d });
-      x.children.forEach((c) => walk(c, d + 1));
+      x.children.forEach((c) => { walk(c, d + 1); });
     };
     walk(n, 0);
     return out;

@@ -379,6 +379,34 @@ function AboutFooter() {
 /** D70: Danger zone — wipe host data. Two scopes, type-to-confirm. The API
  * replies 202 then restarts the engine; losing the connection is expected,
  * we poll /api/meta until it answers again and reload into the fresh host. */
+
+/** Table ringkas (P0-QUA-3: diekstrak ke module scope — dulu didefinisikan di
+ *  dalam UsageDashboard, identitas komponen baru tiap render). */
+function UsageTable({
+  head,
+  children,
+  label,
+}: {
+  head: string[];
+  children: React.ReactNode;
+  label: string;
+}) {
+  return (
+    <table className="w-full text-caption" aria-label={label}>
+      <thead>
+        <tr className="border-b border-line-strong">
+          {head.map((h) => (
+            <th key={h} className="py-1 pr-3 text-left font-medium text-dim">
+              {h}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>{children}</tbody>
+    </table>
+  );
+}
+
 function ResetPanel() {
   const [scope, setScope] = useState<"work" | "factory">("work");
   const [confirmText, setConfirmText] = useState("");
@@ -770,29 +798,6 @@ function UsageDashboard() {
     if (r.ok) setPrices(await r.json());
   }
 
-  const Table = ({
-    head,
-    children,
-    label,
-  }: {
-    head: string[];
-    children: React.ReactNode;
-    label: string;
-  }) => (
-    <table className="w-full text-caption" aria-label={label}>
-      <thead>
-        <tr className="border-b border-line-strong">
-          {head.map((h) => (
-            <th key={h} className="py-1 pr-3 text-left font-medium text-dim">
-              {h}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>{children}</tbody>
-    </table>
-  );
-
   if (data === null) return <Skeleton lines={4} />;
 
   const maxPersona = Math.max(
@@ -916,7 +921,7 @@ function UsageDashboard() {
               By model
             </span>
             <div className="mt-1">
-              <Table
+              <UsageTable
                 label="Usage per model"
                 head={["Model", "Calls", "In", "Out", "Est. cost"]}
               >
@@ -935,7 +940,7 @@ function UsageDashboard() {
                     <td className="py-1 pr-3">{fmtCost(cost(r))}</td>
                   </tr>
                 ))}
-              </Table>
+              </UsageTable>
             </div>
           </Card>
 
@@ -946,7 +951,7 @@ function UsageDashboard() {
                 Cost attribution (persona × model)
               </span>
               <div className="mt-1">
-                <Table
+                <UsageTable
                   label="Persona cost attribution per model"
                   head={["Persona", "Model", "Calls", "Tokens", "Est. cost"]}
                 >
@@ -970,7 +975,7 @@ function UsageDashboard() {
                       </td>
                     </tr>
                   ))}
-                </Table>
+                </UsageTable>
               </div>
             </Card>
           )}
@@ -987,7 +992,7 @@ function UsageDashboard() {
                 Recent calls
               </span>
               <div className="mt-1">
-                <Table
+                <UsageTable
                   label="Recent calls"
                   head={["Time", "Persona", "Model", "In", "Out", "Latency"]}
                 >
@@ -1019,7 +1024,7 @@ function UsageDashboard() {
                       </td>
                     </tr>
                   ))}
-                </Table>
+                </UsageTable>
               </div>
             </Card>
           )}

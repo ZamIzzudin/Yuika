@@ -27,6 +27,7 @@ export function registerDelegateTool(deps: DelegationDeps): void {
         args.goal,
         args.context ?? null,
         ctx.emit,
+        { signal: ctx.signal }, // P0-QUA-1: Stop parent → anak graceful abort
       );
       const summary = await handle.summary;
       return { result: { persona: args.persona, childSessionId: handle.childSessionId, summary } };

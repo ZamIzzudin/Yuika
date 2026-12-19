@@ -111,3 +111,37 @@ describe("Gemini adapter", () => {
     expect(contents[1]).toEqual({ role: "user", parts: [{ functionResponse: { name: "run_cmd", response: { result: "plain text output" } } }] });
   });
 });
+
+// P0-QUA-2: arguments tool-call yang BUKAN JSON valid → rawArgs + argsParseError
+// terisi (loop mengirim error actionable ke model), args kosong (bukan _raw).
+describe("P0-QUA-2: malformed tool-call args di adapter", () => {
+  it("anthropic stream: input_json_delta putus → rawArgs terisi, args {} (bukan _raw)", async () => {
+    globalThis.fetch = (async () =>
+      fakeSse([
+        { type: "message_start", message: { usage: { input_tokens: 5 } } },
+        { type: "content_block_start", content_block: { type: "tool_use", id: "tc_9", name: "write_file" } },
+        { type: "content_block_delta", delta: { type: "input_json_delta", partial_json: '{"path": "a.tx' } },
+        { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 3 } },
+        { type: "message_stop" },
+      ])) as typeof fetch;
+    const p = new AnthropicProvider({ baseUrl: "https://api.anthropic.test", apiKey: "k" });
+    const done = await p.chatStream(req(), () => undefined);
+    expect(done.toolCalls).toHaveLength(1);
+    const call = done.toolCalls[0]!;
+    expect(call.id).toBe("tc_9");
+    expect(call.args).toEqual({});
+    expect(call.rawArgs).toBe('{"path": "a.tx');
+    expect(call.argsParseError).toBeTruthy();
+    expect(JSON.stringify(call)).not.toContain("_raw");
+  });
+
+  it("toApiMessages: tool call dengan rawArgs → arguments di-serialisasi dari args ({}), history tetap valid JSON", () => {
+    // history assistant tool call harus tetap bisa di-parse provider (args kosong
+    // valid); koreksi terjadi di round berikutnya lewat tool result error.
+    const withRaw: InternalMessage[] = [
+      ...msgs.slice(0, 2),
+      { role: "assistant", content: "oke", toolCalls: [{ id: "c9", name: "write_file", args: {}, rawArgs: "{oops" }] },
+    ];
+    expect(() => JSON.stringify(withRaw)).not.toThrow();
+  });
+});

@@ -1619,3 +1619,14 @@ Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catat
 - e2e 2 test (file seed + tool nyata via sesi); core 629 test; typecheck
   6/6; web build OK.
 
+
+## Batch Q1 - gerbang murah quality (P0-QUA-1/2/3/4 + P3-QUA-2/3)
+
+- AbortSignal end-to-end (tool/sandbox/web/delegasi/approval) + error
+  surface args JSON-invalid (rawArgs) - dua P0 ditutup.
+- Biome lint nyata di 6 package + boundary checker repo + CI lint
+  step; bug rules-of-hooks asli diperbaiki (CharacterStage).
+- engines >=24 + .nvmrc; xlsx vendor tarball (lepas CDN).
+- Fix diagram label <=120 (user hit) - limit toleran + skill guidance.
+- Angka: core 639 test (101→111 file), e2e 3/3, web build OK.
+

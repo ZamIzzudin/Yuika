@@ -20,7 +20,7 @@ function notify(): void {
 }
 
 export function hasIcon(name: string): boolean {
-  return Object.prototype.hasOwnProperty.call(ICON_BANK, name);
+  return  Object.hasOwn(ICON_BANK, name);
 }
 
 /** Data URL SVG berwarna (sync, cached). Null bila nama tak ada di bank. */

@@ -130,3 +130,32 @@ describe("diagram_write (D172)", () => {
     expect(r.success).toBe(false);
   });
 });
+
+// Fix user 2026-12: persona nyata kena "nodes.8.label: Too big <=120" —
+// label deskriptif panjang adalah perilaku model normal, renderer wrap text.
+// Skema kini toleran; cap keras hanya penjaga payload absurd.
+describe("diagram text length limits (fix label <=120)", () => {
+  it("label shape 300 karakter + title panjang + edge label panjang → diterima", async () => {
+    const longLabel = "L".repeat(300);
+    const doc = {
+      ...validDoc,
+      title: "T".repeat(200),
+      nodes: [
+        ...validDoc.nodes,
+        { id: "big", type: "shape", x: 700, y: 500, w: 300, h: 120, shapeKind: "rect", label: longLabel, title: "T".repeat(250) },
+      ],
+      edges: [...validDoc.edges, { from: "n1", to: "big", label: "E".repeat(150) }],
+    };
+    const r = await registry.dispatch("diagram_write", { path: "reports/long.diagram.json", doc }, ctx());
+    expect(r.isError).toBeFalsy();
+  });
+
+  it("payload absurd (label 5000) tetap ditolak dengan path jelas", async () => {
+    const doc = {
+      ...validDoc,
+      nodes: [{ ...validDoc.nodes[0], title: "X".repeat(5000) }],
+    };
+    const r = await registry.dispatch("diagram_write", { path: "reports/absurd.diagram.json", doc }, ctx());
+    expect(r.isError).toBe(true);
+  });
+});

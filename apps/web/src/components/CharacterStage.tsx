@@ -426,6 +426,61 @@ function groupByCategory(skills: LibSkill[]): {
   };
 }
 
+/** Satu row skill (P0-QUA-3: diekstrak ke module scope — dulu didefinisikan
+ *  di dalam modal, identitas komponen baru tiap render). */
+function SkillRow({
+  s,
+  effective,
+  onToggle,
+  accent,
+}: {
+  s: LibSkill;
+  effective: string[];
+  onToggle: (name: string) => void;
+  accent: string;
+}) {
+  const on = effective.includes(s.name);
+  const Glyph = skillGlyph(s.name);
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      aria-label={`${s.name}, ${s.description}`}
+      onClick={() => onToggle(s.name)}
+      className={`flex w-full cursor-pointer items-center gap-2.5 rounded-[12px] border px-2.5 py-2 text-left transition-colors duration-200 ${
+        on
+          ? "border-[var(--c)] bg-[color-mix(in_srgb,var(--c)_10%,transparent)]"
+          : "border-line hover:border-line-strong hover:bg-hover"
+      }`}
+    >
+      <span
+        className={`grid size-7 shrink-0 place-items-center rounded-[9px] border ${on ? "border-transparent text-[var(--c)]" : "border-line text-muted"}`}
+        style={on ? { backgroundColor: `${accent}1a` } : undefined}
+      >
+        <Glyph size={14} aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <b className="block truncate text-[12.5px] font-semibold text-primary capitalize">
+          {s.name.replaceAll("-", " ")}
+        </b>
+        <span className="block truncate text-caption text-muted">
+          {s.description}
+        </span>
+      </span>
+      {on ? (
+        <Check
+          size={13}
+          weight="bold"
+          aria-hidden
+          className="shrink-0 text-[var(--c)]"
+        />
+      ) : (
+        <Plus size={13} aria-hidden className="shrink-0 text-dim" />
+      )}
+    </button>
+  );
+}
+
 function SkillLibraryModal({
   personaName,
   accent,
@@ -442,50 +497,6 @@ function SkillLibraryModal({
   onClose: () => void;
 }) {
   const { groups, drafts } = groupByCategory(skills);
-
-  /** Satu row skill: glyph + nama + deskripsi + status terpasang. */
-  const Row = ({ s }: { s: LibSkill }) => {
-    const on = effective.includes(s.name);
-    const Glyph = skillGlyph(s.name);
-    return (
-      <button
-        type="button"
-        aria-pressed={on}
-        aria-label={`${s.name}, ${s.description}`}
-        onClick={() => onToggle(s.name)}
-        className={`flex w-full cursor-pointer items-center gap-2.5 rounded-[12px] border px-2.5 py-2 text-left transition-colors duration-200 ${
-          on
-            ? "border-[var(--c)] bg-[color-mix(in_srgb,var(--c)_10%,transparent)]"
-            : "border-line hover:border-line-strong hover:bg-hover"
-        }`}
-      >
-        <span
-          className={`grid size-7 shrink-0 place-items-center rounded-[9px] border ${on ? "border-transparent text-[var(--c)]" : "border-line text-muted"}`}
-          style={on ? { backgroundColor: `${accent}1a` } : undefined}
-        >
-          <Glyph size={14} aria-hidden />
-        </span>
-        <span className="min-w-0 flex-1">
-          <b className="block truncate text-[12.5px] font-semibold text-primary capitalize">
-            {s.name.replaceAll("-", " ")}
-          </b>
-          <span className="block truncate text-caption text-muted">
-            {s.description}
-          </span>
-        </span>
-        {on ? (
-          <Check
-            size={13}
-            weight="bold"
-            aria-hidden
-            className="shrink-0 text-[var(--c)]"
-          />
-        ) : (
-          <Plus size={13} aria-hidden className="shrink-0 text-dim" />
-        )}
-      </button>
-    );
-  };
 
   return (
     <Modal open onClose={onClose} wide title={`${personaName}'s Skills`}>
@@ -508,7 +519,7 @@ function SkillLibraryModal({
             </small>
             <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
               {g.skills.map((s) => (
-                <Row key={s.name} s={s} />
+                <SkillRow key={s.name} s={s} effective={effective} onToggle={onToggle} accent={accent} />
               ))}
             </div>
           </section>
@@ -525,7 +536,7 @@ function SkillLibraryModal({
             </small>
             <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
               {drafts.map((s) => (
-                <Row key={s.name} s={s} />
+                <SkillRow key={s.name} s={s} effective={effective} onToggle={onToggle} accent={accent} />
               ))}
             </div>
           </section>
@@ -795,6 +806,17 @@ export function CharacterStage({
     else void toggle(bp.id, name, on ? "detach" : "attach");
   }
 
+  // Rules-of-hooks (P0-QUA-3): kedua useMemo dipindah SEBELUM early-return
+  // "!persona" — dulu terpanggil kondisional (latent bug: crash bila daftar
+  // persona berubah kosong→isi antar render).
+  const base = useMemo(() => baseStats(persona?.id ?? ""), [persona?.id]);
+  const bonus = useMemo(() => {
+    const b = AXES.map(() => 0);
+    for (const n of bp?.effective ?? [])
+      for (const [ax, v] of skillBonus(n)) b[ax] = (b[ax] ?? 0) + v;
+    return b;
+  }, [bp?.effective]);
+
   if (!persona)
     return (
       <div className="grid h-full place-items-center text-muted">
@@ -809,13 +831,6 @@ export function CharacterStage({
       : Math.min(100, Math.round((g.turns / g.nextLevelAt) * 100))
     : 0;
   const tags = TYPE_TAGS[g?.domain ?? ""] ?? ["Specialist", "Agent"];
-  const base = useMemo(() => baseStats(persona.id), [persona.id]);
-  const bonus = useMemo(() => {
-    const b = AXES.map(() => 0);
-    for (const n of bp?.effective ?? [])
-      for (const [ax, v] of skillBonus(n)) b[ax] = (b[ax] ?? 0) + v;
-    return b;
-  }, [bp?.effective]);
   const detail = tip
     ? (bindings?.skills.find((s) => s.name === tip.name) ?? null)
     : null;

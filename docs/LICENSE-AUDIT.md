@@ -111,7 +111,7 @@ LGPL-3.0 2 · MPL-2.0 2 · CC-BY-4.0 1 · dual (MIT OR WTFPL) 1.
        (root, contracts, core, web). _Keputusan user, blok publish repo publik._
 2. [ ] Buat `THIRD-PARTY-NOTICES.md` (sharp/libvips LGPL, caniuse-lite CC-BY,
        expand-template MIT, dsb), regenerasi via skrip audit.
-3. [x] ~~Swap `xlsx`~~ ✅ 2026-11, pin tarball cdn.sheetjs.com 0.20.3
+3. [x] ~~Swap `xlsx`~~ ✅ 2026-11, pin tarball cdn.sheetjs.com 0.20.3; P3-QUA-3 (2026-12): tarball di-mirror ke `vendor/xlsx-0.20.3.tgz` (sha512 identik) — lepas dari availability CDN, `file:` dep dari packages/core
        (Apache-2.0); fixture test via `write(type:buffer)`. 232 test hijau.
 4. [x] ~~npm `overrides` postcss~~ ✅ 2026-11, root override `"postcss":
   "8.5.32"` (perlu hapus entri lock nested milik next agar ter-resolve).

@@ -60,7 +60,6 @@ class EmulatorManager {
   private states = new Map<string, DeviceState>();
   private booting = new Map<string, NodeJS.Timeout>(); // avd → poll timer
   private avdSerial = new Map<string, string>(); // avd → serial setelah boot
-  private dirty = true;
   private pollTimer: NodeJS.Timeout | null = null;
 
   constructor() {
@@ -79,13 +78,11 @@ class EmulatorManager {
       for (const d of devices) {
         if (!this.states.has(d.id)) {
           this.states.set(d.id, this.newState(d));
-          this.dirty = true;
         } else {
           const st = this.states.get(d.id)!;
           if (st.name !== d.name || st.state !== d.state) {
             st.name = d.name;
             st.state = d.state;
-            this.dirty = true;
           }
         }
         known.delete(d.id);
@@ -96,7 +93,6 @@ class EmulatorManager {
         if (st && st.state !== "gone") {
           this.teardown(id, "device removed");
           this.states.delete(id);
-          this.dirty = true;
         }
       }
     } catch (e) {
@@ -139,7 +135,6 @@ class EmulatorManager {
     const before = new Set((await this.devices()).map((d) => d.id));
     launchAvd(avd);
     const startedAt = Date.now();
-    this.dirty = true;
     const serial = await new Promise<string>((resolve, reject) => {
       const t = setInterval(() => {
         void (async () => {
@@ -167,14 +162,12 @@ class EmulatorManager {
       }, 3_000);
       this.booting.set(avd, t);
     });
-    this.dirty = true;
     return serial;
   }
 
   async shutdown(deviceId: string): Promise<void> {
     this.teardown(deviceId, "shutdown");
     await adbShutdown(deviceId);
-    this.dirty = true;
   }
 
   // ── stream ───────────────────────────────────────────────────────────

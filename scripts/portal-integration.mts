@@ -63,7 +63,10 @@ class Conn {
         if (f.t === "hello") this.nonce = String(f.nonce);
         if (f.t === "bye") this.closedBye = f;
         const w = this.waiters.find((x) => x.pred(f));
-        if (w) this.waiters.splice(this.waiters.indexOf(w), 1), w.resolve(f);
+        if (w) {
+          this.waiters.splice(this.waiters.indexOf(w), 1);
+          w.resolve(f);
+        }
         else this.frames.push(f);
       });
       this.ws.on("error", reject);
@@ -84,7 +87,10 @@ class Conn {
       this.ws.on("message", (raw) => {
         const f = JSON.parse(raw.toString()) as Frame;
         const w = this.waiters.find((x) => x.pred(f));
-        if (w) this.waiters.splice(this.waiters.indexOf(w), 1), w.resolve(f);
+        if (w) {
+          this.waiters.splice(this.waiters.indexOf(w), 1);
+          w.resolve(f);
+        }
       });
       this.ws.on("error", reject);
       this.ws.on("open", () => {

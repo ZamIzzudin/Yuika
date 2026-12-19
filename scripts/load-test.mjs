@@ -103,7 +103,7 @@ const starts = ok.map((r) => r.value.start).sort((a, b) => a - b);
 const totals = ok.map((r) => r.value.total).filter((v) => v > 0).sort((a, b) => a - b);
 
 console.log(`\nsesi OK ${ok.length}/${N} | gagal ${fails.length + errEvents.length} | wall ${ms(wall)}`);
-if (fails.length) fails.slice(0, 3).forEach((f) => console.log("  err:", String(f.reason).slice(0, 160)));
+if (fails.length) fails.slice(0, 3).forEach((f) => { console.log("  err:", String(f.reason).slice(0, 160)); });
 if (starts.length) {
   console.log(`turn-start  p50 ${ms(pct(starts, 50))}  p95 ${ms(pct(starts, 95))}  p99 ${ms(pct(starts, 99))}  max ${ms(starts[starts.length - 1])}`);
   if (totals.length) console.log(`turn-total  p50 ${ms(pct(totals, 50))}  p95 ${ms(pct(totals, 95))}`);

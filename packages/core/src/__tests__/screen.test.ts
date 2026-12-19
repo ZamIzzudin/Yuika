@@ -353,7 +353,6 @@ describe("screen sidecar (YUI_SCREEN_CDP_URL)", () => {
     private wss = new WebSocketServer({ port: 0 });
     readonly wsPort: Promise<number>;
     private seq = 0;
-    private nextId = 0;
     readonly contexts = new Map<string, string>(); // ctxId → targetId
 
     constructor() {

@@ -126,12 +126,18 @@ export class OpenAICompatProvider implements ProviderAdapter {
       .sort(([a], [b]) => a - b)
       .map(([, c]) => {
         let args: Record<string, unknown> = {};
+        let rawArgs: string | undefined;
+        let argsParseError: string | undefined;
         try {
           args = c.args ? (JSON.parse(c.args) as Record<string, unknown>) : {};
-        } catch {
-          args = { _raw: c.args }; // TODO(P0): error surface utk malformed args
+        } catch (e) {
+          // P0-QUA-2: jangan bungkus ke _raw (model tak tahu cara memperbaiki);
+          // simpan args mentah + alasan, loop mengirim error actionable.
+          args = {};
+          rawArgs = c.args;
+          argsParseError = e instanceof Error ? e.message : String(e);
         }
-        return { id: c.id || `call_${crypto.randomUUID()}`, name: c.name, args };
+        return { id: c.id || `call_${crypto.randomUUID()}`, name: c.name, args, rawArgs, argsParseError };
       });
 
     return { type: "done", finishReason, text, toolCalls, usage };

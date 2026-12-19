@@ -37,7 +37,7 @@ describe("smokeModel ()", () => {
     expect(r.ok).toBe(true);
     expect(r.error).toBeNull();
     expect(r.latencyMs).toBeGreaterThanOrEqual(0);
-    expect((seenSchema as Record<string, unknown>)["type"]).toBeDefined(); // schema valid terkirim
+    expect((seenSchema as Record<string, unknown>).type).toBeDefined(); // schema valid terkirim
   });
 
   it("gagal: model hanya balas teks (bukan tool-call) → ok=false + potongan teks di error", async () => {

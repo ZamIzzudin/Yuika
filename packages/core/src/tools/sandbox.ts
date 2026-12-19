@@ -27,6 +27,9 @@ export interface SandboxOptions {
   /** Egress allowlist; non-empty = network ON through the allowlist proxy
    * (host-side); empty = default-deny `--network none` (previous behavior). */
   egress?: string[];
+  /** P0-QUA-1: Stop user — bunuh CONTAINER + CLI child, resolve aborted.
+   *  Partial opts dari run-command meneruskan ctx.signal. */
+  signal?: AbortSignal;
   /** Workspace mount mode: rw (default) | ro (MCP worker: the server reads
    * the workspace but never writes). */
   mountMode?: "rw" | "ro";
@@ -52,6 +55,8 @@ export interface SandboxResult {
   stdout: string;
   stderr: string;
   timedOut: boolean;
+  /** P0-QUA-1: user menekan Stop → container dimatikan, tool return aborted. */
+  aborted?: boolean;
   /** mode efektif eksekusi ini, masuk konteks agent agar transparan */
   note?: string;
 }
@@ -179,6 +184,7 @@ export async function runInSandbox(
     let stdout = "";
     let stderr = "";
     let timedOut = false;
+    let aborted = false;
     let settled = false;
     const cap = 1_000_000; // 1 MB, sama dengan legacy execFile
 
@@ -188,6 +194,16 @@ export async function runInSandbox(
       // bunuh CONTAINER (bukan cuma CLI): tanpa ini container jalan terus
       execFile("docker", ["kill", name], { timeout: o.killGraceMs }, () => undefined);
     }, o.timeoutMs);
+    // P0-QUA-1: Stop user → matikan container + CLI, tanpa proses/container yatim.
+    const onAbort = (): void => {
+      if (settled) return;
+      aborted = true;
+      execFile("docker", ["kill", name], { timeout: o.killGraceMs }, () => undefined);
+      child.kill();
+      finish(null);
+    };
+    if (o.signal?.aborted) onAbort();
+    else o.signal?.addEventListener("abort", onAbort, { once: true });
 
     child.stdout?.on("data", (d: Buffer) => {
       if (stdout.length < cap) stdout += d.toString("utf8", 0, cap - stdout.length);
@@ -196,11 +212,12 @@ export async function runInSandbox(
       if (stderr.length < cap) stderr += d.toString("utf8", 0, cap - stderr.length);
     });
 
-    const finish = (code: number | null) => {
+    const finish = (code: number | null): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve({ exitCode: code, stdout, stderr, timedOut });
+      o.signal?.removeEventListener("abort", onAbort);
+      resolve({ exitCode: code, stdout, stderr, timedOut, ...(aborted ? { aborted: true } : {}) });
     };
     child.on("error", (err) => {
       // docker CLI tidak ada (ENOENT) / gagal spawn → stderr jelas utk pemanggil

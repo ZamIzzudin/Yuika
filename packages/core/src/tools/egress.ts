@@ -109,7 +109,7 @@ export function startEgressProxy(allow: string[], opts: { ports?: number[] } = {
         upstream.write(`${req.method} ${url} HTTP/${req.httpVersion}\r\n`);
         for (const [k, v] of Object.entries(req.headers)) {
           if (k.toLowerCase() === "host" || k.toLowerCase() === "connection") continue;
-          if (Array.isArray(v)) v.forEach((vv) => upstream.write(`${k}: ${vv}\r\n`));
+          if (Array.isArray(v)) v.forEach((vv) => { upstream.write(`${k}: ${vv}\r\n`); });
           else upstream.write(`${k}: ${v}\r\n`);
         }
         upstream.write("\r\n");

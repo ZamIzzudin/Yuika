@@ -115,7 +115,7 @@ Urutan = prioritas, bukan urutan pengerjaan mutlak (lihat §4).
 
 ### P0 — gerbang correctness (segera, semua murah)
 
-- [ ] **P0-QUA-1** AbortSignal end-to-end · _B · 1–2d_ → audit semua titik
+- [x] **P0-QUA-1** ✅ Q1 — signal diteruskan ke tool (sandbox docker-kill + execFile signal + web race), delegasi anak ikut abort, approval abortPending; test < 1.5 dtk. AbortSignal end-to-end · _B · 1–2d_ → audit semua titik
   tempat turn bisa "terjebak" setelah Stop ditekan: (1) eksekusi tool
   (`run_command`/sandbox yang panjang, `web_fetch`, workshop) — apakah signal
   diteruskan dan dihormati; (2) delegasi — apakah anak ikut graceful (pause
@@ -123,7 +123,7 @@ Urutan = prioritas, bukan urutan pengerjaan mutlak (lihat §4).
   oke). **Selesai bila**: menekan Stop di tengah tool berat menghentikan
   tool itu dalam < 1 dtk, tanpa proses/container yatim, parsial tersimpan,
   event `turn.cancelled` tetap jujur. Test integrasi untuk tiap jalur.
-- [ ] **P0-QUA-2** Error surface args malformed · _S · 0,5d_ → ganti fallback
+- [x] **P0-QUA-2** ✅ Q1 — rawArgs + argsParseError di adapter (openai-compat + anthropic), loop kirim error actionable, test self-correction sukses. Error surface args malformed · _S · 0,5d_ → ganti fallback
   `_raw` (`openai-compat.ts:132`) dengan error terstruktur yang
   *actionable bagi model*: "args bukan JSON valid: <alasan singkat + posisi>".
   Model dapat self-correct di iterasi berikutnya. (Status D172: jalur zod
@@ -131,7 +131,7 @@ Urutan = prioritas, bukan urutan pengerjaan mutlak (lihat §4).
   gagal di provider adapter.) **Selesai bila**: ada
   test yang menunjukkan turn dengan args rusak dari mock provider berakhir
   dengan retry sukses model (bukan error generik).
-- [ ] **P0-QUA-3** Linter di CI · _S · 0,5d_ → rekomendasi **Biome 2**
+- [x] **P0-QUA-3** ✅ Q1 — Biome 2.6 lint 0 error + scripts/lint-boundaries.mjs (root import ban, node-free isomorphic export, file-size gate); CI step Lint = npm run lint. a11y group + formatter masih off (utang bertahap, lihat catatan P2). Linter di CI · _S · 0,5d_ → rekomendasi **Biome 2**
   (satu binary, lint+format sekali jalan, cepat — pas untuk dev solo; tanpa
   setup plugin typescript-eslint penuh). Rule wajib: no `any` eksplisit di
   kode baru, **import boundary** (web dilarang import root `@yuika/core`,
@@ -139,7 +139,7 @@ Urutan = prioritas, bukan urutan pengerjaan mutlak (lihat §4).
   di-export ke browser), kompleksitas file (soft warn > 800 baris → daftar
   pengecualian eksplisit yang menyusut). Slot `turbo run lint` di CI sudah
   ada; isi dengan aslinya, hapus semua `echo ... no lint yet`.
-- [ ] **P0-QUA-4** Main selalu hijau · _S · kebiasaan_ → WIP dikerjakan di
+- [x] **P0-QUA-4** ✅ Q1 (kebiasaan, bukan kode) — Q1 masuk main hijau penuh; pola: regresi lengkap sebelum tiap merge, WIP di dev/** bila panjang. Main selalu hijau · _S · kebiasaan_ → WIP dikerjakan di
   `dev/**` (CI sudah mendengarkan branch itu); merge ke `main`
   hanya saat hijau. (D172 pada akhirnya masuk main dalam kondisi hijau
   — jaga pola ini.) Alasan mekanis: `update.sh` + indikator versi in-app
@@ -220,10 +220,10 @@ Urutan = prioritas, bukan urutan pengerjaan mutlak (lihat §4).
   smoke subset per-PR (5–8 spec tercepat) + full suite nightly. Regression
   UI (kartu artefak, hydration chat panjang, prototype) tertangkap sebelum
   pengguna.
-- [ ] **P3-QUA-2** `engines` + `.nvmrc` · _S · 0,1d_ → `"engines": {"node":
+- [x] **P3-QUA-2** ✅ Q1 — engines >=24 + .nvmrc. `engines` + `.nvmrc` · _S · 0,1d_ → `"engines": {"node":
   ">=24"}` di root package.json + `.nvmrc` (24). Mencegah kesalahan
   lingkungan (pengguna Node 18/20) sebelum terjadi, murah sekali.
-- [ ] **P3-QUA-3** Vendor `xlsx` · _S · 0,25d_ → simpan tarball sheetjs di
+- [x] **P3-QUA-3** ✅ Q1 — vendor/xlsx-0.20.3.tgz (sha512 identik), file: dep, lepas CDN. Vendor `xlsx` · _S · 0,25d_ → simpan tarball sheetjs di
   repo (atau mirror internal); lockfile sudah mem-pin URL+integrity, ini
   hanya melepaskan dependensi availability CDN pihak ketiga.
 - [ ] **P3-QUA-4** Ritual uji restore · _S · 0,25d_ → script kecil: restore

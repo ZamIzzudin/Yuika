@@ -49,7 +49,7 @@ describe("SessionStore", () => {
     store.appendMessage("s1", { role: "tool", content: "{}", toolCallId: "c1" });
     const msgs = store.getMessages("s1");
     expect(msgs).toHaveLength(3);
-    expect(msgs[1]!.toolCalls?.[0]!.name).toBe("read_file");
+    expect(msgs[1]?.toolCalls?.[0]?.name).toBe("read_file");
     expect(msgs[2]!.toolCallId).toBe("c1");
     store.close();
   });

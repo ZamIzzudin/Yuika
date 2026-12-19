@@ -13,7 +13,7 @@
     "start": "node dist/server.js",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "lint": "echo api: no lint yet"
+    "lint": "biome check src"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.0",

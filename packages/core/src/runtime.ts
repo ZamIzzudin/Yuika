@@ -456,7 +456,7 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
     const conn = mcpConns.get(name);
     if (conn) {
       mcpConns.delete(name);
-      conn.toolNames.forEach((t) => registry.unregister(t));
+      conn.toolNames.forEach((t) => { registry.unregister(t); });
       await conn.close().catch(() => undefined);
     }
     deliberateClose.delete(name);
@@ -469,7 +469,7 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
     const conn = mcpConns.get(name);
     if (!conn || conn.state !== "connected") return; // sudah dalam siklus retry
     mcpConns.delete(name);
-    conn.toolNames.forEach((t) => registry.unregister(t));
+    conn.toolNames.forEach((t) => { registry.unregister(t); });
     void conn.close().catch(() => undefined);
     scheduleMcpRetry(name, reason);
   }

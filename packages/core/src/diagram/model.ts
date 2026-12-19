@@ -18,7 +18,15 @@ const idField = z
   .max(64)
   .regex(/^[a-z0-9][a-z0-9._-]*$/i, "id: huruf/angka (mulai alfanumerik), titik, garis, underscore");
 
-const titleField = z.string().min(1).max(120);
+const titleField = z.string().min(1).max(300);
+
+/** Filosofi panjang teks (fix user 2026-12): renderer me-WRAP semua label
+ *  di dalam kotak node, jadi cap keras hanya menjaga payload absurd — bukan
+ *  gaya. Kegagalan nyata "nodes.8.label: Too big <=120" saat persona menulis
+ *  label deskriptif panjang → limit dinaikkan toleran; panduan "label pendek"
+ *  tetap tanggung jawab skill diagram-maker, bukan validator. */
+const LABEL_MAX = 400;
+const TEXT_MAX = 4000;
 
 /** Common fields semua node: posisi dunia + ukuran + gaya kartu. */
 const nodeCommon = {
@@ -29,24 +37,24 @@ const nodeCommon = {
   h: z.number().min(24).max(4000),
   /** card = panel fill + stroke (default); plain = tanpa latar. */
   style: z.enum(["card", "plain"]).optional(),
-  title: z.string().max(120).optional(),
+  title: z.string().max(300).optional(),
 };
 
-const textNode = z.object({ ...nodeCommon, type: z.literal("text"), text: z.string().max(4000) });
+const textNode = z.object({ ...nodeCommon, type: z.literal("text"), text: z.string().max(TEXT_MAX) });
 
 const shapeNode = z.object({
   ...nodeCommon,
   type: z.literal("shape"),
   shapeKind: z.enum(["rect", "circle", "diamond"]),
-  label: z.string().max(120).optional(),
+  label: z.string().max(LABEL_MAX).optional(),
 });
 
 const tableNode = z
   .object({
     ...nodeCommon,
     type: z.literal("table"),
-    columns: z.array(z.string().max(60)).min(1).max(8),
-    rows: z.array(z.array(z.string().max(120)).min(1).max(8)).max(20),
+    columns: z.array(z.string().max(200)).min(1).max(8),
+    rows: z.array(z.array(z.string().max(LABEL_MAX)).min(1).max(8)).max(20),
   })
   .refine((t) => t.rows.every((r) => r.length === t.columns.length), {
     message: "tiap baris harus punya jumlah sel = jumlah kolom",
@@ -56,11 +64,11 @@ const chartNode = z.object({
   ...nodeCommon,
   type: z.literal("chart"),
   chartKind: z.enum(["bar", "line", "pie"]),
-  categories: z.array(z.string().max(40)).max(24).optional(),
+  categories: z.array(z.string().max(200)).max(24).optional(),
   series: z
     .array(
       z.object({
-        name: z.string().max(40).optional(),
+        name: z.string().max(200).optional(),
         values: z.array(z.number()).min(1).max(24),
       }),
     )
@@ -78,9 +86,9 @@ const imageNode = z.object({
 const metricNode = z.object({
   ...nodeCommon,
   type: z.literal("metric"),
-  value: z.string().min(1).max(16),
-  label: z.string().max(80).optional(),
-  delta: z.string().max(24).optional(),
+  value: z.string().min(1).max(32),
+  label: z.string().max(300).optional(),
+  delta: z.string().max(64).optional(),
 });
 
 const codeNode = z.object({
@@ -102,7 +110,7 @@ export const DiagramNode = z.discriminatedUnion("type", [
 export const DiagramEdge = z.object({
   from: idField,
   to: idField,
-  label: z.string().max(80).optional(),
+  label: z.string().max(200).optional(),
   kind: z.enum(["arrow", "line", "dashed"]).optional(),
 });
 

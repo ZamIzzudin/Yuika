@@ -1,6 +1,8 @@
 // @yuika/core, agent turn loop (pola fase Hermes §4.1, versi demo linear):
 // assembly → api_call → tool_round → (iterate) → finalizer.
-// TODO(P0) lihat : interrupt/AbortSignal end-to-end
+// P0-QUA-1: interrupt/AbortSignal END-TO-END — provider stream (fetch signal),
+// batas iterasi, eksekusi tool (ctx.signal → run_command/sandbox/web_fetch),
+// delegation (parent signal → anak abort graceful), approval (abortPending).
 // compression v0 , celebrating detection. Fallback model // repetition guard, iteration budget proper, compression, celebrating detection. guard repetisi: DONE dev 9.
 import { randomUUID } from "node:crypto";
 import type { ProviderAdapter, InternalMessage, ToolCallRequest } from "./provider/adapter.js";
@@ -314,6 +316,20 @@ export class AgentLoop {
           (done.toolCalls as ToolCallRequest[]).map((call) => {
             const tTool = Date.now();
             let tApproval = 0;
+            // P0-QUA-2: args provider bukan JSON valid → JANGAN dispatch (args kosong
+            // hanya membingungkan); kirim tool result error yang bisa dikoreksi model:
+            // alasan parse + potongan args mentah + instruksi kirim ulang. Model
+            // self-correct di iterasi berikutnya (bukan error generik).
+            if (call.rawArgs !== undefined) {
+              const res = {
+                result: {
+                  error: `arguments bukan JSON valid: ${call.argsParseError ?? "parse gagal"}. Kirim ulang tool call "${call.name}" dengan arguments JSON yang benar (escape kutip ganda di dalam string, tutup semua objek/array). Args mentah: ${JSON.stringify(call.rawArgs.slice(0, 300))}`,
+                },
+                isError: true as const,
+              };
+              log.warn({ tool: call.name, kind: "tool", code: ErrorCodes.TOOL_EXEC }, "tool call dengan args JSON invalid (rawArgs), error surface ke model");
+              return Promise.resolve({ call, res });
+            }
             return registry
               .dispatch(call.name, call.args, {
                 sessionId,
@@ -321,11 +337,32 @@ export class AgentLoop {
                 workspacePath: this.deps.workspacePath,
                 personaId: session.personaId,
                 projectId: session.projectId,
+                // P0-QUA-1: Stop user harus menghentikan tool yang sedang berjalan,
+                // bukan menunggu selesai lalu keluar. Tool berat (run_command,
+                // sandbox, web_fetch, workshop) wajib menghormatinya.
+                signal,
                 emit,
                 requestApproval: (tool, args, reason) => {
                   emit({ type: "persona.state", personaId: session.personaId, state: "awaiting_input" });
                   tApproval = Date.now();
-                  return this.deps.approvals.request(tool, args, reason).then((v) => {
+                  const p = this.deps.approvals.request(tool, args, reason);
+                  if (!signal) return p.then((v) => {
+                    trace(`  approval ${tool}: ${Date.now() - tApproval}ms → ${v ? "disetujui" : "ditolak"}`);
+                    return v;
+                  });
+                  // P0-QUA-1: Stop saat menunggu approval → expire pending
+                  // (kartu mati rapi) + fail-closed, turn keluar < 1 dtk.
+                  const abortRace = new Promise<boolean>((res) => {
+                    signal.addEventListener(
+                      "abort",
+                      () => {
+                        this.deps.approvals.abortPending();
+                        res(false);
+                      },
+                      { once: true },
+                    );
+                  });
+                  return Promise.race([p, abortRace]).then((v) => {
                     trace(`  approval ${tool}: ${Date.now() - tApproval}ms → ${v ? "disetujui" : "ditolak"}`);
                     return v;
                   });

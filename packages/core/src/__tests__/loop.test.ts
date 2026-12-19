@@ -427,3 +427,143 @@ describe(" aux routing: kompresi pakai model murah", () => {
   });
 
 });
+
+// ── P0-QUA-2: args tool JSON-invalid dari provider ─────────────────────────
+describe("P0-QUA-2: error surface args malformed (self-correction model)", () => {
+  it("args bukan JSON valid → tool result error actionable (bukan dispatch) + retry sukses", async () => {
+    resetRegistryForTests();
+    registry.register({
+      name: "echo_test",
+      description: "echo",
+      parameters: z.object({ text: z.string() }),
+      handler: async (args: { text: string }) => ({ result: { echo: args.text } }),
+    });
+    // iterasi 1: model kirim arguments JSON rusak (rawArgs terisi adapter);
+    // iterasi 2: model perbaiki (self-correct) → call valid; iterasi 3: final.
+    const provider = new FakeProvider([
+      { done: { type: "done", finishReason: "tool_calls", text: "", toolCalls: [{ id: "c1", name: "echo_test", args: {}, rawArgs: '{"text": "ha', argsParseError: "Unterminated string in JSON at position 12" }] } },
+      { done: { type: "done", finishReason: "tool_calls", text: "", toolCalls: [{ id: "c2", name: "echo_test", args: { text: "fixed" } }] } },
+      { deltas: ["beres"], done: { type: "done", finishReason: "stop", text: "beres", toolCalls: [] } },
+    ]);
+    const { store, events, loop, sessionId } = makeHarness(provider);
+    await loop.runTurn(sessionId, "tes args rusak");
+
+    // tool result pertama = error yang BISA DIPERBAIKI model (alasan + args mentah)
+    const toolResults = events.filter((e) => e.type === "tool.result");
+    expect(toolResults).toHaveLength(2);
+    const first = JSON.stringify(toolResults[0]);
+    expect(first).toContain("bukan JSON valid");
+    expect(first).toContain("Unterminated string");
+    expect(first).toContain("escape");
+    // retry sukses: call kedua jalan normal (bukan error generik)
+    expect(JSON.stringify(toolResults[1])).toContain('"echo":"fixed"');
+    // turn selesai normal (bukan session.error)
+    expect(events.some((e) => e.type === "session.error")).toBe(false);
+    expect(events.at(-1)?.type).toBe("persona.state");
+    const msgs = store.getMessages(sessionId);
+    expect(msgs.filter((m) => m.role === "tool")).toHaveLength(2);
+    store.close();
+  });
+});
+
+// ── P0-QUA-1: AbortSignal end-to-end di dalam eksekusi tool ────────────────
+describe("P0-QUA-1: Stop user menghentikan tool yang sedang berjalan", () => {
+  it("tool berat (menggantung) dibatalkan < 1.5 dtk + turn.cancelled + parsial", async () => {
+    resetRegistryForTests();
+    let started = 0;
+    registry.register({
+      name: "hang_test",
+      description: "hang",
+      parameters: z.object({}),
+      handler: async (_args: Record<string, unknown>, ctx) => {
+        started++;
+        // tool yang MENGHORMATI signal: resolve saat abort (pola run_command/
+        // sandbox/web_fetch) — membuktikan plumbing ctx.signal sampai tool.
+        await new Promise<void>((resolve) => {
+          if (ctx.signal?.aborted) return resolve();
+          const t = setTimeout(resolve, 10_000);
+          ctx.signal?.addEventListener("abort", () => { clearTimeout(t); resolve(); }, { once: true });
+        });
+        return { result: { done: true, aborted: !!ctx.signal?.aborted } };
+      },
+    });
+    const provider = new FakeProvider([
+      { done: { type: "done", finishReason: "tool_calls", text: "", toolCalls: [{ id: "c1", name: "hang_test", args: {} }] } },
+      { deltas: ["selesai"], done: { type: "done", finishReason: "stop", text: "selesai", toolCalls: [] } },
+    ]);
+    const { store, events, loop, sessionId } = makeHarness(provider);
+    const ac = new AbortController();
+    const p = loop.runTurn(sessionId, "tes stop", { signal: ac.signal });
+    // Stop ditekan 150ms setelah turn mulai (tool sedang berjalan).
+    setTimeout(() => ac.abort(), 150);
+    const t0 = Date.now();
+    await p;
+    const elapsed = Date.now() - t0;
+    expect(started).toBe(1); // tool benar-benar dieksekusi, lalu dibatalkan
+    expect(elapsed).toBeLessThan(1_500); // < 1.5 dtk (target P0-QUA-1)
+    const types = events.map((e) => e.type);
+    expect(types).toContain("turn.cancelled"); // graceful, bukan throw
+    // tool message tetap tercatat (history koheren) + catatan pembatalan user
+    const toolMsgs = store.getMessages(sessionId).filter((m) => m.role === "tool");
+    expect(toolMsgs).toHaveLength(1);
+    const lastAssistant = [...store.getMessages(sessionId)].reverse().find((m) => m.role === "assistant");
+    expect(lastAssistant?.content).toContain("dibatalkan");
+    store.close();
+  });
+
+  it("approval menunggu + Stop → pending expired (kartu mati rapi) + fail-closed", async () => {
+    resetRegistryForTests();
+    registry.register({
+      name: "need_approval_test",
+      description: "approval",
+      parameters: z.object({}),
+      approvalPolicy: () => "perlu persetujuan utk test",
+      handler: async () => ({ result: { ok: true } }),
+    });
+    const provider = new FakeProvider([
+      { done: { type: "done", finishReason: "tool_calls", text: "", toolCalls: [{ id: "c1", name: "need_approval_test", args: {} }] } },
+      { deltas: ["lanjut"], done: { type: "done", finishReason: "stop", text: "lanjut", toolCalls: [] } },
+    ]);
+    const { store, events, loop, sessionId } = makeHarness(provider);
+    const ac = new AbortController();
+    const p = loop.runTurn(sessionId, "tes stop approval", { signal: ac.signal });
+    // tunggu kartu approval muncul, baru tekan Stop
+    await new Promise<void>((res) => {
+      const iv = setInterval(() => {
+        if (events.some((e) => e.type === "approval.requested")) { clearInterval(iv); res(); }
+      }, 10);
+    });
+    ac.abort();
+    const t0 = Date.now();
+    await p;
+    expect(Date.now() - t0).toBeLessThan(1_500);
+    // kartu approval EXPIRED (bukan menggantung sampai timeout 5 menit)
+    expect(events.some((e) => e.type === "approval.expired")).toBe(true);
+    expect(events.some((e) => e.type === "turn.cancelled")).toBe(true);
+    // fail-closed: tool TIDAK dieksekusi (denied), tidak ada result ok:true
+    expect(JSON.stringify(events)).not.toContain('"ok":true');
+    store.close();
+  });
+
+  it("run_command lokal: proses anak dimatikan oleh signal (execFile signal)", async () => {
+    resetRegistryForTests();
+    const prevSb = process.env.YUI_SANDBOX;
+    process.env.YUI_SANDBOX = "off";
+    const { registerRunCommandTool } = await import("../tools/run-command.js");
+    registerRunCommandTool();
+    const ac = new AbortController();
+    const ctx = {
+      sessionId: "s", turnId: "t", workspacePath: process.cwd(),
+      emit: () => {}, requestApproval: async () => true, signal: ac.signal,
+    } as never;
+    const t0 = Date.now();
+    const p = registry.dispatch("run_command", { command: "node", args: ["-e", "setTimeout(()=>{}, 30000)"] }, ctx);
+    setTimeout(() => ac.abort(), 150);
+    const r = await p;
+    // proses node 30 dtk harus mati cepat; err menyebut abort
+    expect(Date.now() - t0).toBeLessThan(5_000);
+    expect(r.isError).toBeFalsy(); // abort = hasil jujur, bukan crash tool
+    expect(JSON.stringify(r.result)).toMatch(/abort/i);
+    process.env.YUI_SANDBOX = prevSb;
+  });
+});

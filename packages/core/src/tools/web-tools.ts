@@ -48,6 +48,18 @@ export function registerWebTools(deps?: {
   const config = () => researchConfig();
   const cache = deps?.cache;
 
+  /** P0-QUA-1: bungkus promise tool riset dengan abort Stop user. Pipeline
+   *  fetch tetap di-bound watchdog di belakang (tak ada request yatim), tapi
+   *  turn keluar < 1 dtk setelah Stop. */
+  const withAbortSignal = <T>(p: Promise<T>, signal: AbortSignal | undefined, label: string): Promise<T> => {
+    if (!signal) return p;
+    if (signal.aborted) return Promise.reject(new Error(`${label} dibatalkan user (Stop)`));
+    const guard = new Promise<never>((_, rej) => {
+      signal.addEventListener("abort", () => rej(new Error(`${label} dibatalkan user (Stop)`)), { once: true });
+    });
+    return Promise.race([p, guard]) as Promise<T>;
+  };
+
   registry.register({
     name: "web_search",
     description:
@@ -59,17 +71,21 @@ export function registerWebTools(deps?: {
       }
       // Watchdog (bug nyata 2026-11): await internal tanpa deadline (DNS, stream)
       // bisa menggantung turn selamanya, tool WAJIB selalu balik.
-      const outcome = await withTimeout(
-        researchSearch(args.query, {
-          limit: args.limit,
-          cache,
-          sessionId: ctx.sessionId,
-          budget: getResearchBudget(),
-          searxngUrl: config().searxngUrl,
-          ddgEnabled: config().ddgEnabled,
-        }),
-        25_000,
-        "web_search timed out (25s watchdog)",
+      const outcome = await withAbortSignal(
+        withTimeout(
+          researchSearch(args.query, {
+            limit: args.limit,
+            cache,
+            sessionId: ctx.sessionId,
+            budget: getResearchBudget(),
+            searxngUrl: config().searxngUrl,
+            ddgEnabled: config().ddgEnabled,
+          }),
+          25_000,
+          "web_search timed out (25s watchdog)",
+        ),
+        ctx.signal,
+        "web_search",
       );
       return {
         result: {
@@ -95,18 +111,22 @@ export function registerWebTools(deps?: {
       }
       try {
         // Watchdog: pipeline punya timeout per-hop 20 dtk, tapi DNS/redirect/stream
-        // bisa bocor, jamin tool selalu menyelesaikan turn.
-        const outcome = await withTimeout(
-          researchFetch(args.url, {
-            policy: researchPolicyFor(ctx.workspacePath),
-            maxChars: args.maxChars,
-            cache,
-            sessionId: ctx.sessionId,
-            budget: getResearchBudget(),
-            domainDelayMs: config().domainDelayMs,
-          }),
-          45_000,
-          "web_fetch timed out (45s watchdog)",
+        // bisa bocor, jamin tool selalu menyelesaikan turn. Stop user → race abort.
+        const outcome = await withAbortSignal(
+          withTimeout(
+            researchFetch(args.url, {
+              policy: researchPolicyFor(ctx.workspacePath),
+              maxChars: args.maxChars,
+              cache,
+              sessionId: ctx.sessionId,
+              budget: getResearchBudget(),
+              domainDelayMs: config().domainDelayMs,
+            }),
+            45_000,
+            "web_fetch timed out (45s watchdog)",
+          ),
+          ctx.signal,
+          "web_fetch",
         );
  // catat kunjungan agent utk riwayat tab Browser project.
         if (deps) {

@@ -83,13 +83,16 @@ content without a panel (labels on open canvas, chart on page background).
 ```
 
 Node fields: `id` (unique, [a-z0-9._-]), `x y w h`, optional `style`
-("card"|"plain") and `title` (<=120). Per type: text `text`; shape
+("card"|"plain") and `title`. Per type: text `text`; shape
 `shapeKind` (rect|circle|diamond) + `label`; table `columns` (<=8) +
 `rows` (<=20, every row must match column count); chart `chartKind`
 (bar|line|pie) + `series` (1-3 x {name?, values 1-24}) + optional
-`categories`; image `src`; metric `value` (<=16) + `label` + `delta`;
-code `code`. Edges: `from`, `to`, optional `label` (<=80) and `kind`
+`categories`; image `src`; metric `value` + `label` + `delta`;
+code `code`. Edges: `from`, `to`, optional `label` and `kind`
 (arrow|line|dashed, default arrow). Limits: 80 nodes, 120 edges.
+Text length caps are generous (labels <=400 chars) because the canvas
+wraps text inside each node box — but keep labels SHORT on purpose
+(one glanceable phrase, not sentences); put sentences in `text` nodes.
 
 ## Recipe: research report for pitching
 

@@ -86,6 +86,7 @@ const core = [
   "export function validateIconName(v: unknown): string {",
   "  if (typeof v !== \"string\" || !v) throw new Error(\"icon must be a non-empty string (kebab-case, see design-canvas-basics skill)\");",
   "  const k = v.trim().toLowerCase();",
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: template literal yang sengaja ADA di dalam string kode ter-generate
   "  if (!ALL.has(k)) throw new Error(`icon \"${v}\" not found in the icon bank; see design-canvas-basics skill for the catalog`);",
   "  return k;",
   "}",

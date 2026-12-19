@@ -173,7 +173,7 @@ function drawShapeExport(
     ctx.beginPath();
     ctx.rect(x, y, w, h);
     ctx.clip();
-    wrapped.forEach((t, i) => ctx.fillText(t, tx, y + blockTop + i * lh + half + asc));
+    wrapped.forEach((t, i) => { ctx.fillText(t, tx, y + blockTop + i * lh + half + asc); });
     ctx.restore();
   } else if (shape.type === "icon") {
     drawIconOrPlaceholder(ctx, shape, x, y, w, h, fill);

@@ -258,3 +258,62 @@ describe("delegation.delta, live feed anak → parent", () => {
     expect(toolFeed?.delta).toContain("write_file");
   });
 });
+
+// P0-QUA-1: Stop pada turn PARENT → anak dibatalkan graceful (job interrupted,
+// kartu ditutup jujur, tidak menunggu anak selesai sendiri).
+describe("delegation runner + abort parent (P0-QUA-1)", () => {
+  it("signal parent abort → turn anak keluar, summary = dibatalkan, tidak error", async () => {
+    // anak: provider yang MENGGANTUNG di tengah stream (butuh sinyal utk keluar)
+    const child = new FakeProvider([
+      {
+        deltas: ["pa", "rsial"],
+        done: { type: "done", finishReason: "stop", text: "sebagian", toolCalls: [] },
+      },
+    ]);
+    const ac = new AbortController();
+    const handle = runChildPersona(
+      makeDeps(child),
+      { sessionId: parentSession, turnId: "t9" },
+      "yui-scribe",
+      "tulis laporan panjang",
+      null,
+      makeEmit(),
+      { signal: ac.signal },
+    );
+    ac.abort(); // Stop user sebelum anak selesai
+    const summary = await handle.summary;
+    expect(summary).toContain("dibatalkan");
+    // turn anak tidak berakhir "gagal" — interrupted, progres tersimpan
+    const childMsgs = store.getMessages(handle.childSessionId);
+    expect(childMsgs.length).toBeGreaterThan(0);
+  });
+
+  it("signal parent abort saat anak MID-STREAM → stream terputus, parsial tersimpan", async () => {
+    class HangingProvider implements ProviderAdapter {
+      readonly id = "hang";
+      async chatStream(_req: ChatRequest, onChunk: (c: ProviderChunk) => void): Promise<ProviderDone> {
+        onChunk({ type: "text_delta", delta: "parsial " });
+        await new Promise<void>((res) => {
+          const t = setTimeout(res, 10_000);
+          _req.signal?.addEventListener("abort", () => { clearTimeout(t); res(); }, { once: true });
+        });
+        return { type: "done", finishReason: "stop", text: "parsial selesai", toolCalls: [] };
+      }
+    }
+    const ac = new AbortController();
+    const handle = runChildPersona(
+      makeDeps(new HangingProvider()),
+      { sessionId: parentSession, turnId: "t10" },
+      "yui-scribe",
+      "tulis laporan",
+      null,
+      makeEmit(),
+      { signal: ac.signal },
+    );
+    setTimeout(() => ac.abort(), 120);
+    const t0 = Date.now();
+    const summary = await handle.summary;
+    expect(Date.now() - t0).toBeLessThan(3_000); // tidak menunggu 10 dtk
+    expect(summary).toContain("dibatalkan");
+  });
+});

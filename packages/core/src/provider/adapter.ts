@@ -5,6 +5,12 @@ export interface ToolCallRequest {
   id: string;
   name: string;
   args: Record<string, unknown>;
+  /** P0-QUA-2: args mentah saat provider mengirim arguments yang BUKAN JSON
+   *  valid (adapter gagal parse). Loop tidak men-dispatch tool; error
+   *  actionable dikirim sebagai tool result supaya model self-correct. */
+  rawArgs?: string;
+  /** Alasan parse gagal (pesan JSON.parse), utk pesan error. */
+  argsParseError?: string;
 }
 
 /** Format pesan internal, konvergen dari/ke format provider apa pun (pola Hermes §4.1). */
