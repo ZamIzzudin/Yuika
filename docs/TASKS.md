@@ -2878,3 +2878,10 @@ P1-QUA-3 (parsial, [~]):
 - [x] **Bug fix ditemukan unit test**: paste frame/group bersarang TIDAK me-remap array children (frame hasil paste menunjuk id anak lama; anak baru yatik) — fixed di ops.applyCreateShape... (applyPaste) dengan remap `plan.idMap`, komentar + test mengunci.
 - Regresi: tsc web bersih; web build fresh hijau; lint+boundary hijau; e2e design-canvas+marquee+radius+export+proto-rich+diagram 13/13 hijau; core 671 tetap.
 - Sisa P2-QUA-1 (batch berikutnya, satu file per batch): page.tsx (2041), runtime.ts (1746), ChatView.tsx (1700).
+
+## Q8 (PLAN-QUALITY): P2-QUA-1 file #2 — page.tsx 2041 → 1395
+
+- [x] **Split app/page.tsx**: modul baru `apps/web/src/home/`: `messages.ts` (PURE: messagesToBubbles D123 + isDocArtifact D125/D145 + SUGGESTIONS + short), `useApplyEvent.ts` (reducer SSE event → state chat 1:1; seluruh closure setter/ref jadi argumen hook — identitas callback stabil, effect SSE tidak re-subscribe), `useChatHistory.ts` (hydration awal + load-earlier + reset cursor D123; const HYDRATE_* jadi module-level). page.tsx tetap = state + effect + JSX shell. traceTick state dipindah ke atas (dipakai useApplyEvent).
+- [x] **Unit test 13** (`home/__tests__/messages.test.ts`): bubble filter/dedupe-rev kartu artefak posisi seq, klasifikasi artefak (docs/reports/build output/ekstensi), short. Web vitest total 44.
+- Regresi: tsc web; web build fresh; lint+boundary (web=74 file); e2e smoke+chat-slash+workbench 6/6; core 671.
+- Sisa P2-QUA-1: runtime.ts (1746), ChatView.tsx (1700) — satu file per batch.

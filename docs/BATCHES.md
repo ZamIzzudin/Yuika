@@ -1665,3 +1665,9 @@ Verifikasi: docs-only batch (tanpa dampak build); fakta diverifikasi manual ke k
 Input: PLAN-QUALITY P2-QUA-1 (urutan #1: DesignCanvas 2948 baris).
 Output: components/design/{geometry,ops,render,Ruler,ShapeProps} + DesignCanvas 1554 baris (komposisi); vitest web baru 31 test (geometry 15 + ops 16); bug fix paste-nested-children (pre-existing, tertangkap test).
 Verifikasi: tsc, web build fresh, lint+boundaries, e2e design 13/13 (canvas+marquee+radius+export+proto+diagram), core 671.
+
+### Q8 - page.tsx split (P2-QUA-1 file #2) (2026-12-19)
+
+Input: PLAN-QUALITY P2-QUA-1 (urutan #2: app/page.tsx 2041 baris).
+Output: home/{messages (pure),useApplyEvent (SSE reducer, closure→arg),useChatHistory (hydrate+load earlier)} + 13 unit test messages; page.tsx 1395 (state+effect+JSX shell).
+Verifikasi: tsc, vitest web 44, web build fresh, lint+boundaries, e2e smoke/chat-slash/workbench 6/6, core 671.
