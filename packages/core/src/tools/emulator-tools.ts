@@ -16,6 +16,25 @@ export function registerEmulatorTools(): void {
   const emu = () => getEmulator();
   const actorOf = (ctx: ToolContext): string => ctx.personaId ?? "agent";
 
+/** D163: tool yang MENGEMUDI device (tap/screenshot/install/launch/…)
+ * memancarkan emulator.state "streaming" → bubble "Open Emulator" di chat
+ * user (konsep yang sama dengan screen.state browser). Dulu hanya
+ * emulator_boot yang memancarkan — QA persona via tool lain (laporan user:
+ * "tidak ada card untuk melihat emulator dijalankan") → kartu tak pernah
+ * muncul. Bubble web di-update di tempat, tidak menumpuk. */
+function emitLive(ctx: ToolContext, deviceId: string): void {
+  if (!ctx.projectId) return;
+  ctx.emit({
+    type: "emulator.state",
+    projectId: ctx.projectId,
+    personaId: actorOf(ctx),
+    status: "streaming",
+    deviceId,
+    avd: null,
+    holder: actorOf(ctx),
+  });
+}
+
   const ok = (result: unknown): ToolResult => ({ result });
   const fail = (e: unknown): ToolResult => ({
     isError: true,
@@ -137,6 +156,7 @@ export function registerEmulatorTools(): void {
     }),
     handler: async (args: { deviceId: string; apkPath: string }, ctx): Promise<ToolResult> => {
       try {
+        emitLive(ctx, args.deviceId);
         const out = await emu().install(args.deviceId, args.apkPath, actorOf(ctx));
         return ok({ installed: args.apkPath, output: out.slice(-400) });
       } catch (e) {
@@ -154,6 +174,7 @@ export function registerEmulatorTools(): void {
     }),
     handler: async (args: { deviceId: string; packageName: string }, ctx): Promise<ToolResult> => {
       try {
+        emitLive(ctx, args.deviceId);
         const out = await emu().launch(args.deviceId, args.packageName, actorOf(ctx));
         return ok({ launched: args.packageName, output: out.slice(-300) });
       } catch (e) {
@@ -181,6 +202,7 @@ export function registerEmulatorTools(): void {
     handler: async (args: { deviceId: string; x: number; y: number }, ctx): Promise<ToolResult> => {
       try {
         await needDevice(args.deviceId);
+        emitLive(ctx, args.deviceId);
         const dim = emu().dimensions(args.deviceId);
         emu().input(
           { type: "input", deviceId: args.deviceId, action: "touchstart", x: args.x, y: args.y },
@@ -208,9 +230,10 @@ export function registerEmulatorTools(): void {
       y2: z.number().int().min(0),
       durationMs: z.number().int().min(50).max(3000).optional(),
     }),
-    handler: async (args: { deviceId: string; x1: number; y1: number; x2: number; y2: number; durationMs?: number }): Promise<ToolResult> => {
+    handler: async (args: { deviceId: string; x1: number; y1: number; x2: number; y2: number; durationMs?: number }, ctx): Promise<ToolResult> => {
       try {
         await needDevice(args.deviceId);
+        emitLive(ctx, args.deviceId);
         await swipe(args.deviceId, args.x1, args.y1, args.x2, args.y2, args.durationMs ?? 300);
         return ok({ swiped: [args.x1, args.y1, "to", args.x2, args.y2] });
       } catch (e) {
@@ -229,6 +252,7 @@ export function registerEmulatorTools(): void {
     handler: async (args: { deviceId: string; text: string }, ctx): Promise<ToolResult> => {
       try {
         await needDevice(args.deviceId);
+        emitLive(ctx, args.deviceId);
         emu().input({ type: "input", deviceId: args.deviceId, action: "type", text: args.text }, actorOf(ctx));
         return ok({ typed: args.text });
       } catch (e) {
@@ -247,6 +271,7 @@ export function registerEmulatorTools(): void {
     handler: async (args: { deviceId: string; key: string }, ctx): Promise<ToolResult> => {
       try {
         await needDevice(args.deviceId);
+        emitLive(ctx, args.deviceId);
         emu().input({ type: "input", deviceId: args.deviceId, action: "key", code: args.key }, actorOf(ctx));
         return ok({ pressed: args.key });
       } catch (e) {
@@ -263,6 +288,7 @@ export function registerEmulatorTools(): void {
     handler: async (args: { deviceId: string }, ctx): Promise<ToolResult> => {
       try {
         await needDevice(args.deviceId);
+        emitLive(ctx, args.deviceId);
         const jpeg = await emu().screenshot(args.deviceId);
         if (!ctx.workspacePath) throw new Error("emulator_screenshot needs an active project");
         const fs = await import("node:fs");
@@ -283,9 +309,10 @@ export function registerEmulatorTools(): void {
     description:
       "Dump the device UI hierarchy (uiautomator): visible elements with text/description, bounds [left,top][right,bottom], clickable, resource-id. Use bounds to compute tap coordinates and to assert what is on screen.",
     parameters: z.object({ deviceId }),
-    handler: async (args: { deviceId: string }): Promise<ToolResult> => {
+    handler: async (args: { deviceId: string }, ctx): Promise<ToolResult> => {
       try {
         await needDevice(args.deviceId);
+        emitLive(ctx, args.deviceId);
         const els = await emu().uiTree(args.deviceId);
         return ok({ elements: els.slice(0, 200), total: els.length });
       } catch (e) {

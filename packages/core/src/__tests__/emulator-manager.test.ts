@@ -204,6 +204,20 @@ describe("tools emulator_* (registry, fake adb)", () => {
     expect(r.result.elements[0]!.text).toBe("Sign in");
   });
 
+  it("D163: tool pengemudi device memancarkan emulator.state streaming (bubble Open Emulator)", async () => {
+    const events: Array<Record<string, unknown>> = [];
+    const ctx = mkCtx({ emit: (e: unknown) => events.push(e as Record<string, unknown>) });
+    await registry.dispatch("emulator_screenshot", { deviceId: SERIAL }, ctx);
+    const ev = events.find((e) => e.type === "emulator.state") as
+      | { status: string; deviceId: string; holder: string; personaId: string }
+      | undefined;
+    expect(ev).toBeTruthy();
+    expect(ev!.status).toBe("streaming");
+    expect(ev!.deviceId).toBe(SERIAL);
+    expect(ev!.holder).toBe("yui-sherlock");
+    expect(ev!.personaId).toBe("yui-sherlock");
+  });
+
   it("emulator_boot AVD tak dikenal → error jelas (bukan crash)", async () => {
     const r = (await callTool("emulator_boot", { avd: "Nope_AVD" })) as {
       isError?: boolean;

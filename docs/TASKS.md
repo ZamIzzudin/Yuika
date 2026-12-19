@@ -2425,3 +2425,34 @@ hijau (bukan regresi — stash run pun pernah flake sebelum perubahan).
 
 Regresi: core 108 files 594 tests passed | 20 skipped; typecheck 6/6;
 web build rm -rf .next hijau.
+## D163 - bubble "Open Emulator" dari tool pengemudi + auto-connect window
+
+Laporan user setelah QA Hiro sukses: "belum ada card agar saya bisa melihat
+emulatornya dijalankan dan saya pencet-pencet" — konsep yang diminta sama
+dengan "coba buka di browser" (screen.state → bubble → live view).
+
+Akar: event emulator.state (pemicu bubble D144) hanya dipancarkan tool
+emulator_boot/shutdown. QA persona via tap/screenshot/install/launch tidak
+pernah memancarkan → bubble tidak pernah muncul.
+
+Fix (packages/core/src/tools/emulator-tools.ts):
+- emitLive(ctx, deviceId): pancarkan emulator.state "streaming" dari SEMUA
+  tool pengemudi device: tap, swipe, type_text, press_key, screenshot,
+  ui_tree, install_app, launch_app (setelah validasi device).
+- Bubble chat di-update di tempat (pola screen.state), tidak menumpuk.
+
+Fix web (apps/web/src/components/EmulatorPip.tsx):
+- auto-connect: window dibuka + hanya SATU device state "device" →
+  langsung masuk stream (sekali per window; user back ke picker tidak
+  di-auto ulang).
+
+Tes: emulator-manager baru "D163: tool pengemudi memancarkan emulator.state
+streaming" (emit collector di ctx). Regresi: core 108 files hijau;
+typecheck 6/6; web build hijau.
+
+Catatan jawaban user (build mode): build mode = perintah shell Hiro, bukan
+hardcode. Default skill = debug (dev loop); "build release" eksplisit →
+flutter build apk --release (scaffold default sign debug keystore, tetap
+installable); skill prefer GitHub Actions utk release + keystore user.
+APK 150MB = fat APK semua ABI (--split-per-abi / target-platform arm64
+bisa ~50MB).

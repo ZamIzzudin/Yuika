@@ -1543,3 +1543,10 @@ Host tanpa binder: redroid restart-loop, api tetap jalan (no depends_on) - catat
 - Files tab: preview gambar/SVG/HTML/PDF inline (blob MIME asli, iframe sandbox, toggle source utk HTML).
 - Test flake hardening (JPEG 3s, setup waitFor 5s). 594 tests; typecheck; web build.
 
+
+## Batch D163 - emulator card konsep browser
+
+- emitLive: emulator.state streaming dari tap/swipe/type/key/screenshot/ui_tree/install/launch.
+- EmulatorPip auto-connect device tunggal (sekali per window).
+- Tes emit baru; 108 files; typecheck; web build.
+

@@ -56,6 +56,10 @@ export function EmulatorPip({ onClose }: { onClose: () => void }): React.JSX.Ele
   const activeRef = useRef<DeviceRow | null>(null);
   const modeRef = useRef<"use" | "watch">("use");
   const seenKeyframe = useRef(false);
+  // D163: auto-connect — saat bubble "Open Emulator" dibuka user dan hanya
+  // ada SATU device hidup, langsung masuk stream (tidak paksa pilih manual).
+  // Sekali saja per window: user yang sengaja back ke picker tidak di-auto lagi.
+  const autoPicked = useRef(false);
 
   useEffect(() => {
     activeRef.current = active;
@@ -132,12 +136,20 @@ export function EmulatorPip({ onClose }: { onClose: () => void }): React.JSX.Ele
     const handleJson = (msg: EmuServerMsg): void => {
       switch (msg.type) {
         case "devices": {
-          setRows(msg.devices.map((d) => ({ ...d, platform: "android" as const })));
+          const list = msg.devices.map((d) => ({ ...d, platform: "android" as const }));
+          setRows(list);
           setAvds(msg.avds);
           const cur = activeRef.current;
           if (cur) {
-            const now = (msg.devices as DeviceRow[]).find((d) => d.id === cur.id);
+            const now = list.find((d) => d.id === cur.id);
             if (now) setHolder(now.holder);
+          } else if (
+            !autoPicked.current &&
+            phase === "picker" &&
+            list.filter((d) => d.state === "device").length === 1
+          ) {
+            autoPicked.current = true;
+            useDevice(list.find((d) => d.state === "device")!, "use");
           }
           break;
         }
