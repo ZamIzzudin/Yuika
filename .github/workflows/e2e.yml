@@ -1,0 +1,51 @@
+# E2E in CI (P3-QUA-1): Playwright stack is self-contained (mock provider
+# :3299, api :3291 with fake adb/emulator/echo-shell fixtures, portal
+# double :3110, web dev server :3990) - no API keys, deterministic.
+# Two lanes:
+#   - smoke  : 8 fastest specs on every push (main/dev) + PR (~3 min)
+#   - nightly: full suite on schedule + manual dispatch
+name: E2E
+
+on:
+  push:
+    branches: [main, "dev/**"]
+  pull_request:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "Run the full suite (not just the smoke subset)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # full suite on schedule + dispatch full=true; smoke subset otherwise
+      E2E_SPECS: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full)) && '' || 'smoke auth files-tree chat-slash workbench diagram orin design-canvas' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Run e2e (nightly = full suite, else smoke subset)
+        run: npx playwright test $E2E_SPECS --reporter=line
+      - name: Upload results on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: |
+            test-results/
+            e2e/.tmp/
+          retention-days: 7
