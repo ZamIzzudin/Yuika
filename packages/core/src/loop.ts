@@ -78,7 +78,7 @@ export class AgentLoop {
   async runTurn(
     sessionId: string,
     userText: string,
-    opts?: { signal?: AbortSignal; skill?: { name: string; body: string } },
+    opts?: { signal?: AbortSignal; skills?: Array<{ name: string; body: string }> },
   ): Promise<void> {
     const t0 = Date.now();
     const signal = opts?.signal;
@@ -145,18 +145,19 @@ export class AgentLoop {
       { role: "system", content: session.systemPrompt },
       ...ctx.messages,
     ];
-    // D130: pemanggilan skill "/<nama>" dari composer (suggestion) → isi
-    // SKILL.md di-sisip SEBELUM pesan user terakhir, role "user" berlabel
-    // (pola steering: kompatibel semua provider). Hanya utk turn ini —
-    // tidak masuk store/riwayat, turn berikutnya bersih lagi.
-    if (opts?.skill) {
-      const skillMsg: InternalMessage = {
+ // D130/D178: pemanggilan skill "/<nama>" dari composer (suggestion; token
+ // bisa > 1 & di mana pun) → isi SKILL.md tiap skill di-sisip SEBELUM
+ // pesan user terakhir, role "user" berlabel (pola steering: kompatibel
+ // semua provider). Hanya utk turn ini — tidak masuk store/riwayat, turn
+ // berikutnya bersih lagi.
+    if (opts?.skills && opts.skills.length > 0) {
+      const skillMsgs: InternalMessage[] = opts.skills.map((s) => ({
         role: "user",
-        content: `[skill ${opts.skill.name} loaded for this turn - apply it for the task below]\n\n${opts.skill.body}`,
-      };
+        content: `[skill ${s.name} loaded for this turn - apply it for the task below]\n\n${s.body}`,
+      }));
       const last = messages[messages.length - 1];
-      if (last?.role === "user") messages.splice(messages.length - 1, 0, skillMsg);
-      else messages.push(skillMsg);
+      if (last?.role === "user") messages.splice(messages.length - 1, 0, ...skillMsgs);
+      else messages.push(...skillMsgs);
     }
  // tool MCP hanya muncul bila persona DI-BIND di roster project.
     const tools = applyMcpBinding(registry.toolSchemas(session.toolsets), this.deps.mcpAllowlistFor?.(session) ?? null);

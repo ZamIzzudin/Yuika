@@ -1203,6 +1203,7 @@ export default function Home() {
                         <ChatView
                           items={items}
                           sessionKey={sessionId ?? active.id}
+                          tabActive={mainTab === "chat"}
                           personaState={personaState}
                           personaId={active.id}
                           personaName={active.name}
@@ -1284,6 +1285,7 @@ export default function Home() {
                         <ChatView
                           items={items}
                           sessionKey={sessionId ?? active.id}
+                          tabActive={mainTab === "chat"}
                           personaState={personaState}
                           personaId={active.id}
                           personaName={active.name}

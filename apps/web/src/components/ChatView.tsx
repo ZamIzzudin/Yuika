@@ -15,6 +15,7 @@ import {
   FrameCorners,
   Paperclip,
   PaperPlaneTilt,
+  CaretDown,
   Steps,
   Stop,
   X,
@@ -148,6 +149,7 @@ export function ChatView({
   onOpenScreen,
   onOpenEmulator,
   sessionKey,
+  tabActive = true,
   hasEarlier = false,
   loadingEarlier: loadingEarlierProp = false,
   onLoadEarlier,
@@ -179,6 +181,9 @@ export function ChatView({
   onOpenEmulator?: () => void;
   /** Identitas sesi utk reset window (ganti sesi → kembali ke 8 terakhir). */
   sessionKey: string;
+  /** D178: tab Chat sedang aktif di workspace (kolom chat tetap mounted
+   *  saat tab lain aktif). true → auto-scroll ke chat terbaru. */
+  tabActive?: boolean;
   busy: boolean;
   /** D123: masih ada riwayat LEBIH TUA di server (windowed hydration).
    *  ChatView memanggil onLoadEarlier saat window lokal habis & user di atas. */
@@ -195,10 +200,13 @@ export function ChatView({
   projectId?: string;
 }) {
   const [input, setInput] = useState("");
-  // ---- D130: suggestion skill "/<slug>" di composer. Popup saat token
-  // pertama dimulai "/" ("/" bisa juga karakter biasa — abaikan popup,
-  // kirim apa adanya; runtime core hanya meng-inject utk nama skill yang
-  // dikenal). Pilih (klik/Enter/Tab) → token jadi "/<slug> ". Escape
+  // ---- D130/D178: suggestion skill "/<slug>" di composer. Popup saat
+  // token TERAKHIR diakhiri "/…" (di mana pun posisinya — awal, tengah,
+  // atau setelah skill pertama → bisa menumpuk lebih dari satu skill per
+  // prompt). "/" bisa juga karakter biasa — abaikan popup, kirim apa adanya;
+  // runtime core mem-parse SEMUA token /<slug> yang dikenal & meng-inject
+  // body tiap SKILL.md utk turn itu. Pilih (klik/Enter/Tab) → token jadi
+  // "/<slug> " (hanya token itu yang diganti, teks lain tetap). Escape
   // menutup sampai token baru dimulai.
   const [slashSkills, setSlashSkills] = useState<Array<{ name: string; description: string }>>([]);
   const [slashDismissed, setSlashDismissed] = useState(false);
@@ -232,15 +240,20 @@ export function ChatView({
       alive = false;
     };
   }, [personaId]);
-  const slashQuery =
-    /^\/[a-zA-Z0-9_-]*$/.test(input) ? input.slice(1).toLowerCase() : null;
+  // token "/…" yang SEDANG diketik = token terakhir input (diikuti kursor).
+  const slashTail = input.match(/(?:^|\s)(\/[a-zA-Z0-9_-]*)$/);
+  const slashQuery = slashTail ? slashTail[1]!.slice(1).toLowerCase() : null;
   const slashMatches =
     slashQuery === null
       ? []
       : slashSkills.filter((s) => s.name.toLowerCase().startsWith(slashQuery));
   const slashOpen = slashQuery !== null && !slashDismissed && slashMatches.length > 0;
   const applySlash = (name: string) => {
-    setInput(`/${name} `);
+    // ganti HANYA token terakhir (bukan seluruh input) → skill pertama &
+    // teks task tetap utuh → multi-skill dalam satu prompt.
+    const m = input.match(/(?:^|\s)(\/[a-zA-Z0-9_-]*)$/);
+    const base = m ? input.slice(0, input.length - m[1]!.length) : input;
+    setInput(`${base}/${name} `);
     setSlashIdx(0);
     taRef.current?.focus();
   };
@@ -316,6 +329,21 @@ export function ChatView({
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [sessionKey]);
+
+  // D178: tombol "Scroll to bottom" (chevron, ikon saja — compact) muncul
+  // saat user tidak di dekat bawah; state ini juga memicu re-render tombol.
+  const [atBottom, setAtBottom] = useState(true);
+
+  // D178: tab Chat dibuka lagi (kolom chat tetap mounted saat tab lain
+  // aktif) → selalu lompat ke chat terbaru, posisi scroll lama dibuang.
+  // stickRef ikut di-nyalakan → streaming berikutnya mengikuti bawah.
+  useEffect(() => {
+    if (!tabActive) return;
+    stickRef.current = true;
+    setAtBottom(true);
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [tabActive]);
 
   /** Pulihkan posisi scroll setelah item lama di-prepend (anti lompat).
    *  useLayoutEffect: dipulihkan SEBELUM paint (tak ada frame melompat).
@@ -400,18 +428,25 @@ export function ChatView({
 
   return (
     <>
-      <div
-        className="min-h-0 flex-1 scroll-smooth overflow-y-auto px-4 my-4 sm:px-6 sm:my-6"
-        ref={scrollRef}
-        onScroll={() => {
-          const el = scrollRef.current;
-          if (!el) return;
-          stickRef.current =
-            el.scrollHeight - el.scrollTop - el.clientHeight < 160;
-          // dekat atas & masih ada history (lokal atau di server) → muat lagi
-          if (el.scrollTop < 80 && !loadingEarlier && hasEarlier) loadEarlier();
-        }}
-      >
+      {/* D178: wrapper relative — tombol Scroll to bottom (chevron) melayang
+          di kanan bawah area pesan, hanya saat user tidak di dekat bawah. */}
+      <div className="relative my-4 flex min-h-0 flex-1 flex-col sm:my-6">
+        <div
+          data-testid="chat-scroll"
+          className="min-h-0 flex-1 scroll-smooth overflow-y-auto px-4 sm:px-6"
+          ref={scrollRef}
+          onScroll={() => {
+            const el = scrollRef.current;
+            if (!el) return;
+            const near =
+              el.scrollHeight - el.scrollTop - el.clientHeight < 160;
+            stickRef.current = near;
+            // setState bernilai sama → React bail-out (tanpa re-render ekstra).
+            setAtBottom(near);
+            // dekat atas & masih ada history (lokal atau di server) → muat lagi
+            if (el.scrollTop < 80 && !loadingEarlier && hasEarlier) loadEarlier();
+          }}
+        >
         <div className="mx-auto flex w-full flex-col gap-3">
           {hasEarlier || loadingEarlier ? (
             <div className="flex flex-col items-center gap-2 py-1">
@@ -466,6 +501,25 @@ export function ChatView({
             </div>
           ) : null}
         </div>
+        </div>
+        {!atBottom && (
+          <button
+            type="button"
+            aria-label="Scroll to bottom"
+            title="Scroll to bottom"
+            className="absolute bottom-1 right-3 flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface text-secondary shadow-pop transition-colors ease-[var(--ease-out-yui)] duration-[var(--yui-dur-fast)] hover:border-line-strong hover:text-primary"
+            style={{ animation: "pop-in 180ms var(--ease-out-yui) both" }}
+            onClick={() => {
+              const el = scrollRef.current;
+              if (!el) return;
+              stickRef.current = true;
+              setAtBottom(true);
+              el.scrollTop = el.scrollHeight;
+            }}
+          >
+            <CaretDown size={15} weight="bold" aria-hidden />
+          </button>
+        )}
       </div>
 
       <div className="flex flex-none flex-col px-0 pb-4 sm:px-6">
@@ -664,9 +718,9 @@ export function ChatView({
                 }
                 onChange={(e) => {
                   setInput(e.target.value);
-                  // Escape menutup popup; token BARU (bukan lanjutan token
-                  // sama) membuka lagi.
-                  if (!/^\/[a-zA-Z0-9_-]*$/.test(e.target.value)) setSlashDismissed(false);
+                  // Escape menutup popup; token "/…" BARU (input tidak lagi
+                  // diakhiri token skill) membuka lagi — multi-skill friendly.
+                  if (!/(?:^|\s)\/[a-zA-Z0-9_-]*$/.test(e.target.value)) setSlashDismissed(false);
                   setSlashIdx(0);
                 }}
                 onKeyDown={(e) => {

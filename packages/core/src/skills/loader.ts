@@ -84,14 +84,23 @@ export function listSkills(skillsDir: string): Skill[] {
 
 /** D130: deteksi pemanggilan skill di awal teks user: "/<nama-skill> ...".
  * Cocokkan token (case-insensitive) dengan skill siap pakai; tidak cocok →
- * bukan pemanggilan ("/" bisa karakter biasa, mis. path/file). */
+ * bukan pemanggilan ("/" bisa karakter biasa, mis. path/file).
+ * D178: token bisa LEBIH DARI SATU dan di mana pun posisinya (awal,
+ * tengah, akhir prompt — selama whitespace-delimited): "pake /a lalu /b"
+ * meng-inject keduanya. Urutan = kemunculan pertama; duplikat diabaikan. */
 export function parseSkillInvocation(
   text: string,
   skills: Skill[],
-): { skill?: { name: string; body: string } } {
-  const m = text.match(/^\/([a-zA-Z0-9][a-zA-Z0-9_-]*)/);
-  if (!m) return {};
-  const slug = m[1]!.toLowerCase();
-  const s = skills.find((x) => x.name.toLowerCase() === slug);
-  return s ? { skill: { name: s.name, body: s.body } } : {};
+): { skills: Array<{ name: string; body: string }> } {
+  const out: Array<{ name: string; body: string }> = [];
+  const seen = new Set<string>();
+  for (const m of text.matchAll(/(^|\s)\/([a-zA-Z0-9][a-zA-Z0-9_-]*)(?=\s|$)/g)) {
+    const slug = m[2]!.toLowerCase();
+    const s = skills.find((x) => x.name.toLowerCase() === slug);
+    if (s && !seen.has(s.name)) {
+      seen.add(s.name);
+      out.push({ name: s.name, body: s.body });
+    }
+  }
+  return { skills: out };
 }

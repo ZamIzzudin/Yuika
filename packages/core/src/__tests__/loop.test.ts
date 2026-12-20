@@ -393,7 +393,7 @@ describe(" aux routing: kompresi pakai model murah", () => {
     ]);
     const { store, loop, sessionId } = makeHarness(provider);
     await loop.runTurn(sessionId, "/design-canvas-basics buat tombol", {
-      skill: { name: "design-canvas-basics", body: "# Skill body\nDraw shapes as JSON." },
+      skills: [{ name: "design-canvas-basics", body: "# Skill body\nDraw shapes as JSON." }],
     });
 
     const msgs = provider.calls[0]!.messages;
@@ -414,7 +414,36 @@ describe(" aux routing: kompresi pakai model murah", () => {
     store.close();
   });
 
-  it("D130: tanpa opts.skill → konteks provider bersih (tidak ada injeksi)", async () => {
+  it("D178: multi-skill → dua body di-inject berurutan sebelum pesan user", async () => {
+    resetRegistryForTests();
+    const provider = new FakeProvider([
+      { deltas: ["oke"], done: { type: "done", finishReason: "stop", text: "oke", toolCalls: [] } },
+    ]);
+    const { store, loop, sessionId } = makeHarness(provider);
+    await loop.runTurn(sessionId, "/design-canvas-basics lalu /web-research", {
+      skills: [
+        { name: "design-canvas-basics", body: "# BODY-DCB" },
+        { name: "web-research", body: "# BODY-WR" },
+      ],
+    });
+
+    const msgs = provider.calls[0]!.messages;
+    const last = msgs[msgs.length - 1]!;
+    expect(last.role).toBe("user");
+    expect(last.content).toBe("/design-canvas-basics lalu /web-research");
+    const i1 = msgs.findIndex((m) => m.role === "user" && m.content.includes("[skill design-canvas-basics loaded"));
+    const i2 = msgs.findIndex((m) => m.role === "user" && m.content.includes("[skill web-research loaded"));
+    expect(i1).toBeGreaterThanOrEqual(0);
+    expect(i2).toBe(i1 + 1); // berurutan sesuai pemanggilan
+    expect(msgs[i1]!.content).toContain("# BODY-DCB");
+    expect(msgs[i2]!.content).toContain("# BODY-WR");
+    expect(msgs[i2 + 1]).toBe(last); // keduanya SEBELUM pesan user
+    const persisted = store.getMessages(sessionId);
+    expect(persisted.some((m) => m.content.includes("BODY-DCB"))).toBe(false);
+    store.close();
+  });
+
+  it("D130: tanpa opts.skills → konteks provider bersih (tidak ada injeksi)", async () => {
     resetRegistryForTests();
     const provider = new FakeProvider([
       { deltas: ["oke"], done: { type: "done", finishReason: "stop", text: "oke", toolCalls: [] } },

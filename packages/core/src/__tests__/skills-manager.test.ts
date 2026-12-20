@@ -108,21 +108,48 @@ const skillOf = (name: string, body: string): Skill => ({
   category: "general",
 });
 
-describe("D130: parseSkillInvocation (slash command)", () => {
+describe("D130/D178: parseSkillInvocation (slash command, multi-skill)", () => {
   it("match persis dan case-insensitive", () => {
     const skills = [skillOf("design-canvas-basics", "BODY-DCB")];
     expect(parseSkillInvocation("/design-canvas-basics buat", skills)).toEqual({
-      skill: { name: "design-canvas-basics", body: "BODY-DCB" },
+      skills: [{ name: "design-canvas-basics", body: "BODY-DCB" }],
     });
-    expect(parseSkillInvocation("/Design-Canvas-Basics", skills).skill).toBeDefined();
+    expect(parseSkillInvocation("/Design-Canvas-Basics", skills).skills.length).toBe(1);
   });
 
   it("bukan skill → passthrough (slash = karakter biasa)", () => {
     const skills = [skillOf("design-canvas-basics", "BODY")];
-    expect(parseSkillInvocation("/tidak-ada skill", skills).skill).toBeUndefined();
-    expect(parseSkillInvocation("/etc/hosts path", skills).skill).toBeUndefined();
-    expect(parseSkillInvocation("biasa /slash tengah", skills).skill).toBeUndefined();
-    expect(parseSkillInvocation("", skills).skill).toBeUndefined();
-    expect(parseSkillInvocation("tanpa slash", skills).skill).toBeUndefined();
+    expect(parseSkillInvocation("/tidak-ada skill", skills).skills).toEqual([]);
+    expect(parseSkillInvocation("/etc/hosts path", skills).skills).toEqual([]);
+    expect(parseSkillInvocation("biasa /zzz tengah", skills).skills).toEqual([]);
+    expect(parseSkillInvocation("", skills).skills).toEqual([]);
+    expect(parseSkillInvocation("tanpa slash", skills).skills).toEqual([]);
+  });
+
+  it("D178: multi-skill — token di mana pun, urut kemunculan, dedupe", () => {
+    const skills = [
+      skillOf("design-canvas-basics", "BODY-DCB"),
+      skillOf("web-research", "BODY-WR"),
+    ];
+    // dua skill: awal & tengah teks
+    expect(
+      parseSkillInvocation("/design-canvas-basics ringkas lalu /web-research teliti", skills).skills,
+    ).toEqual([
+      { name: "design-canvas-basics", body: "BODY-DCB" },
+      { name: "web-research", body: "BODY-WR" },
+    ]);
+    // duplikat → sekali; urutan = kemunculan pertama
+    expect(
+      parseSkillInvocation("/web-research ulang /design-canvas-basics dan /web-research", skills).skills,
+    ).toEqual([
+      { name: "web-research", body: "BODY-WR" },
+      { name: "design-canvas-basics", body: "BODY-DCB" },
+    ]);
+    // token menempel non-spasi (path) → BUKAN pemanggilan
+    expect(parseSkillInvocation("baca file/web-research/notes.md", skills).skills).toEqual([]);
+    // campuran: satu dikenal satu tidak → yang dikenal saja
+    expect(parseSkillInvocation("/web-research dan /tidak-ada", skills).skills).toEqual([
+      { name: "web-research", body: "BODY-WR" },
+    ]);
   });
 });

@@ -3057,3 +3057,35 @@ Dua permintaan lanjutan user setelah D176:
 Verifikasi: e2e diagram 3/3 (probe gap baru + class sheet); web build
 rm .next; turbo typecheck+test (4 fresh + cached); boundary 9 exception;
 npm run lint full root EXIT=0.
+
+## D178 - Chat: multi-skill per prompt + auto-scroll bottom + FAB
+
+Permintaan user (sesi chat):
+
+1. MULTI-SKILL PER PROMPT: dulu hanya token "/<slug>" PERTAMA yang
+   diparse (parseSkillInvocation regex ^/...; popup composer hanya saat
+   seluruh input = satu token). Sekarang: parser mengambil SEMUA token
+   "/<slug>" whitespace-delimited di posisi mana pun (urut kemunculan,
+   dedupe; token menempel non-spasi tetap dianggap path — passthrough);
+   loop.runTurn opts skills:[] → SEMUA body SKILL.md di-inject berurutan
+   sebelum pesan user terakhir (tidak ter-persist, tetap per-turn).
+   Composer: popup muncul saat TOKEN TERAKHIR diakhiri "/…" (awal,
+   tengah, atau setelah skill pertama) → applySlash mengganti HANYA token
+   itu (teks task & skill sebelumnya utuh) → menumpuk skill jadi mungkin.
+   Escape re-arm saat input tidak lagi diakhiri token skill.
+2. AUTO-SCROLL BOTTOM: kolom chat tetap mounted saat tab lain aktif —
+   posisi scroll lama tersimpan. Sekarang tabActive=true (buka/kembali
+   tab Chat) → stickRef nyala + scrollTop=scrollHeight (chat terbaru);
+   prop tabActive dari page.tsx (mainTab === "chat").
+3. FAB SCROLL-TO-BOTTOM: wrapper relative + tombol chevron (CaretDown
+   15px bold, aria-label "Scroll to bottom", pop-in 180ms) melayang
+   kanan-bawah area pesan, muncul hanya saat tidak dekat bawah (<160px)
+   — state atBottom disinkron di onScroll (setState same-value bail-out),
+   klik → smooth scroll (scroll-smooth) + stickRef nyala. data-testid
+   "chat-scroll" untuk e2e.
+
+Verifikasi: core vitest (skills-manager + loop: multi-skill urutan +
+dedupe + posisi injeksi + passthrough) 28 file tests; e2e chat-slash 2/2
+(D130 regression + D178 baru: popup mid-text dua skill, FAB muncul/
+klik/sembunyi, tab Files→Chat kembali di bawah); smoke + diagram 6/6;
+build rm .next; turbo typecheck+test; boundary 9; lint root EXIT=0.

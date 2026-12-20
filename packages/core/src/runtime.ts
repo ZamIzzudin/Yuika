@@ -536,12 +536,13 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
     }
     const ac = new AbortController();
     turnAborts.set(sessionId, ac);
- // D130: teks berawalan "/<nama-skill>" = pemanggilan skill (suggestion
- // composer chat). Skill dikenal → body SKILL.md di-inject utk turn itu
+ // D130/D178: token "/<nama-skill>" dalam teks = pemanggilan skill
+ // (suggestion composer chat; token bisa lebih dari satu, posisi bebas).
+ // Skill dikenal → body SKILL.md tiap skill di-inject utk turn itu
  // (loop.ts); tak dikenal → diteruskan apa adanya ("/" bisa karakter biasa).
     const inv = parseSkillInvocation(text, listSkills(paths.skillsDir));
     return makeLoopFor(sessionId)
-      .runTurn(sessionId, text, { signal: ac.signal, skill: inv.skill })
+      .runTurn(sessionId, text, { signal: ac.signal, skills: inv.skills })
       .finally(() => {
         turnAborts.delete(sessionId);
         admission.settleTurn(sessionId); // CRED-2: hold dilepas (actual sudah di ledger)

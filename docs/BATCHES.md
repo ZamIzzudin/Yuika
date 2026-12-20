@@ -1726,3 +1726,10 @@ Metric: baseline spacing proporsional (visual gap ~14px, tidak lagi
 menempel) + fsBudget baru; e2e pixel-probe gap >= 8 baris. Sheet JSON:
 keyframes diagram-sheet-in slide+fade 220ms (class di aside; assert
 e2e). e2e diagram 3/3; build; turbo; boundary; lint root EXIT=0.
+
+### Batch D178 - Chat multi-skill + scroll UX (2026-12-21)
+
+parseSkillInvocation multi-token (posisi bebas, dedupe) + loop inject
+semua SKILL.md; composer popup token-terakhir + applySlash beda-token;
+tabActive auto-scroll bottom; FAB chevron Scroll-to-bottom saat tidak
+dekat bawah. e2e chat-slash 2/2 + smoke/diagram; core+web regresi full.
