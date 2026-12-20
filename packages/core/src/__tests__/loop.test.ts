@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
 import type { ProviderAdapter, ChatRequest, ProviderChunk, ProviderDone } from "../provider/adapter.js";
+import { env } from "../env.js";
 import { AgentLoop } from "../loop.js";
 import { SessionStore } from "../session/store.js";
 import { ApprovalEngine } from "../approval/engine.js";
@@ -594,5 +595,113 @@ describe("P0-QUA-1: Stop user menghentikan tool yang sedang berjalan", () => {
     expect(r.isError).toBeFalsy(); // abort = hasil jujur, bukan crash tool
     expect(JSON.stringify(r.result)).toMatch(/abort/i);
     process.env.YUI_SANDBOX = prevSb;
+  });
+});
+
+describe("D179: iteration-budget auto-continue (budget habis → lanjut otomatis)", () => {
+  const toolStep = (id: string) => ({
+    deltas: [],
+    done: {
+      type: "done" as const,
+      finishReason: "tool_calls" as const,
+      text: "",
+      toolCalls: [{ id, name: "echo_test", args: { text: "t" } }],
+    },
+  });
+  const finalStep = { deltas: ["selesai"], done: { type: "done" as const, finishReason: "stop" as const, text: "selesai", toolCalls: [] } };
+
+  /** env numerik di-mutasi LIVE (loop membaca env.maxIter/env.budgetAutoCont
+   *  saat run(), bukan const import-time) → kecilkan budget di test, restore setelahnya. */
+  function withSmallBudget(maxIter: number, cont: number, fn: () => Promise<void>): Promise<void> {
+    const prevIter = env.maxIter;
+    const prevCont = env.budgetAutoCont;
+    env.maxIter = maxIter;
+    env.budgetAutoCont = cont;
+    return fn().finally(() => {
+      env.maxIter = prevIter;
+      env.budgetAutoCont = prevCont;
+    });
+  }
+
+  it("budget habis progresif → auto-continue TANPA session.error, transcript jujur", async () => {
+    resetRegistryForTests();
+    registry.register({
+      name: "echo_test",
+      description: "test",
+      parameters: z.object({ text: z.string() }),
+      handler: async (args: { text: string }) => ({ result: { echoed: args.text } }),
+    });
+    // maxIter=2: seg1 = 2 tool round → budget habis (progres ✓) → auto-continue;
+    // seg2 = 2 tool round → habis lagi (progres ✓) → auto-continue #2;
+    // seg3 = final answer.
+    const provider = new FakeProvider([toolStep("a1"), toolStep("a2"), toolStep("b1"), toolStep("b2"), finalStep]);
+    const { store, events, loop, sessionId } = makeHarness(provider);
+    await withSmallBudget(2, 2, () => loop.runTurn(sessionId, "kerja panjang"));
+
+    // TIDAK ada error budget: turn tamat sendiri lewat final answer.
+    const errors = events.filter((e) => e.type === "session.error");
+    expect(errors).toHaveLength(0);
+    // dua injeksi "lanjut otomatis" terlihat di event stream (bubble user)…
+    const contEvents = events.filter((e) => e.type === "user.message" && e.text.includes("[lanjut otomatis]"));
+    expect(contEvents).toHaveLength(2);
+    // …dan ter-persist di history (role user, jujur untuk provider berikutnya).
+    const stored = store.getMessages(sessionId);
+    const storedCont = stored.filter((m) => m.role === "user" && m.content.includes("[lanjut otomatis]"));
+    expect(storedCont).toHaveLength(2);
+    // catatan transisi assistant juga ter-persist (bubble ditutup rapi).
+    expect(stored.filter((m) => m.role === "assistant" && m.content.includes("Lanjutan otomatis diaktifkan"))).toHaveLength(2);
+    // final answer tetap sampai + persona done (bukan stuck thinking).
+    expect(stored[stored.length - 1]!.content).toBe("selesai");
+    const states = events.filter((e) => e.type === "persona.state").map((e) => e.state);
+    expect(states[states.length - 1]).toBe("done");
+    // segmen lanjutan menerima konteks + instruksi lanjut di call provider berikutnya.
+    const afterCont = provider.calls[2]!.messages;
+    expect(afterCont[afterCont.length - 1]!.content).toContain("[lanjut otomatis]");
+    store.close();
+  });
+
+  it("kuota auto-continue habis → graceful stop + session.error budget (tetap minta user)", async () => {
+    resetRegistryForTests();
+    registry.register({
+      name: "echo_test",
+      description: "test",
+      parameters: z.object({ text: z.string() }),
+      handler: async (args: { text: string }) => ({ result: { echoed: args.text } }),
+    });
+    // cont=1: seg1 (2 round) → auto-continue; seg2 (2 round) → kuota habis → stop.
+    const provider = new FakeProvider([toolStep("a1"), toolStep("a2"), toolStep("b1"), toolStep("b2")]);
+    const { store, events, loop, sessionId } = makeHarness(provider);
+    await withSmallBudget(2, 1, () => loop.runTurn(sessionId, "kerja panjang"));
+
+    const err = events.find((e) => e.type === "session.error");
+    expect(err).toBeTruthy();
+    if (err?.type === "session.error") {
+      expect(err.recoverable).toBe(true);
+      expect(err.kind).toBe("budget");
+    }
+    expect(events.filter((e) => e.type === "user.message" && e.text.includes("[lanjut otomatis]"))).toHaveLength(1);
+    // pesan akhir menyebut kuota terpakai + instruksi lanjut manual.
+    const last = store.getMessages(sessionId).at(-1)!;
+    expect(last.role).toBe("assistant");
+    expect(last.content).toContain("ketik **lanjutkan**");
+    store.close();
+  });
+
+  it("budgetAutoCont=0 → perilaku lama: langsung graceful, tanpa injeksi", async () => {
+    resetRegistryForTests();
+    registry.register({
+      name: "echo_test",
+      description: "test",
+      parameters: z.object({ text: z.string() }),
+      handler: async (args: { text: string }) => ({ result: { echoed: args.text } }),
+    });
+    const provider = new FakeProvider([toolStep("a1"), toolStep("a2")]);
+    const { store, events, loop, sessionId } = makeHarness(provider);
+    await withSmallBudget(2, 0, () => loop.runTurn(sessionId, "kerja panjang"));
+
+    expect(events.some((e) => e.type === "session.error" && e.kind === "budget")).toBe(true);
+    expect(events.some((e) => e.type === "user.message" && e.text.includes("[lanjut otomatis]"))).toBe(false);
+    expect(store.getMessages(sessionId).at(-1)!.content).toContain("ketik **lanjutkan**");
+    store.close();
   });
 });

@@ -1737,3 +1737,15 @@ dekat bawah. e2e chat-slash 2/2 + smoke/diagram; core+web regresi full.
 Fix CI flake: scroll-smooth memanimasikan scrollTop assignment →
 event scroll tengah-animasi mematikan auto-follow. jumpBottom instant
 + hapus class; 3x lokal + full regresi hijau.
+
+### Batch D179 - Iteration-budget auto-continue (2026-12-21)
+
+User: error "iteration budget reached..." (dari core loop.ts, bukan
+gateway) jangan paksa reprompt — auto-continue hanya untuk kasus budget.
+Loop: while segment-loop; budget habis progresif → inject "[lanjut
+otomatis]" (persist + bubble) + budget segar; guard env.budgetAutoCont
+default 2 (0 = lama), syarat progres per segmen; graceful stop tetap
+jadi fallback (pesan menyebut kuota terpakai). iterCap env live.
+env.ts +YUI_BUDGET_AUTO_CONT; .env.example di-update. Test loop +3
+(sukses/kuota-habis/opt-out) 20/20; core 653 unit + 44 integration;
+e2e smoke+chat-slash 3/3; turbo 12/12; boundary 9; lint root EXIT=0.

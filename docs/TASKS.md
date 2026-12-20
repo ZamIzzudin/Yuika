@@ -3099,3 +3099,36 @@ scroll → flaky lama tersingkap. Fix: jumpBottom() instant (override
 scroll-behavior:auto sejenak) untuk auto-follow mount/sesi/tab + klik FAB;
 class scroll-smooth dihapus (tak ada lagi scroll programmatic beranimasi).
 D178 test 3x beruntun lokal; regresi full 6/6.
+
+## D179 - Loop: iteration-budget auto-continue (budget habis = lanjut sendiri)
+
+Permintaan user (sesi chat): pesan error "iteration budget reached,
+progress saved, ask the agent to continue" berasal dari CORE Yuika
+(packages/core/src/loop.ts), bukan AI Gateway. User ingin untuk KASUS
+INI SAJA agent otomatis "Lanjutkan" tanpa reprompt.
+
+Perilaku baru:
+
+- Budget iterasi segmen turn habis DAN segmen itu progresif (tool /
+  delegation terpakai) → loop otomatis inject pesan user "[lanjut
+  otomatis] lanjutkan ..." + catatan transisi assistant (keduanya
+  ter-persist & muncul di transcript, jujur ke provider history) lalu
+  melanjutkan dengan budget iterasi SEGAR. Turn berakhir sendiri lewat
+  final answer — session.error budget tidak lagi terpicu.
+- Guard anti-burn-kuota: (1) env.budgetAutoCont (YUI_BUDGET_AUTO_CONT,
+  default 2, 0 = perilaku lama graceful) membatasi berapa kali lanjutan
+  otomatis per user-turn; (2) tiap segmen lanjutan harus menunjukkan
+  progres BARU (usedTools/usedDelegation di-reset per segmen) — agent
+  berputar tanpa progres tetap diberhentikan; (3) Stop/abort/pause/steer
+  tetap dievaluasi per iterasi — auto-continue tidak mencuri kontrol.
+- Kuota habis / tanpa progres → perilaku lama: graceful stop + pesan
+  "ketik lanjutkan" (kini menyebut kuota otomatis sudah terpakai).
+- Refactor pendukung: iterCap membaca env LIVE (const MAX_ITERATIONS
+  import-time dihapus) — override YUI_MAX_ITER/test berlaku tanpa
+  re-import; label segment-loop while(true) + for bersarang.
+
+Verifikasi: loop.test.ts +3 (auto-continue sukses & transcript jujur;
+kuota habis → graceful + session.error; budgetAutoCont=0 → perilaku
+lama) — 20/20; core unit 653/16-skip; integration 44; e2e smoke+
+chat-slash 3/3; turbo typecheck+test 12/12 (--force); boundary 9;
+lint root EXIT=0.

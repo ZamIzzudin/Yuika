@@ -19,6 +19,11 @@ const schema = z.object({
   maxIter: int(32, 1, 128),
   /** Cap iterasi saat mode hardcore/auto-approve, selesaikan sampai tuntas. */
   maxIterHardcore: int(64, 1, 1024),
+  /** D179: iteration-budget auto-continue. Berapa kali budget-habis yang
+   *  PROGRESIF (tool/delegation terpakai segmen itu) dilanjutkan otomatis
+   *  dalam satu user-turn tanpa reprompt user. 0 = matikan (perilaku lama:
+   *  graceful stop + user ketik "lanjutkan"). Default 2. */
+  budgetAutoCont: int(2, 0, 8),
   /** Deadline approval (ms); 0 = tanpa timeout. */
   approvalTimeoutMs: int(300_000, 0, 86_400_000),
   /** Timeout provider (ms), default 5 mnt: model reasoning + context MCP besar
@@ -75,6 +80,7 @@ export type CoreEnv = z.infer<typeof schema>;
 const raw = {
   maxIter: process.env.YUI_MAX_ITER,
   maxIterHardcore: process.env.YUI_MAX_ITER_HARDCORE,
+  budgetAutoCont: process.env.YUI_BUDGET_AUTO_CONT,
   approvalTimeoutMs: process.env.YUI_APPROVAL_TIMEOUT_MS,
   providerTimeoutMs: process.env.YUI_PROVIDER_TIMEOUT_MS,
   contextTokens: process.env.YUI_CONTEXT_TOKENS,

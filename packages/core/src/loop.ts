@@ -21,10 +21,6 @@ import type { UsageEvent } from "@yuika/contracts";
 // Budget iterasi per turn: env override untuk use case panjang (multi-delegasi).
 import { getApprovalMode } from "./approval/engine.js";
 
-const MAX_ITERATIONS = env.maxIter;
-
-/** Tracing durasi (default aktif; matikan dengan YUI_TRACE=0).
- *  kini lewat pino, baris trace = logger.debug bermakna (JSON, machine-parseable). */
 function trace(msg: string): void {
   if (env.trace) getLogger().child({ mod: "loop.trace" }).debug(msg);
 }
@@ -162,8 +158,6 @@ export class AgentLoop {
  // tool MCP hanya muncul bila persona DI-BIND di roster project.
     const tools = applyMcpBinding(registry.toolSchemas(session.toolsets), this.deps.mcpAllowlistFor?.(session) ?? null);
 
-    let usedDelegation = false;
-    let usedTools = false; // : turn yang melibatkan tool = kandidat nudge belajar
  // teks parsial yang sudah mengalir ke UI, dipakai saat cancel
     // supaya history tetap koheren (pesan assistant tidak menggantung).
     let streamedText = "";
@@ -186,7 +180,23 @@ export class AgentLoop {
 
     // Fix 2026-11 (user): mode auto ("Hardcore") = user tidak ingin diinterupsi,
     // iterasi lanjut sampai jawaban final, cap pengaman jauh lebih tinggi (64).
-    const iterCap = getApprovalMode() === "auto" ? env.maxIterHardcore : MAX_ITERATIONS;
+    // D179: env dibaca LIVE (bukan const import-time) supaya override
+    // YUI_MAX_ITER / test berlaku tanpa re-import modul.
+    const iterCap = getApprovalMode() === "auto" ? env.maxIterHardcore : env.maxIter;
+
+    // D179 (user): iteration-budget AUTO-CONTINUE. Budget segmen turn habis
+    // dengan progres (tool/delegation terpakai) → loop otomatis inject
+    // "lanjutkan" dan lanjut dengan budget segar — user tidak perlu reprompt.
+    // Guard burn: (1) kuota lanjutan per user-turn (env.budgetAutoCont,
+    //   default 2; 0 = perilaku lama graceful), (2) tiap segmen lanjutan harus
+    //   MENUNJUKKAN progres baru — agent berputar tanpa progres tetap diberhentikan,
+    // (3) Stop/abort/pause/steer tetap dievaluasi per iterasi seperti biasa.
+    let contLeft = env.budgetAutoCont;
+    while (true) {
+    // progres per SEG (D179): flag di-reset tiap segmen lanjutan supaya
+    // auto-continue hanya jalan bila segmen itu benar-benar bergerak maju.
+    let usedDelegation = false;
+    let usedTools = false; // : turn yang melibatkan tool = kandidat nudge belajar
     for (let i = 0; i < iterCap; i++) {
       if (signal?.aborted) return cancelledExit(); // : Stop ditekan sebelum iterasi dimulai
  // steering, arahan user mid-turn di-drain tiap awal iterasi.
@@ -447,18 +457,48 @@ export class AgentLoop {
       return;
     }
 
-    // Budget habis → akhiri GRACEFUL (dulu: error mentah; agent GLM kadang butuh
-    // iterasi tambahan pasca-coding untuk verifikasi artefak). Progres & file
-    // tersimpan; user tinggal bilang "lanjutkan" untuk resume turn.
+    // Budget segmen habis. D179: bila masih ada kuota auto-continue DAN segmen
+    // ini menunjukkan progres (tool/delegation terpakai) → inject "lanjutkan"
+    // dan ulang segmen dengan budget iterasi segar — user tidak perlu reprompt.
+    if (contLeft > 0 && (usedTools || usedDelegation)) {
+      contLeft--;
+      // tutup bubble assistant yang sedang mengalir dengan catatan transisi
+      // (jujur di transcript + provider history, bukan hanya UI).
+      const note =
+        "Iterasi turn ini mencapai batas atas sebelum jawaban final. Lanjutan otomatis diaktifkan — aku melanjutkan dari titik terakhir.";
+      messages.push({ role: "assistant", content: note });
+      store.appendMessage(sessionId, { role: "assistant", content: note });
+      emit({ type: "message.delta", turnId, delta: `\n\n${note}` });
+      emit({ type: "message.done", turnId });
+      const contMsg =
+        "[lanjut otomatis] lanjutkan dari titik terakhir dan selesaikan task, lalu berikan jawaban final.";
+      messages.push({ role: "user", content: contMsg });
+      store.appendMessage(sessionId, { role: "user", content: contMsg });
+      emit({ type: "user.message", turnId, text: contMsg });
+      emit({ type: "persona.state", personaId: session.personaId, state: "thinking" });
+      log.info(
+        { ms: Date.now() - t0, left: contLeft, kind: "budget-continue" },
+        "iteration budget exhausted, auto-continue",
+      );
+      trace(`turn=${turnId.slice(0, 10)} BUDGET-HABIS auto-continue sisa=${contLeft}`);
+      continue;
+    }
+
+    // Kuota habis / tanpa progres → akhiri GRACEFUL (dulu: error mentah; agent
+    // GLM kadang butuh iterasi tambahan pasca-coding untuk verifikasi artefak).
+    // Progres & file tersimpan; user tinggal bilang "lanjutkan" untuk resume turn.
     const budgetMsg =
-      "Iterasi untuk turn ini mencapai batas atas sebelum jawaban final. Semua progres & file sudah tersimpan, ketik **lanjutkan** dan aku lanjut dari titik ini.";
+      "Iterasi untuk turn ini mencapai batas atas sebelum jawaban final, dan kuota lanjutan otomatis sudah terpakai. Semua progres & file sudah tersimpan, ketik **lanjutkan** dan aku lanjut dari titik ini.";
     messages.push({ role: "assistant", content: budgetMsg });
     store.appendMessage(sessionId, { role: "assistant", content: budgetMsg });
     emit({ type: "message.delta", turnId, delta: budgetMsg });
     emit({ type: "message.done", turnId });
     emit({ type: "session.error", message: "iteration budget reached, progress saved, ask the agent to continue", recoverable: true, kind: "budget", code: ErrorCodes.ITERATION_BUDGET_EXCEEDED });
     emit({ type: "persona.state", personaId: session.personaId, state: "done" });
-    log.warn({ ms: Date.now() - t0, iters: iterCap, kind: "budget" }, "iteration budget exhausted, graceful exit");
+    log.warn({ ms: Date.now() - t0, iters: iterCap, cont: env.budgetAutoCont, progressed: usedTools || usedDelegation, kind: "budget" }, "iteration budget exhausted, graceful exit");
     trace(`turn=${turnId.slice(0, 10)} BUDGET-HABIS (graceful) total=${Date.now() - t0}ms`);
+    break; // keluar while — stop, tunggu "lanjutkan" dari user
+    } // budget segment loop
+    return;
   }
 }
