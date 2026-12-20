@@ -2996,3 +2996,41 @@ waterfall ter-indent), download event + suggestedFilename, tutup panel.
 
 Verifikasi: web tsc/vitest 44/build rm .next; turbo typecheck+test 12/12;
 boundary 9 exception; npm run lint full root; e2e diagram hijau.
+
+## D176 - Diagram Maker v2: polish dari output nyata (nusatech-review-2026)
+
+Input: file output persona nyata user + 6 catatan. Semua fixed:
+1. ANNOTATION = TOOLTIP (bukan callout selalu-tampil): marker kecil
+   (jumlah catatan, warna kind) di pojok kanan-atas node target;
+   hover node di tab Diagram → tooltip overlay React (tag NOTE/WARNING/
+   INSIGHT berwarna + teks; cursor help; hilang saat drag/leave);
+   export PNG → NOTES STRIP di bawah diagram (bounds diperluas, tag +
+   teks + judul target di-wrap) — PNG statis tidak punya hover, catatan
+   tidak lagi kepotong/menimpa konten. drawAnnotations callout + leader
+   line DIHAPUS.
+2. METRIC: stack vertikal LABEL → VALUE → DELTA (semua center, delta
+   tidak lagi menempel di samping value → overflow samping hilang);
+   fs auto-shrink bila kartu pendek; default node 220x120 → 240x132.
+   Terverifikasi pixel-probe file user: band gray(8) < white(18) <
+   blue(32).
+3. TEXT: konten dipusatkan VERTIKAL (dari menempel atas); judul 14 →
+   15px; gap judul→teks 4 → 12px. Probe: mid-band ≈ pusat kartu.
+4. FOOTER: text-align center (centroid 642.6 vs 643 pada file user).
+5. EDGE: anchor di MIDPOINT SISI node yang saling menghadap (bukan
+   iris center-line) + ortho 3-segmen dua elbow membulat + pemilihan
+   titik jog obstacle-aware (skor node yang dilintasi; group kontainer
+   boleh dilintasi) + label di midpoint panjang busur — tidak menekuk
+   banyak dan tidak tertelan node perantara.
+6. JSON source: panel bawah → SIDE SHEET kanan (full height, scroll
+   vertikal panjang ke bawah, width 38% clamp 300-560px).
+
+Bonus konsistensi konvensi: 21 pesan validasi zod model.ts di-
+translate ke ENGLISH (tampil di parseError bar UI + tool result —
+error UI wajib English); assertion test di-update. Lint rule
+annotation-target DITOLAK (schema zod sudah validasi target —
+redundant, test membuktikan).
+
+Verifikasi: probe e2e lokal file user (metric order + footer centroid
++ text center + render penuh); e2e D174 + hover tooltip (INSIGHT tag +
+teks + hilang saat menjauh); core vitest 663; web vitest 44; build rm
+.next; turbo typecheck+test 12/12; boundary 9 exception; lint full root.

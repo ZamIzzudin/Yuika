@@ -369,6 +369,10 @@ Selesai (2):
 - [x] **v1 (D172)**: 7 node (text/shape/table/chart bar-line-pie/image/
       metric/code) + edge arrow/line/dashed; renderer canvas 2D satu jalur
       (preview = export); gating tab = file ada di project.
+- [x] **D176**: polish dari output nyata — annotation jadi hover
+      tooltip (marker di node) + notes strip saat export PNG; metric
+      stack label→value→delta; text node center; footer center; edge
+      routing anchor-sisi + obstacle-aware; JSON source side sheet.
 - [x] **v2 (D174, spec enhancement user)**: bentuk visual mengikuti makna
       informasi — 12 chartKind (tambah donut/area/stacked-bar/waterfall/
       lollipop/scatter/heatmap/funnel/bullet + unit/showValues/reference/

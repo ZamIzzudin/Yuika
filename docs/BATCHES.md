@@ -1709,3 +1709,13 @@ Verifikasi: core 663, web 44, build, boundary, e2e diagram 3/3 (D174 baru).
 Output: tombol JSON di tab Diagram → panel kode sumber (pretty-print,
 fallback raw utk file invalid) + Copy + Download (nama file sama).
 Verifikasi: web 44 + build; turbo 12/12; boundary; lint full; e2e D174+.
+
+### Batch D176 - Diagram polish dari output nyata (2026-12-21)
+
+Input: nusatech-review-2026.diagram.json (output persona) + 6 catatan
+user. Output: annotation→hover tooltip+marker+notes strip export, metric
+stack label→value→delta, text node center+judul besar, footer center,
+edge routing anchor-sisi+obstacle-aware, JSON side sheet kanan, 21 pesan
+schema → English.
+Verifikasi: pixel-probe file user (order/centroid), e2e D174+tooltip,
+core 663, web 44, build, turbo 12/12, boundary, lint full.

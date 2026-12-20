@@ -17,7 +17,7 @@ import type { DiagramDoc, DiagramLegend } from "@yuika/core/diagram";
 import { diagramBounds } from "@yuika/core/diagram";
 import { getAssetImage, loadAsset } from "../designAssets";
 import { drawNode } from "./nodes";
-import { drawEdge, drawAnnotations } from "./edges";
+import { drawEdge, drawAnnotationMarkers, drawAnnotationStrip, annotationStripHeight } from "./edges";
 import { C, SANS } from "./shared";
 
 export * from "./shared";
@@ -35,8 +35,10 @@ export function drawDiagramDoc(ctx: CanvasRenderingContext2D, doc: DiagramDoc): 
   for (const e of doc.edges) drawEdge(ctx, e, nodes);
   // 4. nodes.
   for (const n of doc.nodes) if (n.type !== "group") drawNode(ctx, n, nodes);
-  // 5. annotations (callout + leader line).
-  drawAnnotations(ctx, doc, nodes);
+  // 5. marker annotation di node target (D176: catatan tampil saat HOVER
+  //    sebagai tooltip di tab Diagram; callout selalu-tampil dihapus —
+  //    PNG statis mendapat notes strip dari renderDiagramCanvas).
+  drawAnnotationMarkers(ctx, doc, nodes);
 }
 
 /** Chrome dokumen: title band + subtitle + footer + legend panel (v2).
@@ -54,9 +56,12 @@ function drawDocChrome(ctx: CanvasRenderingContext2D, doc: DiagramDoc): void {
     ctx.fillText(doc.subtitle, 24, 48);
   }
   if (v2 && doc.footer) {
+    // D176: footer di tengah lebar diagram (sejajar sumbu konten).
     ctx.fillStyle = C.dim;
     ctx.font = `10px ${SANS}`;
-    ctx.fillText(doc.footer, 24, doc.size.h - 10);
+    ctx.textAlign = "center";
+    ctx.fillText(doc.footer, doc.size.w / 2, doc.size.h - 10);
+    ctx.textAlign = "left";
   }
   if (v2 && doc.legend) drawLegend(ctx, doc);
 }
@@ -157,12 +162,18 @@ export async function prerenderDiagramAssets(doc: DiagramDoc): Promise<void> {
 
 /** Offscreen canvas utk export PNG: ukuran EXPORT BOUNDS (auto-expand bila
  *  konten melebihi size — spec 5.4: canvas bukan pemotong tak terlihat),
- *  bg gelap. */
+ *  bg gelap. D176: annotation (hover tooltip di viewer) dirender sebagai
+ *  NOTES STRIP di bawah diagram — PNG statis tidak punya hover, catatan
+ *  tidak boleh kepotong / menimpa konten. */
 export async function renderDiagramCanvas(doc: DiagramDoc, scale = 2): Promise<HTMLCanvasElement> {
   await prerenderDiagramAssets(doc);
   const b = diagramBounds(doc);
   const w = Math.max(doc.size.w, Math.round(b.x + b.w + 40));
-  const h = Math.max(doc.size.h, Math.round(b.y + b.h + 40));
+  // ukur tinggi strip annotation dulu (canvas ukur sebelum alokasi final).
+  const meas = document.createElement("canvas").getContext("2d");
+  const stripH = meas ? annotationStripHeight(meas, doc, w) : 0;
+  const bodyH = Math.max(doc.size.h, Math.round(b.y + b.h + 40));
+  const h = bodyH + stripH;
   const cv = document.createElement("canvas");
   cv.width = Math.max(1, Math.round(w * scale));
   cv.height = Math.max(1, Math.round(h * scale));
@@ -172,6 +183,10 @@ export async function renderDiagramCanvas(doc: DiagramDoc, scale = 2): Promise<H
   ctx.fillStyle = C.bg;
   ctx.fillRect(0, 0, w, h);
   drawDiagramDoc(ctx, doc);
+  if (stripH > 0) {
+    const nodes = new Map(doc.nodes.map((n) => [n.id, n]));
+    drawAnnotationStrip(ctx, doc, nodes, bodyH + 12, w);
+  }
   return cv;
 }
 

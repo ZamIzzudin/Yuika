@@ -82,7 +82,7 @@ const tableNode = z
     rows: z.array(z.array(z.string().max(LABEL_MAX)).min(1).max(8)).max(20),
   })
   .refine((t) => t.rows.every((r) => r.length === t.columns.length), {
-    message: "tiap baris harus punya jumlah sel = jumlah kolom",
+    message: "each row must have one cell per column",
   });
 
 /** D174: scatter butuh titik eksplisit (bukan series values). */
@@ -160,31 +160,31 @@ const chartNode = z
     const k = n.chartKind;
     const needsSeries = ["bar", "line", "area", "stacked-bar", "lollipop", "pie", "donut", "waterfall", "funnel"];
     if (needsSeries.includes(k) && !n.series) {
-      add.addIssue({ code: "custom", path: ["series"], message: `chartKind ${k} butuh series (values)` });
+      add.addIssue({ code: "custom", path: ["series"], message: `chartKind ${k} requires series (values)` });
     }
     if (k === "scatter" && !n.points) {
-      add.addIssue({ code: "custom", path: ["points"], message: "chartKind scatter butuh points [{x,y}]" });
+      add.addIssue({ code: "custom", path: ["points"], message: "chartKind scatter requires points [{x,y}]" });
     }
     if (k === "heatmap" && !n.matrix) {
-      add.addIssue({ code: "custom", path: ["matrix"], message: "chartKind heatmap butuh matrix {cols,rows,values}" });
+      add.addIssue({ code: "custom", path: ["matrix"], message: "chartKind heatmap requires matrix {cols,rows,values}" });
     }
     if (k === "bullet" && !n.bullet) {
-      add.addIssue({ code: "custom", path: ["bullet"], message: "chartKind bullet butuh bullet {value,target}" });
+      add.addIssue({ code: "custom", path: ["bullet"], message: "chartKind bullet requires bullet {value,target}" });
     }
     if ((k === "pie" || k === "donut" || k === "funnel" || k === "waterfall") && n.series && n.series.length > 1) {
-      add.addIssue({ code: "custom", path: ["series"], message: `chartKind ${k} hanya mendukung 1 series` });
+      add.addIssue({ code: "custom", path: ["series"], message: `chartKind ${k} supports only 1 series` });
     }
     if (n.matrix && (!n.matrix.rows || n.matrix.values.length !== n.matrix.rows.length)) {
-      add.addIssue({ code: "custom", path: ["matrix", "values"], message: "matrix.values harus sebaris dengan matrix.rows" });
+      add.addIssue({ code: "custom", path: ["matrix", "values"], message: "matrix.values must have as many rows as matrix.rows" });
     }
     if (n.matrix?.values.some((row) => row.length !== n.matrix?.cols.length)) {
-      add.addIssue({ code: "custom", path: ["matrix", "values"], message: "tiap baris values harus sepanjang matrix.cols" });
+      add.addIssue({ code: "custom", path: ["matrix", "values"], message: "each values row must be as long as matrix.cols" });
     }
     if (k === "waterfall" && n.series && n.series[0] && n.series[0].values.length < 2) {
-      add.addIssue({ code: "custom", path: ["series"], message: "waterfall butuh minimal 2 nilai (awal + delta)" });
+      add.addIssue({ code: "custom", path: ["series"], message: "waterfall needs at least 2 values (start + delta)" });
     }
     if (n.bullet?.max !== undefined && n.bullet.max < n.bullet.value) {
-      add.addIssue({ code: "custom", path: ["bullet", "max"], message: "bullet.max harus >= bullet.value" });
+      add.addIssue({ code: "custom", path: ["bullet", "max"], message: "bullet.max must be >= bullet.value" });
     }
   });
 
@@ -238,13 +238,13 @@ const timelineNode = z
               .max(6)
               .optional(),
           })
-          .refine((r) => r.end >= r.start, { message: "row.end harus >= row.start" }),
+          .refine((r) => r.end >= r.start, { message: "row.end must be >= row.start" }),
       )
       .min(1)
       .max(DIAGRAM_MAX_TIMELINE_ROWS),
   })
   .refine((t) => t.timeStart === undefined || t.timeEnd === undefined || t.timeEnd > t.timeStart, {
-    message: "timeEnd harus > timeStart",
+    message: "timeEnd must be > timeStart",
   });
 
 /** D174: group = kontainer semantik (swimlane/section/cluster) —
@@ -345,12 +345,12 @@ export const DiagramDoc = z
   .superRefine((doc, add) => {
     const ids = new Set<string>();
     for (const n of doc.nodes) {
-      if (ids.has(n.id)) add.addIssue({ code: "custom", path: ["nodes"], message: `id duplikat: ${n.id}` });
+      if (ids.has(n.id)) add.addIssue({ code: "custom", path: ["nodes"], message: `duplicate id: ${n.id}` });
       ids.add(n.id);
     }
     for (const e of doc.edges) {
-      if (!ids.has(e.from)) add.addIssue({ code: "custom", path: ["edges"], message: `edge.from tidak ada di nodes: ${e.from}` });
-      if (!ids.has(e.to)) add.addIssue({ code: "custom", path: ["edges"], message: `edge.to tidak ada di nodes: ${e.to}` });
+      if (!ids.has(e.from)) add.addIssue({ code: "custom", path: ["edges"], message: `edge.from not found in nodes: ${e.from}` });
+      if (!ids.has(e.to)) add.addIssue({ code: "custom", path: ["edges"], message: `edge.to not found in nodes: ${e.to}` });
       if (e.from === e.to) add.addIssue({ code: "custom", path: ["edges"], message: `edge self-loop: ${e.from}` });
     }
     // D174: layout manual (default) wajib x/y per node non-group; layout
@@ -362,7 +362,7 @@ export const DiagramDoc = z
           add.addIssue({
             code: "custom",
             path: ["nodes"],
-            message: `node ${n.id}: x/y wajib (hanya boleh absen bila doc.layout.algorithm otomatis)`,
+            message: `node ${n.id}: x/y required (only optional with an automatic doc.layout.algorithm)`,
           });
         }
       }
@@ -375,21 +375,21 @@ export const DiagramDoc = z
       for (const c of n.children) {
         const child = nodeById.get(c);
         if (!child) {
-          add.addIssue({ code: "custom", path: ["nodes"], message: `group ${n.id}: child tidak ada: ${c}` });
+          add.addIssue({ code: "custom", path: ["nodes"], message: `group ${n.id}: child not found: ${c}` });
           continue;
         }
         if (child.type === "group") {
-          add.addIssue({ code: "custom", path: ["nodes"], message: `group ${n.id}: child tidak boleh group: ${c}` });
+          add.addIssue({ code: "custom", path: ["nodes"], message: `group ${n.id}: child cannot be a group: ${c}` });
         }
         if (groupOf.has(c)) {
-          add.addIssue({ code: "custom", path: ["nodes"], message: `node ${c} masuk dua group: ${groupOf.get(c)}, ${n.id}` });
+          add.addIssue({ code: "custom", path: ["nodes"], message: `node ${c} belongs to two groups: ${groupOf.get(c)}, ${n.id}` });
         }
         groupOf.set(c, n.id);
       }
     }
     for (const a of doc.annotations ?? []) {
       if (a.target && !ids.has(a.target)) {
-        add.addIssue({ code: "custom", path: ["annotations"], message: `annotation.target tidak ada di nodes: ${a.target}` });
+        add.addIssue({ code: "custom", path: ["annotations"], message: `annotation.target not found in nodes: ${a.target}` });
       }
     }
   });

@@ -114,7 +114,7 @@ gutter; title band occupies the top ~64px.
 - `subtitle` — context line under the title ("Q4 2026, internal CRM").
 - `footer` — data source / unit note at the bottom.
 - `legend` — explains encodings: `{ title?, placement?, items: [{ label, color?, shape?, lineStyle?, note? }] }`. Required when multiple series or semantic colors are used.
-- `annotations` — callouts anchored to nodes: `[{ text, target?, kind: "note"|"warning"|"insight" }]`. Use for insight ("spike from campaign"), not decoration.
+- `annotations` — notes attached to nodes: `[{ text, target?, kind: "note"|"warning"|"insight" }]`. In the Diagram tab they appear as a small marker on the target node and open as a tooltip on hover; PNG export renders them as a NOTES strip below the diagram (they never overlap content or get clipped). Use them for insight ("spike from campaign"), not decoration.
 
 Titles carry the claim, not a label ("On-device TTS rising 3.4x", not
 "Report").

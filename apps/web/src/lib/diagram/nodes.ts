@@ -10,11 +10,39 @@ import { getAssetImage, loadAsset } from "../designAssets";
 
 type PositionedNode = Exclude<DiagramNode, { type: "group" }>;
 
+/** Kotak kartu + status dot SAJA (tanpa judul) — dipakai node yang
+ *  mengatur sendiri layout konten (text: block center, D176). */
+export function cardBase(
+  ctx: CanvasRenderingContext2D,
+  n: PositionedNode,
+  fill: string,
+): void {
+  const x = n.x ?? 0;
+  const y = n.y ?? 0;
+  const w = n.w ?? 0;
+  const h = n.h ?? 0;
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = C.cardStroke;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, Math.min(R, w / 2, h / 2));
+  ctx.fill();
+  ctx.stroke();
+  const status = "status" in n ? n.status : undefined;
+  if (status) {
+    ctx.fillStyle = STATUS_COLORS[status] ?? C.accent;
+    ctx.beginPath();
+    ctx.arc(x + w - 12, y + 12, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 /** Judul + subtitle + area konten dalam kartu + status dot. */
 export function cardChrome(
   ctx: CanvasRenderingContext2D,
   n: PositionedNode,
   fill: string,
+  opts: { titleFont?: string; titleGap?: number } = {},
 ): { tx: number; ty: number; tw: number } {
   const x = n.x ?? 0;
   const y = n.y ?? 0;
@@ -31,7 +59,7 @@ export function cardChrome(
   const title = "title" in n ? n.title : undefined;
   if (title) {
     ctx.fillStyle = C.text;
-    ctx.font = `600 14px ${SANS}`;
+    ctx.font = opts.titleFont ?? `600 14px ${SANS}`;
     const lines = wrapLines(ctx, title, w - PAD * 2, 2);
     for (const ln of lines) {
       ctx.fillText(ln, x + PAD, ty + 12);
@@ -49,7 +77,7 @@ export function cardChrome(
       ty += 14;
     }
   }
-  if (title || subtitle) ty += 4;
+  if (title || subtitle) ty += opts.titleGap ?? 4;
   // status dot pojok kanan-atas (setelah stroke supaya jelas).
   const status = "status" in n ? n.status : undefined;
   if (status) {
@@ -89,38 +117,88 @@ function drawContentNode(ctx: CanvasRenderingContext2D, n: PositionedNode): void
   const card = n.style !== "plain";
   switch (n.type) {
     case "text": {
-      const { tx, ty, tw } = cardChrome(ctx, n, card ? C.card : C.cardPlain);
+      // D176: konten dipusatkan VERTIKAL di kartu; judul lebih besar +
+      // jarak judul→teks lebih lega (dari feedback output nyata).
+      const x = n.x ?? 0;
+      const y = n.y ?? 0;
+      const w = n.w ?? 0;
+      const h = n.h ?? 0;
+      const card = n.style !== "plain";
+      cardBase(ctx, n, card ? C.card : C.cardPlain);
+      const tw = w - PAD * 2;
+      ctx.font = `600 15px ${SANS}`;
+      const titleLines = n.title ? wrapLines(ctx, n.title, tw, 2) : [];
+      ctx.font = `12.5px ${SANS}`;
+      const bodyLines = wrapLines(ctx, n.text, tw, 24);
+      const titleH = titleLines.length * 18;
+      const gap = titleLines.length > 0 ? 12 : 0;
+      const bodyH = bodyLines.length * 17;
+      let cy = y + Math.max(PAD, (h - (titleH + gap + bodyH)) / 2);
+      if (titleLines.length > 0) {
+        ctx.fillStyle = C.text;
+        ctx.font = `600 15px ${SANS}`;
+        let ly = cy + 14;
+        for (const ln of titleLines) {
+          ctx.fillText(ln, x + PAD, ly);
+          ly += 18;
+        }
+        cy += titleH + gap;
+      }
       ctx.fillStyle = C.text2;
       ctx.font = `12.5px ${SANS}`;
-      const bottom = (n.y ?? 0) + (n.h ?? 0);
-      const maxBody = Math.max(1, Math.floor((bottom - PAD - ty) / 17));
-      let ly = ty + 11;
-      for (const ln of wrapLines(ctx, n.text, tw, Math.min(24, maxBody))) {
-        ctx.fillText(ln, tx, ly);
+      let ly = cy + 12;
+      for (const ln of bodyLines) {
+        ctx.fillText(ln, x + PAD, ly);
         ly += 17;
       }
       break;
     }
     case "metric": {
-      const { tx, ty, tw } = cardChrome(ctx, n, card ? C.card : C.cardPlain);
-      ctx.fillStyle = C.text;
-      const fs = Math.min(40, Math.max(22, (n.h ?? 120) / 3));
-      ctx.font = `700 ${fs}px ${SANS}`;
-      ctx.fillText(n.value, tx, ty + fs);
-      let ox = tx + ctx.measureText(n.value).width + 10;
-      if (n.delta) {
-        ctx.fillStyle = n.delta.startsWith("-") ? C.text2 : C.accentSoft;
-        ctx.font = `600 13px ${SANS}`;
-        ctx.fillText(n.delta, ox, ty + fs - 2);
-        ox += ctx.measureText(n.delta).width;
-      }
-      if (n.label) {
+      // D176: stack VERTIKAL label → value → delta (delta tidak lagi
+      // menempel di samping value — mudah overflow); semua center.
+      const x = n.x ?? 0;
+      const y = n.y ?? 0;
+      const w = n.w ?? 0;
+      const h = n.h ?? 0;
+      const card = n.style !== "plain";
+      cardBase(ctx, n, card ? C.card : C.cardPlain);
+      const tw = w - PAD * 2;
+      const cx = x + w / 2;
+      ctx.font = `12px ${SANS}`;
+      const labelLines = n.label ? wrapLines(ctx, n.label, tw, 2) : [];
+      ctx.font = `600 12.5px ${SANS}`;
+      const deltaLines = n.delta ? wrapLines(ctx, n.delta, tw, 2) : [];
+      const labelH = labelLines.length * 15;
+      const deltaH = deltaLines.length * 15;
+      const fs = Math.min(40, Math.max(18, h - PAD * 2 - labelH - deltaH - 10));
+      const contentH = labelH + (labelH > 0 ? 5 : 0) + fs + (deltaH > 0 ? 6 : 0) + deltaH;
+      let cy = y + Math.max(PAD, (h - contentH) / 2);
+      if (labelLines.length > 0) {
         ctx.fillStyle = C.dim;
         ctx.font = `12px ${SANS}`;
-        for (const ln of wrapLines(ctx, n.label, Math.max(80, tw), 2)) {
-          ctx.fillText(ln, tx, ty + fs + 18);
+        ctx.textAlign = "center";
+        let ly = cy + 12;
+        for (const ln of labelLines) {
+          ctx.fillText(ln, cx, ly);
+          ly += 15;
+        }
+        cy += labelH + 5;
+      }
+      ctx.fillStyle = C.text;
+      ctx.font = `700 ${fs}px ${SANS}`;
+      ctx.textAlign = "center";
+      ctx.fillText(n.value, cx, cy + fs);
+      cy += fs + (deltaH > 0 ? 6 : 0);
+      if (deltaLines.length > 0) {
+        ctx.fillStyle = (n.delta ?? "").startsWith("-") ? C.neg : C.accentSoft;
+        ctx.font = `600 12.5px ${SANS}`;
+        let ly = cy + 12;
+        for (const ln of deltaLines) {
+          ctx.fillText(ln, cx, ly);
+          ly += 15;
         }
       }
+      ctx.textAlign = "left";
       break;
     }
     case "table": {

@@ -27,7 +27,8 @@ function nodeSizeDefaults(n: DiagramNode): { w: number; h: number } {
     case "image":
       return { w: 320, h: 220 };
     case "metric":
-      return { w: 220, h: 120 };
+      // D176: stack vertikal label→value→delta butuh tinggi lebih.
+      return { w: 240, h: 132 };
     case "code":
       return { w: 380, h: 200 };
     case "timeline":

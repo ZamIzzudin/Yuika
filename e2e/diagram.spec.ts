@@ -275,6 +275,19 @@ test("D174: v2 flow-lr + waterfall/timeline/legend + lint bar overlap", async ({
   await srcPanel.getByRole("button", { name: "Close source" }).click();
   await expect(srcPanel).toHaveCount(0);
 
+  // D176: annotation = hover TOOLTIP (bukan callout selalu-tampil yang
+  // bisa menimpa/kepotong). Kursor di tengah canvas = node chart bridge
+  // (fit memusatkan konten) → tooltip berisi teks annotation.
+  const cbx = await cv.boundingBox();
+  await page.mouse.move(cbx.x + cbx.width / 2, cbx.y + cbx.height / 2);
+  const tip = page.getByTestId("diagram-tooltip");
+  await expect(tip).toBeVisible();
+  await expect(tip).toContainText("INSIGHT");
+  await expect(tip).toContainText("pricing gain in enterprise tier");
+  // menjauh dari node ber-annotation → tooltip hilang.
+  await page.mouse.move(cbx.x + 12, cbx.y + 12);
+  await expect(tip).toHaveCount(0);
+
   await page.getByLabel("Diagram file").selectOption("reports/b-overlap.diagram.json");
   await expect(page.getByText(/Nodes overlap: a, b/)).toBeVisible({ timeout: 10_000 });
   // file invalid → tombol JSON tetap bisa (raw apa adanya, utk debug).

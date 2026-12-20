@@ -40,7 +40,7 @@ describe("diagram model v2 (D174)", () => {
     const bad = baseDoc({ version: 1, nodes: [{ id: "a", type: "text", w: 100, h: 50, text: "x" }] });
     const p = parseDiagramDoc(JSON.stringify(bad));
     expect(p.ok).toBe(false);
-    if (!p.ok) expect(p.errors.join()).toContain("x/y wajib");
+    if (!p.ok) expect(p.errors.join()).toContain("x/y required");
   });
 
   it("chartKind baru + fields semantik (unit/reference/showValues/axisLabels)", () => {
@@ -71,7 +71,7 @@ describe("diagram model v2 (D174)", () => {
       JSON.stringify(baseDoc({ nodes: [{ id: "s", type: "chart", chartKind: "scatter" }] })),
     );
     expect(noPts.ok).toBe(false);
-    if (!noPts.ok) expect(noPts.errors.join()).toContain("scatter butuh points");
+    if (!noPts.ok) expect(noPts.errors.join()).toContain("scatter requires points");
 
     const badMatrix = parseDiagramDoc(
       JSON.stringify(
@@ -163,7 +163,7 @@ describe("diagram model v2 (D174)", () => {
       ),
     );
     expect(double.ok).toBe(false);
-    if (!double.ok) expect(double.errors.join()).toContain("dua group");
+    if (!double.ok) expect(double.errors.join()).toContain("two groups");
 
     const nested = parseDiagramDoc(
       JSON.stringify(
@@ -177,7 +177,7 @@ describe("diagram model v2 (D174)", () => {
       ),
     );
     expect(nested.ok).toBe(false);
-    if (!nested.ok) expect(nested.errors.join()).toContain("child tidak boleh group");
+    if (!nested.ok) expect(nested.errors.join()).toContain("child cannot be a group");
   });
 
   it("edge v2: rel/routing/both/color/width; self-loop ditolak", () => {
@@ -232,8 +232,8 @@ describe("diagram layout (D174)", () => {
     ).doc;
     const prepared = prepareDiagramDoc(doc);
     const n = prepared.nodes[0]!;
-    expect(n.type === "metric" && n.w).toBe(220);
-    expect(n.type === "metric" && n.h).toBe(120);
+    expect(n.type === "metric" && n.w).toBe(240);
+    expect(n.type === "metric" && n.h).toBe(132);
     expect(n.type === "metric" && n.x).toBeGreaterThanOrEqual(40);
   });
 

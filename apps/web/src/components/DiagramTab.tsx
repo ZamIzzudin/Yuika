@@ -18,13 +18,14 @@ import {
   X,
 } from "@phosphor-icons/react";
 import type { FileNode } from "@yuika/contracts";
-import type { DiagramDoc } from "@yuika/core/diagram";
+import type { DiagramAnnotation, DiagramDoc } from "@yuika/core/diagram";
 import { parseDiagramDoc } from "@yuika/core/diagram";
 import { apiUrl, authFetch } from "@/lib/api";
 import { Button, EmptyState, Select } from "./ui";
 import { toastErr, toastOk } from "./ui/toast";
 import { drawDiagramDoc, diagramFit, exportDiagramPng } from "@/lib/diagram/render";
 import { diagramLint, prepareDiagramDoc } from "@yuika/core/diagram";
+import { ANN_STYLE, annotationsByTarget } from "@/lib/diagram/edges";
 import { useAssetNotify } from "@/lib/designAssets";
 
 interface Row {
@@ -66,6 +67,9 @@ export function DiagramTab({
   // adanya saat JSON invalid — membantu debug output persona).
   const [raw, setRaw] = useState<string | null>(null);
   const [showSrc, setShowSrc] = useState(false);
+  // D176: annotation node target = hover tooltip (marker digambar di
+  // canvas; pointer di atas node → daftar catatan muncul mengikuti kursor).
+  const [tip, setTip] = useState<{ x: number; y: number; id: string } | null>(null);
   const [parseError, setParseError] = useState<string[] | null>(null);
   const [view, setView] = useState<View | null>(null);
   const [size, setSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
@@ -77,6 +81,7 @@ export function DiagramTab({
   // dihasilkan persona; bar amber utk user, bukan error keras).
   const prepared = useMemo(() => (doc ? prepareDiagramDoc(doc) : null), [doc]);
   const issues = useMemo(() => (prepared ? diagramLint(prepared) : []), [prepared]);
+  const annByTarget = useMemo(() => (prepared ? annotationsByTarget(prepared) : new Map<string, DiagramAnnotation[]>()), [prepared]);
   const prettySrc = useMemo(() => {
     if (!raw) return "";
     try {
@@ -196,6 +201,47 @@ export function DiagramTab({
     drawDiagramDoc(ctx, prepared);
     ctx.restore();
   }, [prepared, view, size.w, size.h, assetTick]);
+
+  // D176: hover tooltip annotation — hit-test node ber-annotation di world
+  // coords (inverse transform view); tooltip React overlay (canvas tetap
+  // satu jalur render, overlay tidak ikut export PNG — export memakai
+  // notes strip).
+  useEffect(() => {
+    const cv = cvRef.current;
+    if (!cv || !prepared || !view) return;
+    const onHover = (e: MouseEvent) => {
+      if (dragRef.current) {
+        setTip(null);
+        return;
+      }
+      const rect = cv.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const wx = (mx - view.ox) / view.scale;
+      const wy = (my - view.oy) / view.scale;
+      let hit: string | null = null;
+      for (const n of prepared.nodes) {
+        if (!annByTarget.has(n.id)) continue;
+        const b = n.type === "group" ? null : n;
+        if (!b || b.x === undefined || b.y === undefined) continue;
+        const w = b.w ?? 0;
+        const h = b.h ?? 0;
+        if (wx >= b.x && wx <= b.x + w && wy >= b.y && wy <= b.y + h) {
+          hit = n.id;
+          break;
+        }
+      }
+      cv.style.cursor = hit ? "help" : "grab";
+      setTip(hit ? { x: mx, y: my, id: hit } : null);
+    };
+    const onLeave = () => setTip(null);
+    cv.addEventListener("mousemove", onHover);
+    cv.addEventListener("mouseleave", onLeave);
+    return () => {
+      cv.removeEventListener("mousemove", onHover);
+      cv.removeEventListener("mouseleave", onLeave);
+    };
+  }, [prepared, view, annByTarget]);
 
   // interaksi: wheel zoom ke kursor, drag pan, dblclick reset fit.
   useEffect(() => {
@@ -387,49 +433,79 @@ export function DiagramTab({
             : ""}
         </div>
       ) : null}
-      {showSrc && raw ? (
-        <div
-          data-testid="diagram-source"
-          className="flex min-h-0 flex-none flex-col border-t border-line bg-surface"
-        >
-          <div className="flex flex-none items-center gap-2 px-3 py-1.5">
-            <BracketsCurly size={13} aria-hidden className="flex-none text-muted" />
-            <span className="min-w-0 truncate font-mono text-caption text-dim" title={sel}>
-              {sel}
-            </span>
-            <div className="ml-auto flex flex-none items-center gap-1">
-              <Button variant="ghost" size="sm" onClick={() => void onCopySource()}>
-                Copy
-              </Button>
-              <Button variant="ghost" size="sm" onClick={onDownloadSource}>
-                <FileArrowDown size={14} /> Download
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm" className="!w-8 !px-0"
-                aria-label="Close source"
-                title="Close source panel"
-                onClick={() => setShowSrc(false)}
-              >
-                <X size={15} />
-              </Button>
+      <div className="flex min-h-0 flex-1">
+        <div ref={wrapRef} className="relative min-h-0 flex-1">
+          <canvas
+            ref={cvRef}
+            className="absolute inset-0 h-full w-full cursor-grab"
+            style={{ width: size.w || undefined, height: size.h || undefined }}
+            aria-label="Diagram preview (read only)"
+          />
+          {tip && annByTarget.get(tip.id) ? (
+            <div
+              data-testid="diagram-tooltip"
+              className="pointer-events-none absolute z-10 max-w-[320px] rounded-lg border border-line bg-surface p-2.5 shadow-xl"
+              style={{
+                left: Math.min(tip.x + 16, Math.max(8, size.w - 336)),
+                top: Math.max(8, tip.y - 60),
+              }}
+              role="tooltip"
+            >
+              {(annByTarget.get(tip.id) ?? []).map((a, i) => {
+                const st = ANN_STYLE[a.kind ?? "note"]!;
+                return (
+                  <div key={i} className="flex items-start gap-2 py-0.5">
+                    <span
+                      className="mt-0.5 flex-none text-[9px] font-bold uppercase tracking-wide"
+                      style={{ color: st.color }}
+                    >
+                      {st.tag}
+                    </span>
+                    <span className="min-w-0 text-[11px] leading-snug text-secondary">{a.text}</span>
+                  </div>
+                );
+              })}
             </div>
-          </div>
-          <pre
-            className="max-h-56 flex-1 overflow-auto px-3 pb-2 font-mono text-caption leading-relaxed text-secondary"
-            aria-label="Diagram JSON source"
-          >
-            {prettySrc}
-          </pre>
+          ) : null}
         </div>
-      ) : null}
-      <div ref={wrapRef} className="relative min-h-0 flex-1">
-        <canvas
-          ref={cvRef}
-          className="absolute inset-0 h-full w-full cursor-grab"
-          style={{ width: size.w || undefined, height: size.h || undefined }}
-          aria-label="Diagram preview (read only)"
-        />
+        {/* D176: source JSON sebagai SIDE SHEET kanan (panjang ke bawah,
+            scroll vertikal) — bukan panel bawah yang memakan tinggi. */}
+        {showSrc && raw ? (
+          <aside
+            data-testid="diagram-source"
+            aria-label="Diagram JSON source"
+            className="flex min-h-0 w-[38%] min-w-[300px] max-w-[560px] flex-none flex-col border-l border-line bg-surface"
+          >
+            <div className="flex flex-none items-center gap-2 border-b border-line px-3 py-1.5">
+              <BracketsCurly size={13} aria-hidden className="flex-none text-muted" />
+              <span className="min-w-0 truncate font-mono text-caption text-dim" title={sel}>
+                {sel}
+              </span>
+              <div className="ml-auto flex flex-none items-center gap-1">
+                <Button variant="ghost" size="sm" onClick={() => void onCopySource()}>
+                  Copy
+                </Button>
+                <Button variant="ghost" size="sm" onClick={onDownloadSource}>
+                  <FileArrowDown size={14} /> Download
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm" className="!w-8 !px-0"
+                  aria-label="Close source"
+                  title="Close source panel"
+                  onClick={() => setShowSrc(false)}
+                >
+                  <X size={15} />
+                </Button>
+              </div>
+            </div>
+            <pre
+              className="min-h-0 flex-1 overflow-auto whitespace-pre px-3 py-2 font-mono text-caption leading-relaxed text-secondary"
+            >
+              {prettySrc}
+            </pre>
+          </aside>
+        ) : null}
       </div>
     </div>
   );
