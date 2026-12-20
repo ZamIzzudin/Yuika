@@ -1,0 +1,600 @@
+// @yuika/sculpt, D173: parser DSL `.sculpt` (line-statement grammar).
+// Grammar (per baris; '#' di awal baris/inline = komentar; indentasi bebas):
+//   scene "Title"
+//   render w=960 h=720 bg="#f4f6f8" az=35 el=18 gap=0.1   (bare options)
+//   part NAME = term (+ | - | * term)*        # boolean inline
+//     + term                                   # continuation baris baru
+//     mat color="#cfd4da" metal=0.7 rough=0.3 emissive="#000000" alpha=1 name="steel"
+//     pivot 0 0.6 0                            (atau x=.. y=.. z=..)
+//     parent otherPart | none
+//   term := primOrRef(args) (. op(args))*     # expression pakai kurung
+// Semua pesan error ENGLISH (dibaca persona). Grammar DIREKA SENDIRI
+// (clean-room): pipe-DSL hanya referensi konseptual, sintaks & naming Yuika.
+import {
+  type ArgValue,
+  type ExprNode,
+  type MatAttr,
+  type ParseIssue,
+  type ParseResult,
+  type Pt2,
+  PRIMITIVES,
+  RESERVED_KEYWORDS,
+  TERM_OPS,
+  type TermNode,
+  type Vec3,
+} from "./model.js";
+
+type TokType = "ident" | "number" | "color" | "string" | "punct";
+interface Tok {
+  type: TokType;
+  value: string;
+}
+
+const PUNCT = new Set(["(", ")", ",", "=", ".", "+", "-", "*", "[", "]"]);
+const BOOL_OPS = new Set(["+", "-", "*"]);
+
+function tokenize(line: string, lineNo: number): Tok[] | { error: string } {
+  const toks: Tok[] = [];
+  let i = 0;
+  const s = line;
+  while (i < s.length) {
+    const ch = s[i];
+    if (ch === undefined) break;
+    if (ch === " " || ch === "\t" || ch === "\r") {
+      i++;
+      continue;
+    }
+    if (ch === "#") break; // sisa '#' inline = komentar (warna sudah diganti scanColors)
+    if (ch === '"') {
+      let j = i + 1;
+      while (j < s.length && s[j] !== '"') j++;
+      if (s[j] === undefined) return { error: `unterminated string (missing closing ")` };
+      toks.push({ type: "string", value: s.slice(i + 1, j) });
+      i = j + 1;
+      continue;
+    }
+    if (/[A-Za-z_]/.test(ch)) {
+      let j = i;
+      while (j < s.length && /[A-Za-z0-9_]/.test(s[j] ?? "")) j++;
+      toks.push({ type: "ident", value: s.slice(i, j) });
+      i = j;
+      continue;
+    }
+    if (/[0-9]/.test(ch) || ((ch === "-" || ch === "+" || ch === ".") && /[0-9]/.test(s[i + 1] ?? ""))) {
+      let j = i;
+      if (s[j] === "-" || s[j] === "+") j++;
+      while (j < s.length && /[0-9]/.test(s[j] ?? "")) j++;
+      if (s[j] === ".") {
+        j++;
+        while (j < s.length && /[0-9]/.test(s[j] ?? "")) j++;
+      }
+      if (s[j] === "e" || s[j] === "E") {
+        let k = j + 1;
+        if (s[k] === "-" || s[k] === "+") k++;
+        if (/[0-9]/.test(s[k] ?? "")) {
+          j = k;
+          while (j < s.length && /[0-9]/.test(s[j] ?? "")) j++;
+        }
+      }
+      toks.push({ type: "number", value: s.slice(i, j) });
+      i = j;
+      continue;
+    }
+    if (PUNCT.has(ch)) {
+      toks.push({ type: "punct", value: ch });
+      i++;
+      continue;
+    }
+    return { error: `unexpected character "${ch}"` };
+  }
+  return toks;
+}
+
+/** Pre-pass: ganti token `#hex` menjadi tok color (ident '#' tidak muncul
+ *  karena tokenizer skip '#' — kita scan manual token setelah '=' / '(' ,
+ *  yang berbentuk "ident hex penuh" seperti cfd4da). Sederhana & deterministik:
+ *  warna SELALU ditulis `color=#cfd4da` / `emissive=#000` / `bg=#f4f6f8`. */
+function scanColors(line: string): string {
+  return line.replace(/=\s*#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})\b/g, (_m, hex) => `=__COLOR_${hex}__`);
+}
+
+interface ParserState {
+  toks: Tok[];
+  pos: number;
+}
+
+function peek(st: ParserState): Tok | undefined {
+  return st.toks[st.pos];
+}
+function next(st: ParserState): Tok | undefined {
+  return st.toks[st.pos++];
+}
+
+function parseValue(st: ParserState, lineNo: number): { value?: ArgValue; error?: string } {
+  const t = next(st);
+  if (!t) return { error: "expected a value" };
+  if (t.type === "number") {
+    const n = Number(t.value);
+    if (!Number.isFinite(n)) return { error: `invalid number "${t.value}"` };
+    return { value: n };
+  }
+  if (t.type === "color") return { value: t.value };
+  if (t.type === "string") return { value: t.value };
+  if (t.type === "ident") {
+    if (t.value === "true") return { value: true };
+    if (t.value === "false") return { value: false };
+    if (t.value === "none") return { value: null };
+    return { value: t.value }; // bareword: face / axis / nama part utk on()
+  }
+  if (t.type === "punct" && t.value === "[") {
+    const pts: Pt2[] = [];
+    for (;;) {
+      const t2 = peek(st);
+      if (!t2) return { error: "unterminated point list (missing ])" };
+      if (t2.type === "punct" && t2.value === "]") {
+        next(st);
+        break;
+      }
+      if (t2.type === "punct" && t2.value === ",") {
+        next(st);
+        continue;
+      }
+      if (!(t2.type === "punct" && t2.value === "[")) {
+        return { error: "point list must be [[x, y], [x, y], ...]" };
+      }
+      next(st);
+      const a = next(st);
+      if (a?.type !== "number") return { error: "point list must be [[x, y], ...] with numbers" };
+      const comma = next(st);
+      if (!(comma?.type === "punct" && comma.value === ",")) {
+        return { error: "point must be exactly two numbers [x, y]" };
+      }
+      const b = next(st);
+      if (b?.type !== "number") return { error: "point must be exactly two numbers [x, y]" };
+      const close = next(st);
+      if (!(close?.type === "punct" && close.value === "]")) {
+        return { error: "point must be exactly two numbers [x, y]" };
+      }
+      pts.push([Number(a.value), Number(b.value)]);
+    }
+    if (pts.length === 0) return { error: "point list must not be empty" };
+    return { value: pts };
+  }
+  return { error: `expected a value, got "${t.value}"` };
+}
+
+function parseArgs(st: ParserState, lineNo: number): { args?: Record<string, ArgValue>; error?: string } {
+  const t = next(st);
+  if (!(t?.type === "punct" && t.value === "(")) return { error: `expected "(" after name (got ${t ? `"${t.value}"` : "end of line"})` };
+  const args: Record<string, ArgValue> = {};
+  const positional: ArgValue[] = [];
+  let named = false;
+  for (;;) {
+    const t2 = peek(st);
+    if (!t2) return { error: 'missing ")"' };
+    if (t2.type === "punct" && t2.value === ")") {
+      next(st);
+      break;
+    }
+    if (t2.type === "punct" && t2.value === ",") {
+      next(st);
+      continue;
+    }
+    // named?
+    if (t2.type === "ident" && st.toks[st.pos + 1]?.type === "punct" && st.toks[st.pos + 1]?.value === "=") {
+      named = true;
+      const name = t2.value;
+      next(st);
+      next(st); // '='
+      const v = parseValue(st, lineNo);
+      if (v.error) return { error: v.error };
+      if (args[name] !== undefined) return { error: `duplicate argument "${name}"` };
+      args[name] = v.value as ArgValue;
+      continue;
+    }
+    if (named) return { error: "positional argument cannot follow a named argument" };
+    const v = parseValue(st, lineNo);
+    if (v.error) return { error: v.error };
+    positional.push(v.value as ArgValue);
+  }
+  // positional → key a, b, c... (urutan deklaratif per op/primitive)
+  const keys = ["a", "b", "c", "d", "e", "f"];
+  for (let i = 0; i < positional.length; i++) {
+    const k = keys[i];
+    if (!k) return { error: "too many positional arguments (max 6)" };
+    args[k] = positional[i] as ArgValue;
+  }
+  return { args };
+}
+
+/** Statement bare-args (mat/pivot/render): `name=value` dipisah spasi;
+ *  pivot juga menerima posisi murni `pivot 0 0.6 0` (→ slot a, b, c). */
+function parseBareArgs(st: ParserState, lineNo: number): { args?: Record<string, ArgValue>; error?: string } {
+  const args: Record<string, ArgValue> = {};
+  const positional: ArgValue[] = [];
+  const keys = ["a", "b", "c", "d", "e", "f"];
+  for (;;) {
+    const t = peek(st);
+    if (!t) break;
+    if (t.type === "ident" && st.toks[st.pos + 1]?.type === "punct" && st.toks[st.pos + 1]?.value === "=") {
+      const name = t.value;
+      next(st);
+      next(st);
+      const v = parseValue(st, lineNo);
+      if (v.error) return { error: v.error };
+      if (args[name] !== undefined) return { error: `duplicate option "${name}"` };
+      args[name] = v.value as ArgValue;
+      continue;
+    }
+    const v = parseValue(st, lineNo);
+    if (v.error) return { error: v.error };
+    positional.push(v.value as ArgValue);
+  }
+  const hadNamed = Object.keys(args).length > 0;
+  for (let i = 0; i < positional.length; i++) {
+    const k = keys[i];
+    if (!k) return { error: "too many positional values (max 6)" };
+    if (hadNamed) return { error: "positional values cannot follow named options" };
+    args[k] = positional[i] as ArgValue;
+  }
+  return { args };
+}
+
+function parseTerm(st: ParserState, lineNo: number): { term?: TermNode; error?: string } {
+  const head = next(st);
+  if (head?.type !== "ident") return { error: `expected a primitive or part reference (got ${head ? `"${head.value}"` : "nothing"})` };
+  if ((RESERVED_KEYWORDS as readonly string[]).includes(head.value)) {
+    return { error: `"${head.value}" is planned for a future version and not yet available` };
+  }
+  const isPrim = (PRIMITIVES as readonly string[]).includes(head.value);
+  // primitif: prim(args); referensi part: TANPA kurung, langsung postfix.
+  let args: Record<string, ArgValue> = {};
+  if (isPrim) {
+    const a = parseArgs(st, lineNo);
+    if (a.error) return { error: a.error };
+    args = a.args ?? {};
+  } else {
+    const t = peek(st);
+    if (t?.type === "punct" && t.value === "(") {
+      return { error: `part reference "${head.value}" takes no parentheses — use it directly, e.g. ${head.value}.move(0, 1, 0)` };
+    }
+  }
+  const term: TermNode = {
+    head: isPrim
+      ? { kind: "prim", prim: head.value, args, line: lineNo }
+      : { kind: "ref", name: head.value, line: lineNo },
+    ops: [],
+  };
+  // postfix: . op(args)
+  for (;;) {
+    const t = peek(st);
+    if (!(t?.type === "punct" && t.value === ".")) break;
+    next(st);
+    const opName = next(st);
+    if (opName?.type !== "ident") return { error: `expected an operation name after "."` };
+    if ((RESERVED_KEYWORDS as readonly string[]).includes(opName.value)) {
+      return { error: `"${opName.value}" is planned for a future version and not yet available` };
+    }
+    if (!(TERM_OPS as readonly string[]).includes(opName.value)) {
+      return { error: `unknown operation ".${opName.value}" (available: ${TERM_OPS.join(", ")})` };
+    }
+    const oa = parseArgs(st, lineNo);
+    if (oa.error) return { error: `.${opName.value}(): ${oa.error}` };
+    term.ops.push({ op: opName.value, args: oa.args ?? {}, line: lineNo });
+  }
+  return { term };
+}
+
+function parseExprRest(st: ParserState, lineNo: number): { rest?: ExprNode["rest"]; error?: string } {
+  const rest: ExprNode["rest"] = [];
+  for (;;) {
+    const t = peek(st);
+    if (t?.type === "punct" && BOOL_OPS.has(t.value)) {
+      next(st);
+      const r = parseTerm(st, lineNo);
+      if (r.error) return { error: r.error };
+      rest.push({ op: t.value as "+" | "-" | "*", term: r.term as TermNode });
+      continue;
+    }
+    break;
+  }
+  return { rest };
+}
+
+function numArg(args: Record<string, ArgValue>, key: string, pos: number, def: number): number | { error: string } {
+  const __slot = ["a", "b", "c", "d", "e", "f"][pos] ?? "z";
+  const v = args[key] ?? args[__slot];
+  if (v === undefined) return def;
+  if (typeof v !== "number") return { error: `"${key}" must be a number` };
+  return v;
+}
+
+export function parseSculpt(source: string): ParseResult {
+  const issues: ParseIssue[] = [];
+  const lines = source.split(/\r?\n/);
+  let title: string | undefined;
+  const render: Record<string, ArgValue> = {};
+  const parts: {
+    name: string;
+    line: number;
+    expr?: ExprNode;
+    mat?: MatAttr;
+    pivot?: Vec3;
+    parent?: string;
+  }[] = [];
+  let current: (typeof parts)[number] | undefined;
+
+  lines.forEach((rawLine, idx) => {
+    const lineNo = idx + 1;
+    if (rawLine.trim() === "" || rawLine.trim().startsWith("#")) return;
+    const line = scanColors(rawLine).trim();
+    const t = tokenize(line, lineNo);
+    if ("error" in t) {
+      issues.push({ line: lineNo, message: t.error });
+      return;
+    }
+    // ubah pseudo-token __COLOR_hex__ → color
+    const toks: Tok[] = t.map((tok) => {
+      if (tok.type === "ident" && /^__COLOR_[0-9a-fA-F]{3,6}__$/.test(tok.value)) {
+        return { type: "color" as TokType, value: `#${tok.value.slice(8, -2)}` };
+      }
+      return tok;
+    });
+    const st: ParserState = { toks, pos: 0 };
+    const first = next(st);
+    if (!first) {
+      issues.push({ line: lineNo, message: "expected a statement, got an empty line" });
+      return;
+    }
+    // continuation boolean (+/-/*) di awal baris — dicek SEBELUM syarat ident.
+    if (first.type === "punct" && BOOL_OPS.has(first.value)) {
+      if (!current?.expr) {
+        issues.push({ line: lineNo, message: `"${first.value}" continues a shape expression, but no part is open` });
+        return;
+      }
+      const r = parseTerm(st, lineNo);
+      if (r.error) {
+        issues.push({ line: lineNo, message: r.error });
+        return;
+      }
+      current.expr.rest.push({ op: first.value as "+" | "-" | "*", term: r.term as TermNode });
+      return;
+    }
+    if (first.type !== "ident") {
+      issues.push({
+        line: lineNo,
+        message: `expected a statement (part / scene / render / mat / pivot / parent), got "${first.value}"`,
+      });
+      return;
+    }
+    const kw = first.value;
+    if (kw === "scene") {
+      const v = next(st);
+      if (v?.type !== "string") {
+        issues.push({ line: lineNo, message: `scene expects a quoted title, e.g. scene "Orin Bot"` });
+        return;
+      }
+      title = v.value;
+      return;
+    }
+    if (kw === "render") {
+      const a = parseBareArgs(st, lineNo);
+      if (a.error) {
+        issues.push({ line: lineNo, message: `render: ${a.error}` });
+        return;
+      }
+      for (const [k, v] of Object.entries(a.args ?? {})) {
+        if (!["w", "h", "bg", "az", "el", "gap"].includes(k)) {
+          issues.push({
+            line: lineNo,
+            message: `unknown render option "${k}" (available: w, h, bg, az, el, gap)`,
+          });
+          continue;
+        }
+        if (k === "bg" ? typeof v !== "string" : typeof v !== "number") {
+          issues.push({ line: lineNo, message: `render "${k}" must be ${k === "bg" ? "a #rrggbb color" : "a number"}` });
+          continue;
+        }
+        render[k] = v;
+      }
+      return;
+    }
+    if (kw === "part") {
+      const name = next(st);
+      if (name?.type !== "ident") {
+        issues.push({ line: lineNo, message: `part expects a name (letters, digits, underscore), e.g. part body = ...` });
+        return;
+      }
+      const eq = next(st);
+      if (!(eq?.type === "punct" && eq.value === "=")) {
+        issues.push({ line: lineNo, message: `part "${name.value}" must be followed by "=" and a shape expression` });
+        return;
+      }
+      const term = parseTerm(st, lineNo);
+      if (term.error) {
+        issues.push({ line: lineNo, message: term.error });
+        return;
+      }
+      const rest = parseExprRest(st, lineNo);
+      if (rest.error) {
+        issues.push({ line: lineNo, message: rest.error });
+        return;
+      }
+      current = { name: name.value, line: lineNo, expr: { first: term.term as TermNode, rest: rest.rest ?? [] } };
+      parts.push(current);
+      return;
+    }
+    if (kw === "mat") {
+      if (!current) {
+        issues.push({ line: lineNo, message: `"mat" appears before any "part" statement` });
+        return;
+      }
+      const a = parseBareArgs(st, lineNo);
+      if (a.error) {
+        issues.push({ line: lineNo, message: `mat: ${a.error}` });
+        return;
+      }
+      const m: MatAttr = {};
+      const args = a.args ?? {};
+      for (const [k, v] of Object.entries(args)) {
+        if (k === "color" || k === "emissive") {
+          if (typeof v !== "string") {
+            issues.push({ line: lineNo, message: `mat "${k}" must be a #rrggbb color` });
+            continue;
+          }
+          (m as Record<string, unknown>)[k] = v;
+        } else if (k === "metal" || k === "rough" || k === "alpha") {
+          if (typeof v !== "number") {
+            issues.push({ line: lineNo, message: `mat "${k}" must be a number` });
+            continue;
+          }
+          (m as Record<string, unknown>)[k] = v;
+        } else if (k === "name") {
+          if (typeof v !== "string") {
+            issues.push({ line: lineNo, message: `mat "name" must be a quoted string` });
+            continue;
+          }
+          m.name = v;
+        } else {
+          issues.push({
+            line: lineNo,
+            message: `unknown mat option "${k}" (available: color, metal, rough, emissive, alpha, name)`,
+          });
+        }
+      }
+      current.mat = m;
+      return;
+    }
+    if (kw === "pivot") {
+      if (!current) {
+        issues.push({ line: lineNo, message: `"pivot" appears before any "part" statement` });
+        return;
+      }
+      const pb = parseBareArgs(st, lineNo);
+      if (pb.error) {
+        issues.push({ line: lineNo, message: `pivot: ${pb.error}` });
+        return;
+      }
+      const args = pb.args ?? {};
+      const x = numArg(args, "x", 0, 0);
+      const y = numArg(args, "y", 1, 0);
+      const z = numArg(args, "z", 2, 0);
+      if (typeof x === "object") {
+        issues.push({ line: lineNo, message: `pivot x: ${x.error}` });
+        return;
+      }
+      if (typeof y === "object") {
+        issues.push({ line: lineNo, message: `pivot y: ${y.error}` });
+        return;
+      }
+      if (typeof z === "object") {
+        issues.push({ line: lineNo, message: `pivot z: ${z.error}` });
+        return;
+      }
+      current.pivot = [x, y, z];
+      return;
+    }
+    if (kw === "parent") {
+      if (!current) {
+        issues.push({ line: lineNo, message: `"parent" appears before any "part" statement` });
+        return;
+      }
+      const p = next(st);
+      if (p?.type === "ident" && p.value === "none") {
+        current.parent = undefined;
+        return;
+      }
+      if (p?.type !== "ident") {
+        issues.push({ line: lineNo, message: `parent expects a part name or "none"` });
+        return;
+      }
+      current.parent = p.value;
+      return;
+    }
+    if ((RESERVED_KEYWORDS as readonly string[]).includes(kw)) {
+      issues.push({ line: lineNo, message: `"${kw}" is planned for a future version and not yet available` });
+      return;
+    }
+    issues.push({
+      line: lineNo,
+      message: `unknown statement "${kw}" (expected part / scene / render / mat / pivot / parent)`,
+    });
+  });
+
+  // semantic validation
+  const names = new Set<string>();
+  for (const p of parts) {
+    if (names.has(p.name)) {
+      issues.push({ line: p.line, message: `duplicate part name "${p.name}"` });
+    }
+    names.add(p.name);
+  }
+  const seen = new Set<string>();
+  for (const p of parts) {
+    seen.add(p.name);
+    const refs: string[] = [];
+    for (const term of [p.expr?.first, ...(p.expr?.rest.map((r) => r.term) ?? [])]) {
+      if (!term) continue;
+      if (term.head.kind === "ref") refs.push(term.head.name);
+      for (const op of term.ops) {
+        if (op.op === "on") {
+          const ref = op.args.ref ?? op.args.a;
+          if (typeof ref === "string") refs.push(ref);
+        }
+      }
+    }
+    for (const ref of refs) {
+      if (!names.has(ref)) {
+        issues.push({ line: p.line, message: `part "${ref}" is not defined anywhere in this file` });
+      } else if (!seen.has(ref)) {
+        issues.push({ line: p.line, message: `part "${ref}" is used before it is defined — parts evaluate top to bottom` });
+      }
+    }
+    if (p.parent && !names.has(p.parent)) {
+      issues.push({ line: p.line, message: `parent part "${p.parent}" is not defined in this file` });
+    }
+    if (p.parent === p.name) {
+      issues.push({ line: p.line, message: `part "${p.name}" cannot be its own parent` });
+    }
+  }
+  // parent chain: tak boleh siklus (a→b→a) — glTF node graph harus DAG.
+  const parentOf = new Map<string, string | undefined>();
+  for (const p of parts) parentOf.set(p.name, p.parent);
+  for (const p of parts) {
+    const chain = new Set<string>();
+    let cur: string | undefined = p.name;
+    while (cur !== undefined) {
+      if (chain.has(cur)) {
+        issues.push({
+          line: p.line,
+          message: `part hierarchy has a cycle through "${cur}" — parents must form a tree`,
+        });
+        break;
+      }
+      chain.add(cur);
+      cur = parentOf.get(cur);
+    }
+  }
+  if (parts.length === 0) {
+    issues.push({ line: 1, message: "no parts defined — add at least one, e.g. part body = box(1, 1, 1)" });
+  }
+
+  if (issues.length > 0 || !parts.every((p) => p.expr)) return { issues };
+  return {
+    doc: {
+      format: "yui-sculpt",
+      version: 1,
+      title,
+      render,
+      parts: parts.map((p) => ({
+        name: p.name,
+        expr: p.expr as ExprNode,
+        mat: p.mat,
+        pivot: p.pivot,
+        parent: p.parent,
+        line: p.line,
+      })),
+    },
+    issues,
+  };
+}

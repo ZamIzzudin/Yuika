@@ -1749,3 +1749,16 @@ jadi fallback (pesan menyebut kuota terpakai). iterCap env live.
 env.ts +YUI_BUDGET_AUTO_CONT; .env.example di-update. Test loop +3
 (sukses/kuota-habis/opt-out) 20/20; core 653 unit + 44 integration;
 e2e smoke+chat-slash 3/3; turbo 12/12; boundary 9; lint root EXIT=0.
+
+### Batch D173 - Sculpt Studio v1 (rewrite clean-room in-process) (2026-12-20)
+
+User menolak pendekatan engine eksternal (GPL + beban arsitektur +
+roadmap Sculta) dan minta fitur di luar Sculta (rigging/texture/
+lighting): rewrite penuh ala preseden Design Studio. Package baru
+@yuika/sculpt: DSL .sculpt (grammar Yuika sendiri) → eval manifold-
+3d (Apache-2.0, in-process, deterministik) → GLB + PNG studio +
+facts. Tools asset3d_eval/inspect/render (tanpa spawn; zero-GPU;
+jalan di sandbox/CI). Skill sculpt-studio + wiring designer.
+Test kernel nyata: 26 package + 10 core; e2e chat-slash fix order
+(diagram-maker tetap bundled pertama). Rencana lama npx-sculta di
+PLAN-DIAGRAM-3D.md di-rewrite (lisensi permissive, tangga TIER).

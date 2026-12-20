@@ -1,0 +1,179 @@
+// @yuika/sculpt, D173: penulis GLB (glTF 2.0 binary) minimal & deterministik.
+// Satu node per part (hierarki parent), satu mesh+material per part,
+// POSITION float32 + indeks uint32. PBR factors (baseColor/metallic/
+// roughness/emissive). Y-UP meter native glTF — koordinat evaluator dipakai
+// apa adanya. Byte output stabil: urutan field fix, tanpa timestamp.
+import { type PartResult } from "./eval.js";
+
+interface GlbNode {
+  name: string;
+  mesh: number;
+  children?: number[];
+  /** transient: nama parent, di-resolve ke children[] lalu dihapus. */
+  parent?: string;
+}
+
+function vec3minmax(positions: Float32Array): { min: number[]; max: number[] } {
+  const min = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY];
+  const max = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  for (let i = 0; i + 2 < positions.length; i += 3) {
+    for (let k = 0; k < 3; k++) {
+      const v = positions[i + k] ?? 0;
+      if (v < (min[k] ?? 0)) min[k] = v;
+      if (v > (max[k] ?? 0)) max[k] = v;
+    }
+  }
+  return { min, max };
+}
+
+function pad4(n: number): number {
+  return (n + 3) & ~3;
+}
+
+/** Tulis GLB dari hasil eval. Deterministik: input sama → byte sama. */
+export function writeGlb(parts: PartResult[], title?: string): Uint8Array {
+  const json: Record<string, unknown> = {
+    asset: { version: "2.0", generator: "yuika-sculpt 1.0" },
+    scene: 0,
+    scenes: [{ name: title ?? "scene", nodes: [] as number[] }],
+    nodes: [] as GlbNode[],
+    meshes: [],
+    materials: [],
+    accessors: [],
+    bufferViews: [],
+    buffers: [],
+  };
+  const bin: number[] = [];
+
+  const addBufferView = (byteLength: number, target: number): number => {
+    const byteOffset = bin.length;
+    for (let i = 0; i < byteLength; i++) bin.push(0);
+    const idx = (json.bufferViews as unknown[]).length;
+    (json.bufferViews as unknown[]).push({ buffer: 0, byteOffset, byteLength, target });
+    return idx;
+  };
+
+  const rootIndices: number[] = [];
+  const nodeIndexByName = new Map<string, number>();
+
+  // node per part; parent → children di-resolve setelah semua index ada.
+  const pendingChildren: { parent: number; child: number }[] = [];
+  for (const part of parts) {
+    const meshIndex = (json.meshes as unknown[]).length;
+    // accessor POSITION
+    const posView = addBufferView(part.positions.length * 4, 34962);
+    const { min, max } = vec3minmax(part.positions);
+    const posAccessor = (json.accessors as unknown[]).length;
+    (json.accessors as unknown[]).push({
+      bufferView: posView,
+      componentType: 5126,
+      count: part.positions.length / 3,
+      type: "VEC3",
+      min,
+      max,
+    });
+    // accessor indices
+    const idxView = addBufferView(part.indices.length * 4, 34963);
+    const idxAccessor = (json.accessors as unknown[]).length;
+    (json.accessors as unknown[]).push({
+      bufferView: idxView,
+      componentType: 5125,
+      count: part.indices.length,
+      type: "SCALAR",
+    });
+    (json.meshes as unknown[]).push({
+      name: part.name,
+      primitives: [{ attributes: { POSITION: posAccessor }, indices: idxAccessor, material: (json.materials as unknown[]).length }],
+    });
+    // material (PBR factors)
+    const mat = part.mat;
+    const material: Record<string, unknown> = {
+      name: mat.name ?? part.name,
+      pbrMetallicRoughness: {
+        baseColorFactor: [mat.color[0], mat.color[1], mat.color[2], mat.alpha],
+        metallicFactor: mat.metal,
+        roughnessFactor: mat.rough,
+      },
+      emissiveFactor: [mat.emissive[0], mat.emissive[1], mat.emissive[2]],
+    };
+    if (mat.alpha < 1) material.alphaMode = "BLEND";
+    (json.materials as unknown[]).push(material);
+    // node
+    const nodeIndex = (json.nodes as unknown[]).length;
+    (json.nodes as GlbNode[]).push({ name: part.name, mesh: meshIndex });
+    nodeIndexByName.set(part.name, nodeIndex);
+    if (part.parent) {
+      pendingChildren.push({ parent: nodeIndex, child: -1 }); // child diisi belakangan (lihat bawah)
+      // placeholder: tandai untuk resolusi — kita simpel: simpan parent name
+      (json.nodes as GlbNode[])[nodeIndex]!.parent = part.parent;
+    } else {
+      rootIndices.push(nodeIndex);
+    }
+  }
+
+  // resolve hierarki: glTF node pakai children[] di parent; kita punya nama.
+  // Pendekatan sederhana & valid: node anak diberi matrix identitas + parent
+  // dipromosikan children. (Transformasi semua sudah baked di vertex.)
+  const nodes = json.nodes as GlbNode[];
+  const byName = new Map<string, number>();
+  nodes.forEach((n, i) => {
+    byName.set(n.name, i);
+  });
+  for (const n of nodes) {
+    const parentName = (n as GlbNode & { parent?: string }).parent;
+    if (parentName === undefined) continue;
+    const parentIdx = byName.get(parentName);
+    if (parentIdx === undefined) continue; // parser sudah menolak parent tak dikenal
+    const parent = nodes[parentIdx];
+    if (!parent) continue;
+    (parent.children as number[] | undefined) ??= [];
+    parent.children?.push(byName.get(n.name) as number);
+    delete (n as GlbNode & { parent?: string }).parent;
+  }
+  (json.scenes as { nodes: number[] }[])[0]!.nodes = rootIndices;
+
+  // binary: float32 positions + uint32 indices per part (addBufferView sudah
+  // mengalokasikan byte persis; keduanya selalu 4-byte aligned sehingga
+  // segmen berurutan tanpa padding antar-segmen).
+  let binCursor = 0;
+  for (const part of parts) {
+    const f = new Float32Array(part.positions.length);
+    f.set(part.positions);
+    const bytes = new Uint8Array(f.buffer, f.byteOffset, f.byteLength);
+    for (let i = 0; i < bytes.length; i++) bin[binCursor + i] = bytes[i] ?? 0;
+    binCursor += bytes.length;
+    const idxBytes = new Uint8Array(
+      part.indices.buffer,
+      part.indices.byteOffset,
+      part.indices.byteLength,
+    );
+    for (let i = 0; i < idxBytes.length; i++) bin[binCursor + i] = idxBytes[i] ?? 0;
+    binCursor += idxBytes.length;
+  }
+  const binPadded = bin.length;
+  (json.buffers as unknown[]).push({ byteLength: binPadded });
+
+  const jsonStr = JSON.stringify(json);
+  const jsonBytes = new TextEncoder().encode(jsonStr);
+  const jsonPaddedLen = pad4(jsonBytes.length);
+  const binPaddedLen = pad4(binPadded);
+  const total = 12 + 8 + jsonPaddedLen + 8 + binPaddedLen;
+  const out = new Uint8Array(total);
+  const dv = new DataView(out.buffer);
+
+  // header
+  dv.setUint32(0, 0x46546c67, true); // "glTF"
+  dv.setUint32(4, 2, true);
+  dv.setUint32(8, total, true);
+  // JSON chunk
+  dv.setUint32(12, jsonPaddedLen, true);
+  dv.setUint32(16, 0x4e4f534a, true); // "JSON"
+  out.set(jsonBytes, 20);
+  for (let i = jsonBytes.length; i < jsonPaddedLen; i++) out[20 + i] = 0x20; // spasi padding
+  // BIN chunk
+  const binOffset = 12 + 8 + jsonPaddedLen;
+  dv.setUint32(binOffset, binPaddedLen, true);
+  dv.setUint32(binOffset + 4, 0x004e4942, true); // "BIN\0"
+  for (let i = 0; i < binPadded; i++) out[binOffset + 8 + i] = bin[i] ?? 0;
+  return out;
+}

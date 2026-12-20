@@ -28,10 +28,12 @@
 | F4 Persona training & QA | 100% | CLOSED 2026-11-14: blind test dihapus (konsep), Forge v2 + share jadi penutup |
 | F5 Publish prep (GERBANG) | 60% | 9/15 gerbang; sisa: PUB-2 lisensi, smoke rutin, sandbox run staging, 10 user, mobile push, analytics, feedback, sec-review |
 | F6 Diagram Maker (visual workspace) | 70% | v2 core selesai (D174); sisa roadmap: sankey/network/geo/cohort, export SVG/PDF, interaksi hover/drill |
+| F7 Sculpt Studio (3D assets) | 30% | kernel in-process + tools + skill selesai (D173); sisa: viewer tab (D174), persona Angelo (D175), rig ladder/texture/light (tangga TIER PLAN-DIAGRAM-3D) |
 
 ```
 F1 [##########] 100%  F2 [##########] 100%  F3 [##########] 100%
 F4 [##########] 100%  F5 [######····] 60%  F6 [#######···] 70%
+F7 [###·······] 30%
 ```
 
 Urutan eksekusi yang disarankan: **F1 → F2 → F4 → F5** (F3 selesai D86).
@@ -397,6 +399,33 @@ Sisa (roadmap, prioritas rendah sampai ada permintaan):
 - [ ] Rekomendasi otomatis pilihan chart dari struktur data (kini panduan
       skill).
 
+
+## F7 · Sculpt Studio (3D assets) — 30%
+
+Aset 3D stylized statis untuk project web/game/video, ditulis
+persona lewat DSL dan dihasilkan in-process (deterministik,
+zero-GPU, lisensi bersih). Keputusan arsitektur: rewrite clean-room
+(preseden Design Studio/Penpot), kernel @yuika/sculpt + manifold-3d
+(Apache-2.0) — bukan engine eksternal. Dokumen induk:
+PLAN-DIAGRAM-3D.md Bagian 2 (rewrite D173).
+
+Selesai:
+- [x] **D173**: package @yuika/sculpt v1 — DSL `.sculpt` (grammar
+      Yuika: part/boolean/postfix ops, mat PBR, pivot/parent,
+      reserved light/anim/tex/bone informatif) + evaluator manifold
+      in-process deterministik + GLB writer + PNG rasterizer studio
+      + facts per part; tools asset3d_eval/inspect/render (tanpa
+      spawn, approval prefix); skill sculpt-studio bundled designer;
+      test kernel nyata 26+10.
+
+Sisa (tangga lengkap di PLAN-DIAGRAM-3D):
+- [ ] D174: tab Sculpt web — three.js lazy viewer + live preview
+      (package sama di browser) + galeri.
+- [ ] D175: persona Angelo Yui + forge kategori 3D assets.
+- [ ] Lapis 2 rig ladder: keyframe anim function-of-t → glTF
+      animation (feeder Nolan).
+- [ ] Lapis 2 texture: projection UV + tekstur prosedural canvas.
+- [ ] Lighting authoring (slot light), AOV-lite (fase Nolan).
 ## Selesai (konteks; tidak dibahas lagi di papan ini)
 
 Workbench studio multi-tab (Batch 6), workflow engine + steering + board

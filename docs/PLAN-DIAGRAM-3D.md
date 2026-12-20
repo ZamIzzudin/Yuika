@@ -86,96 +86,76 @@ Kartu artefak chat untuk file diagram mendapat tombol "Open".
   slug/download; draw functions baru).
 - TANPA dependency baru. Tanpa service baru.
 
-## Bagian 2: 3D Assets Studio + persona Angelo Yui
+## Bagian 2: 3D Assets Studio + persona Angelo Yui (REWRITE D173)
 
-### Riset Sculta (referensi D:\projects\sculta)
+> Keputusan user (2026-12-20): tulis ulang penuh clean-room "seperti design
+> studio yang kita tulis ulang dari Penpot" — serap konsep, bangun native
+> bergaya arsitektur Yuika. Menggantikan rencana lama "panggil sculta
+> eksternal via npx" (GPL workaround + beban proses eksternal; pengalaman
+> redroid tidak diulang). User juga minta fitur di luar jangkauan Sculta
+> (rigging, texture, lighting) — hanya mungkin bila kernel milik kita.
 
-Intisari yang kita ambil (pola Hermess/Penpot/Lakar/TapFlow: serap
-konsep, bangun dengan gaya Yuika, tanpa MCP):
+### Arsitektur: `@yuika/sculpt` (kernel in-process)
 
-1. **Bahasa pipe deklaratif** (`box(4,2,0.4) | bevel | cut(cyl(...))`)
-   + selector semantik (`top_rim`, `vertical`, bukan indeks vertex) -
-   dirancang agent-first: kompak, token-efficient (3.5x lebih hemat dari
-   bpy), sulit salah.
-2. **Headless eval**: kode -> mesh watertight manifold -> export GLB
-   (PBR + UV) + PNG render studio (zero-GPU, milidetik) + SVG blueprint.
-3. **Craftsmanship lint + inspect**: fakta geometris deterministik
-   (ketebalan dinding, simetri, genus) + contact graph perakitan.
-4. **Engine = proses terpisah kecil**: WASM ~0.8 MB via npm
-   `sculta-3d`, jalan di mana pun Node jalan.
+Satu package TS baru `packages/sculpt`, dipakai core (tools) DAN nanti web
+(viewer D174 — satu sumber kebenaran, preview = export). Alur:
 
-Yang dibuang: layer MCP server (kita panggil CLI langsung dari core,
-pola adb/gh), goal-planner cross-engine, bridge Blender. Yang kita
-bangun sendiri dengan gaya Yuika: file workflow di project, tools
-native, tab viewer interaktif, persona, forge category, artifact cards.
+    assets/x.sculpt (teks DSL, persona tulis via tool)
+        | parse (grammar sendiri, error English per baris)
+        v  IR (model.ts; slot growth: pivot/parent/material/light/anim)
+    eval (manifold-3d WASM in-process, deterministik)
+        |--- assets/x.glb  (glTF 2.0 Y-up, PBR factors, node-tree)
+        |--- assets/x.png  (rasterizer software studio, zero-GPU)
+        v  facts (volume/bbox/tris/watertight) -> dibaca persona
 
-### Temuan lisensi (KRITIS)
+- DSL yui-sculpt v1: line-statement grammar milik Yuika (part = term
+  boolean + postfix ops; mat/pivot/parent bare-args). Y-UP, satuan METER,
+  primitif bottom-anchored ("berdiri di lantai") — pilihan ergonomis
+  agent-first, berbeda dari Z-up internal Sculta.
+- Kernel: manifold-3d 4.0.0 (Apache-2.0, zero dep, WASM 841 KB) —
+  boolean CSG watertight-robust kelas industri. SATU-satunya dep geometri.
+- GLB writer + PNG encoder + rasterizer 3-point-light ditulis sendiri
+  (deterministik: input sama = byte sama; tanpa random/Date/timestamp).
+- Testing hermetik dengan kernel NYATA di vitest (manifold jalan di Node)
+  — fixture fake-engine TIDAK diperlukan (itu keuntungan in-process).
+- Keyword growth di-reservasi sejak v1: light/anim/tex/uv/bone/skin ->
+  error informatif "planned for a future version" (grammar tak pernah
+  breaking); IR menyimpan pivot/parent (fondasi rig ladder), slot
+  material, lights, animations.
 
-Sculta berlisensi **GPL-3.0**. Konsekuensi: kita TIDAK men-vendor kode/
-wasm Sculta ke repo Yuika (proprietary) dan tidak menyalin SKILL.md
-mereka. Sebagai gantinya, engine dipanggil sebagai **proses eksternal**:
-`npx -y -p sculta-3d sculta eval ...` (preseden adb/gh: binary eksternal
-di-path/cache, kode kita hanya shell out). Agregasi proses terpisah tidak
-menularkan GPL; binary ter-install sendiri oleh npm user/server.
-Egress allowlist sudah membuka npm registry secara default; cache npm
-di HOME container ikut volume data. Dokumen dan skill kita ditulis
-prosa sendiri (fakta sintaks/grammar DSL tidak copyrightable; contoh
-ditulis ulang).
+### Keputusan lisensi (menggantikan temuan GPL lama)
 
-### Batasan jujur
+Sculta GPL-3.0 TIDAK dipakai sama sekali: tidak vendor, tidak spawn, tidak
+npx, tidak salin prose/skill. Yang diserap hanya KONSEP (pipe DSL agent-
+first, headless eval deterministic, craftsmanship lint) — grammar/fakta
+tidak copyrightable, dan sintaks kita sendiri. Dep geometri manifold-3d
+Apache-2.0 permissive (aman untuk repo proprietary; catat di
+LICENSE-AUDIT.md). Rujukan raea (FSL-1.1-ALv2) untuk arah Nolan: referensi
+konsep saja, kode/prose tidak disentuh.
 
-- **Tanpa rigging** (minus yang user sebut): Sculta polyhedral modeling
-  saja; tidak ada bone/skin. Aset statis + transform-level animation
-  (rotasi/posisi objek) tetap bisa; skeletal animation catat sebagai
-  pengembangan masa depan (format GLB mendukung skin; engine lain
-  dipikirkan belakangan).
-- iOS/Android preview real-time di device: tidak; viewer = tab web.
-- PBR factors (bukan tekstur penuh) - cukup untuk aset stylized.
+### Tangga fitur (kurasi dari riset fitur produksi user)
 
-### Keputusan desain
+- TIER 1 (align, masuk roadmap): subdivision/smooth, PBR factors, disiplin
+  warna linear-sRGB, lighting authoring (slot light), DSL-as-scripting,
+  glTF sebagai interchange, pivot/parent (rig ladder), keyframe anim
+  function-of-t ( feeder Nolan), AOV-lite G-buffer (fase Nolan), LOD via
+  decimate, physics/collision metadata export.
+- TIER 2 (aproksimasi, fase berikutnya): projection UV + tekstur
+  prosedural (canvas 2D — expertise diagram maker), bake normal dari
+  height, wrap-SSS, baked AO, DoF/motion-blur, sim -> anim prosedural.
+- TIER 3 (ditolak, alasan di chat user): brush sculpting, retopology
+  manual, UDIM, node shader visual, path tracer + GPU farm + denoise AI,
+  engine simulasi cloth/hair/fluid/rigid, ACEScg, compositor penuh,
+  OpenUSD.
 
-**File di project**: sumber `assets/<nama>.pipe` (teks, persona
-edit via write_file/diagram-style tools) + hasil eval:
-`assets/<nama>.glb` (untuk Hiro) + `assets/<nama>.png` (render studio,
-untuk kartu artefak/thumbnail) + opsional `.svg` blueprint.
+### Batasan jujur v1
 
-**Core: `packages/core/src/sculpt/engine.ts`** - wrapper spawn:
-- `scultaBin()`: env `YUI_SCULTA_BIN` override -> `npx -y -p sculta-3d`
-  (preseden cmdOf(adb) D143).
-- `evalPipe(code, { out: ["scene.glb","preview.png"], view, strict })`:
-  spawn, tulis output ke workspace project, kembalikan ringkasan delta
-  Sculta (bbox, vol, lint) untuk dibacakan persona.
-- Tool `asset3d_eval(path | code, outputs?)` (fused 1-turn build+render+
-  export, pola MCP eval mereka tapi native), `asset3d_inspect(part?,
-  lint?)`, `asset3d_render(view)`.
-- **Testing hermetik: fixture `fake-sculta.mjs`** (pola fake-adb):
-  script dummy yang meng-echo delta JSON + menulis GLB/png kecil - test
-  tanpa engine asli; satu test opsional env-gated utk engine nyata.
-
-**Web: tab 3D** (`Assets3dTab.tsx`) - dependency baru `three` di
-apps/web (bundle +~600 KB gzip-able, lazy-load via dynamic import agar
-first-load tab lain tak terbebani): GLTFLoader + OrbitControls + preset
-studio lighting; daftar aset (.glb) di kiri; viewer orbit/zoom; source
-.pipe tampil read-only dengan highlight; render PNG studio jadi galeri.
-Muncul saat ada .pipe/.glb di project atau persona aktif Angelo.
-
-**Persona Angelo Yui** (`yui-angelo`, nama tampil "Angelo Yui" -
-Michelangelo: pematung): paket persona ke-10 - PERSONA.md (identitas
-pematung materialis, teliti, lint-keeper), toolsets.yaml (files +
-asset3d_* + design read), skills.yaml (sculta-pipe referensi + material/
-lighting dari bank skill), shape Orin (pilih key existing yang pas atau
-tambah satu varian), delegation.yaml (executor, bukan orkestrator).
-names.ts: "yui-angelo" = Angelo.
-
-**Forge**: kategori baru TOOL_CATEGORIES "3D assets" berisi asset3d_*
-sehingga persona buatan user bisa di-assign kemampuan 3D (permintaan
-user eksplisit).
-
-**Alur ke Hiro**: Angelo menghasilkan `assets/xxx.glb` -> kartu artefak
-di chat dengan thumbnail render + download -> Hiro memakai
-`assets/xxx.glb` di kode three.js project-nya (atau flutter/
-react-three-fiber). Skill `asset-handoff` kecil untuk Hiro (cara load
-GLB + skala unit).
+- Tanpa rigging/skeletal (pivot + hierarki = fondasi; keyframe lapis 2).
+- PBR factors saja (tanpa tekstur); estetika stylized low-poly.
+- Tanpa fillet/bevel halus (aprokimasi via cut).
+- Lighting render fixed 3-point (kamera saja yang diatur).
+- Watertight dijamin kernel KECUALI warning status; aset dengan warning
+  tidak boleh dianggap selesai.
 
 ## Bagian 3: arah Nolan Yui (video studio, FASE BELAKANG)
 
@@ -210,9 +190,9 @@ Belum batch sekarang; catat arsitektur supaya tidak salah pijak:
 | Batch | Isi | Ukuran |
 | --- | --- | --- |
 | D172 | Diagram Maker v1: skema contracts + tool diagram_write/read + skill diagram-maker + attach 9 persona + DiagramTab (renderer canvas: text/shape/image/table/chart/metric + edges, auto-fit, zoom/pan) + export PNG + FileTab klik buka tab + e2e | Besar |
-| D173 | 3D foundation: core sculpt/engine + tools asset3d_* + fake-sculta fixture + test + kartu artefak render PNG di chat | Sedang |
-| D174 | 3D tab viewer: three.js lazy-load, GLTFLoader + OrbitControls, daftar aset, source .pipe read-only, e2e | Sedang |
-| D175 | Angelo Yui: paket persona + shape + names + skill sculta-pipe + skill bank 3d (adaptasi) + forge kategori 3D + e2e picker | Sedang |
+| D173 | Sculpt Studio v1 (DONE): package @yuika/sculpt (parser+eval manifold+GLB+PNG+facts) + tools asset3d_eval/inspect/render in-process + skill sculpt-studio + persona wiring designer + test kernel nyata | Besar (selesai) |
+| D174 | 3D tab viewer: three.js lazy-load, GLTFLoader + OrbitControls, daftar aset, source .sculpt read-only + live preview (package sama jalan di browser), e2e | Sedang |
+| D175 | Angelo Yui: paket persona ke-10 + shape + names + skills sculpt (bundled) + forge kategori 3D assets + e2e picker | Sedang |
 | D176+ | Nolan: PLAN terpisah saat disanksi | - |
 
 Urutan D172 dulu: mandiri, tanpa dep baru, langsung menjawab kebutuhan
@@ -223,11 +203,13 @@ eksternal.
 
 - Bundle web (three): lazy import dynamic per tab; ukuran diukur saat
   build (regresi rit web build).
-- npx cold-start pertama di VPS (download ~1 MB + cache): kartu status
-  engine + timeout jelas + pesan EN informatif; cache ikut volume.
+- Bundle web (three, D174): lazy import dynamic per tab; ukuran diukur
+  saat build (regresi rit web build).
+- WASM manifold di bundel browser (D174): load lazy + fallback pesan
+  EN jelas; di Node tidak ada issue (file wasm di node_modules).
 - Token persona: skill sculta-pipe memuat ringkasan grammar + contoh
   (bukan dokumen penuh upstream - progresif via skill_view).
-- GPL: tidak menyalin prose upstream; skill kita tulis sendiri; engine
-  hanya proses eksternal.
-- e2e 3D di CI tanpa GPU: viewer WebGL di headless Chromium jalan
-  (swiftshader); render studio Sculta zero-GPU di sisi server.
+- Determinisme: byte GLB/PNG stabil lintas run (tanpa random/Date);
+  test regresi hash byte menjaga invariant ini.
+- e2e 3D di CI tanpa GPU: viewer WebGL headless Chromium (swiftshader);
+  render server memang zero-GPU by design (rasterizer software).

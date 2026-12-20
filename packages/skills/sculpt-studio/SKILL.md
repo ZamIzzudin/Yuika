@@ -1,0 +1,132 @@
+---
+name: sculpt-studio
+description: "Build 3D assets with the in-process Sculpt Studio kernel: write .sculpt DSL, evaluate to .glb + .png render + geometry facts. Stylized static assets for web, game and video projects (robots, mascots, props, product mockups). Y-up meters, bottom-anchored primitives, deterministic zero-GPU rendering."
+version: 1.0.0
+author: Yuika Team
+license: MIT
+metadata:
+  yui:
+    category: design
+    status: ready
+    personas: [yui-designer]
+    tags: [3d, asset, glb, sculpt, prop]
+---
+
+# Sculpt Studio (yui-sculpt v1)
+
+Write a `.sculpt` file with `asset3d_eval`. It evaluates in-process
+(deterministic, no GPU, no external engine) and produces three files:
+
+- `assets/name.glb` — glTF 2.0 (Y-up, meters, PBR factors) ready for
+  three.js / react-three-fiber / any game engine. Hand it to the coder.
+- `assets/name.png` — studio render (3-point light, smooth shading) for
+  previews and artifact cards.
+- `assets/name.sculpt` — the source. Edit and re-evaluate to iterate.
+
+The response returns geometry facts (volume, bbox, triangle count) and
+warnings. Fix every warning before calling the asset done.
+
+## When to use this
+
+Stylized STATIC 3D assets: props, robots, mascots, product mockups,
+environment set pieces, diagram-adjacent visuals. NOT for: editable
+app designs (design canvas), 2D visuals (diagram maker), photoreal PBR
+scenes, rigged/skeletal characters (transform-level parts and pivots
+exist as the foundation; full rigging is future work).
+
+## Core conventions (memorize these)
+
+- **Y-up, meters.** A stylized prop is 0.2-3 m tall. A robot is ~1-2 m.
+- **Bottom-anchored primitives.** `box(1, 0.5, 1)` stands on the floor:
+  its bbox is y 0..0.5, centered on x/z. Stack with `.on(part, top)`.
+- **Parts are the unit of material and hierarchy.** One color per part
+  (`mat` line); different colors mean different parts. `parent` builds
+  the node tree (foundation for future animation).
+- **Evaluate top to bottom.** A part can only reference parts defined
+  above it.
+
+## Grammar
+
+```
+scene "Robot Buddy"
+
+part body = cyl(r=0.35, h=1.2, seg=48)
+  + torus(R=0.36, r=0.06, seg=48).move(0, 0.55, 0)
+  - box(0.14, 0.14, 0.8).move(0, 0.62, 0.30)
+  mat color=#cfd4da metal=0.7 rough=0.3
+  pivot 0 0.6 0
+  parent none
+
+part head = sphere(r=0.3, seg=32).on(body, top, gap=0.02)
+  - box(0.16, 0.1, 0.34).move(0, 0.42, 0.22)
+  mat color=#e8eaee rough=0.4
+  parent body
+
+render w=960 h=720 bg=#f4f6f8 az=35 el=18
+```
+
+Lines starting with `+` `-` `*` continue the part's boolean expression
+(`+` add, `-` cut, `*` intersect, evaluated left to right). `#` starts
+a comment. Indentation is free.
+
+**Primitives** (all bottom-anchored):
+
+| form | notes |
+|---|---|
+| `box(w, h, d)` | centered on x/z, y 0..h |
+| `cyl(r, h, r2, seg)` | r2 = optional top radius (taper) |
+| `sphere(r, seg)` | y 0..2r |
+| `torus(R, r, seg, tseg)` | ring lying flat around y; r < R |
+| `revolve(pts, deg, seg)` | profile `[[x, y], ...]`, x >= 0, revolved around y |
+| `extrude(pts, h, twist)` | footprint `[[x, z], ...]`, swept up h |
+
+**Postfix ops** (chain with `.`, applied in order):
+
+| op | form |
+|---|---|
+| move | `.move(x, y, z)` or `.move(y=0.5)` |
+| rot | `.rot(x=, y=, z=)` degrees, x then y then z |
+| scale | `.scale(s)` uniform or `.scale(x=1, y=2, z=1)` |
+| mirror | `.mirror(x=1)` exactly one axis, plane through origin |
+| place | `.on(part, top, gap=0, dx=0, dz=0)` faces: top/bottom/left/right/front/back; centers over the target part |
+| repeat | `.repeat(n=6, r=0.5, a0=0)` radial around y, or `.repeat(n=3, dy=0.2)` linear |
+
+**Part attributes**: `mat color=#rrggbb metal=0..1 rough=0..1
+emissive=#rrggbb alpha=0..1 name="steel"`, `pivot x y z` (rotation
+origin, future animation), `parent otherPart`.
+
+**Reusing parts**: reference an earlier part as a term:
+`part hand_r = hand_l.mirror(x=1)`.
+
+**Render options**: `render w= h= bg= az= el= gap=`. Iterate camera
+angles with `asset3d_render` (no geometry change).
+
+## Craft guidance
+
+- Start from the ground up: base part first, stack with `.on(top)`.
+- Keep segments modest (32-64) while composing; raise only for final
+  hero assets. 10k+ triangles total is heavy for web.
+- Cuts are your detail tool: mouth slots, panel lines, vents.
+- Check the facts in the response: volume and bbox catch scale errors
+  (meters!), symmetry catches bad mirrors.
+- Watertight is guaranteed by the kernel unless a warning says
+  otherwise. Never ship an asset with warnings.
+- Reserved words that do NOT exist yet (planned, they error):
+  `light`, `anim`, `tex`, `uv`, `bone`, `skin`. Do not hallucinate
+  them; the render's 3-point lighting is automatic.
+
+## Honest limits (v1)
+
+- No rigging/skeletal animation yet (pivots + hierarchy are the
+  foundation; keyframes are future work).
+- No textures; materials are PBR factors (flat color + metal/rough).
+  Stylized low-poly look is the sweet spot.
+- No fillets/bevels; approximate with cuts and stacked primitives.
+- Studio lighting is fixed 3-point (key/fill/rim); you control camera
+  only.
+
+## Handoff
+
+After a clean eval, attach the `.png` for the user
+(`attach_artifact`) and point the coder to the `.glb` path. Keep the
+`.sculpt` file as the single source of truth; never edit the `.glb`.

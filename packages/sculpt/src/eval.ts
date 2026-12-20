@@ -1,0 +1,496 @@
+// @yuika/sculpt, D173: evaluator IR → solid manifold (via manifold-3d,
+// Apache-2.0) → mesh Y-UP siap GLB + facts deterministik.
+// Konvensi internal: SEMUA koordinat sudah Y-UP (glTF), meter. manifold
+// bekerja Z-UP → tiap primitif di-rotate sekali ([-90,0,0]: z→y) lalu
+// bottom-anchor; setelah itu seluruh op berjalan di ruang Y-UP murni.
+// Deterministik: input sama → byte GLB/PNG sama (manifold punya output
+// deterministik; kita tidak memakai random/Date/Map-order).
+import type { CrossSection as Cross, Manifold as Solid } from "manifold-3d";
+import * as manifold3dPkg from "manifold-3d";
+import {
+  type ArgValue,
+  type ExprNode,
+  type MatAttr,
+  type OpNode,
+  parseHexColor,
+  type Pt2,
+  type RenderOpts,
+  type SculptDoc,
+  type TermNode,
+  type Vec3,
+} from "./model.js";
+
+interface ManifoldCtor {
+  cube(size: readonly [number, number, number] | number, center?: boolean): Solid;
+  cylinder(h: number, rLow: number, rHigh?: number, quality?: number): Solid;
+  sphere(r: number, quality?: number): Solid;
+  extrude(cs: Cross, h: number, nDivisions?: number, twistDegrees?: number): Solid;
+  revolve(cs: Cross, revolveDegrees?: number, quality?: number): Solid;
+  union(manifolds: readonly Solid[]): Solid;
+}
+
+interface CrossSectionCtor {
+  new (contours: number[][][]): Cross;
+  circle(r: number, quality?: number): Cross;
+}
+
+interface RawModule {
+  Manifold: ManifoldCtor;
+  CrossSection: CrossSectionCtor;
+  setup: () => void;
+}
+
+let rawPromise: Promise<RawModule> | null = null;
+
+/** WASM module tunggal per proses (in-process kernel; tanpa spawn). */
+export function getRawModule(): Promise<RawModule> {
+  rawPromise ??= (manifold3dPkg as unknown as { default: () => Promise<RawModule> })
+    .default()
+    .then((m) => {
+      // statics (cube, cylinder, ...) baru lengkap setelah setup() —
+      // perilaku teramati di manifold-3d 4.0.0.
+      (m as unknown as RawModule).setup();
+      return m as unknown as RawModule;
+    });
+  return rawPromise;
+}
+
+export interface ResolvedMat {
+  color: [number, number, number];
+  metal: number;
+  rough: number;
+  emissive: [number, number, number];
+  alpha: number;
+  name?: string;
+}
+
+export interface PartResult {
+  name: string;
+  line: number;
+  parent?: string;
+  pivot?: Vec3;
+  /** posisi vertex Y-UP (float32, meter). */
+  positions: Float32Array;
+  /** indeks segitiga. */
+  indices: Uint32Array;
+  mat: ResolvedMat;
+  tris: number;
+  verts: number;
+  volume: number;
+  area: number;
+  bboxMin: Vec3;
+  bboxMax: Vec3;
+  status: string;
+}
+
+export interface EvalResult {
+  title?: string;
+  render: Required<Omit<RenderOpts, "bg">> & { bg: string };
+  parts: PartResult[];
+  warnings: string[];
+}
+
+export class SculptError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SculptError";
+  }
+}
+
+// ── arg helpers (positional slot = a, b, c, ...) ────────────────────────────
+const POS_KEYS = ["a", "b", "c", "d", "e", "f"] as const;
+
+function numArg(
+  args: Record<string, ArgValue>,
+  name: string,
+  pos: number,
+  def: number,
+  opts?: { min?: number; exclusiveMin?: number; max?: number },
+): number {
+  const raw = args[name] ?? args[POS_KEYS[pos] ?? "z"];
+  if (raw === undefined || raw === null) return def;
+  if (typeof raw !== "number") throw new SculptError(`argument "${name}" must be a number`);
+  if (opts?.min !== undefined && raw < opts.min) {
+    throw new SculptError(`argument "${name}" must be >= ${opts.min} (got ${raw})`);
+  }
+  if (opts?.exclusiveMin !== undefined && raw <= opts.exclusiveMin) {
+    throw new SculptError(`argument "${name}" must be > ${opts.exclusiveMin} (got ${raw})`);
+  }
+  if (opts?.max !== undefined && raw > opts.max) {
+    throw new SculptError(`argument "${name}" must be <= ${opts.max} (got ${raw})`);
+  }
+  return raw;
+}
+
+function strArg(args: Record<string, ArgValue>, name: string, pos: number): string | undefined {
+  const raw = args[name] ?? args[POS_KEYS[pos] ?? "z"];
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== "string") throw new SculptError(`argument "${name}" must be a name (bare word)`);
+  return raw;
+}
+
+function ptsArg(args: Record<string, ArgValue>, name: string, pos: number): Pt2[] {
+  const raw = args[name] ?? args[POS_KEYS[pos] ?? "z"];
+  if (raw === undefined) throw new SculptError(`argument "${name}" is required (list of [x, y] points)`);
+  if (!Array.isArray(raw) || raw.length === 0 || !raw.every((p) => Array.isArray(p) && p.length === 2)) {
+    throw new SculptError(`argument "${name}" must be a list of [x, y] points`);
+  }
+  return raw as Pt2[];
+}
+
+function unknownArgs(where: string, args: Record<string, ArgValue>, allowed: string[]): void {
+  for (const key of Object.keys(args)) {
+    if (POS_KEYS.includes(key as (typeof POS_KEYS)[number])) continue;
+    if (!allowed.includes(key)) {
+      throw new SculptError(`${where}: unknown argument "${key}" (available: ${allowed.join(", ")})`);
+    }
+  }
+}
+
+// ── signature table (validasi nama arg → error English utk self-correct) ────
+const PRIM_SIGS: Record<string, { names: string[]; posMax: number; where: string }> = {
+  box: { names: ["w", "h", "d"], posMax: 3, where: "box(w, h, d)" },
+  cyl: { names: ["r", "h", "r2", "seg"], posMax: 4, where: "cyl(r, h, r2, seg)" },
+  sphere: { names: ["r", "seg"], posMax: 2, where: "sphere(r, seg)" },
+  torus: { names: ["R", "r", "seg", "tseg"], posMax: 4, where: "torus(R, r, seg, tseg)" },
+  revolve: { names: ["pts", "deg", "seg"], posMax: 3, where: "revolve(pts, deg, seg)" },
+  extrude: { names: ["pts", "h", "twist"], posMax: 3, where: "extrude(pts, h, twist)" },
+};
+
+const OP_SIGS: Record<string, { names: string[]; posMax: number; where: string }> = {
+  move: { names: ["x", "y", "z"], posMax: 3, where: ".move(x, y, z)" },
+  rot: { names: ["x", "y", "z"], posMax: 3, where: ".rot(x, y, z) degrees" },
+  scale: { names: ["s", "x", "y", "z"], posMax: 4, where: ".scale(s) or .scale(x, y, z)" },
+  mirror: { names: ["x", "y", "z"], posMax: 3, where: ".mirror(x=1 | y=1 | z=1)" },
+  on: { names: ["ref", "face", "gap", "dx", "dz"], posMax: 2, where: ".on(part, face, gap, dx, dz)" },
+  repeat: { names: ["n", "r", "a0", "dx", "dy", "dz"], posMax: 6, where: ".repeat(n, r, a0) radial / .repeat(n, dx, dy, dz) linear" },
+};
+
+function checkPositional(where: string, args: Record<string, ArgValue>, posMax: number): void {
+  let count = 0;
+  for (const k of POS_KEYS) if (args[k] !== undefined) count++;
+  if (count > posMax) throw new SculptError(`${where}: too many positional arguments (max ${posMax})`);
+}
+
+// ── primitif (Y-UP, bottom-anchored) ───────────────────────────────────────
+function buildPrim(raw: RawModule, term: Extract<TermNode["head"], { kind: "prim" }>): Solid {
+  const { Manifold, CrossSection } = raw;
+  const args = term.args;
+  const sig = PRIM_SIGS[term.prim];
+  if (!sig) throw new SculptError(`unknown primitive "${term.prim}"`);
+  unknownArgs(sig.where, args, sig.names);
+  checkPositional(sig.where, args, sig.posMax);
+  const toYUp = (m: Solid): Solid => m.rotate([-90, 0, 0]);
+  switch (term.prim) {
+    case "box": {
+      const w = numArg(args, "w", 0, 1, { exclusiveMin: 0 });
+      const h = numArg(args, "h", 1, 1, { exclusiveMin: 0 });
+      const d = numArg(args, "d", 2, 1, { exclusiveMin: 0 });
+      // manifold Z-UP: [w, d(→z kita), h(→y kita)] centered → y 0..h.
+      return toYUp(Manifold.cube([w, d, h], true).translate([0, 0, h / 2]));
+    }
+    case "cyl": {
+      const r = numArg(args, "r", 0, 0.5, { exclusiveMin: 0 });
+      const h = numArg(args, "h", 1, 1, { exclusiveMin: 0 });
+      const r2 = numArg(args, "r2", 2, r, { exclusiveMin: 0 });
+      const seg = numArg(args, "seg", 3, 32, { min: 3, max: 256 });
+      return toYUp(Manifold.cylinder(h, r, r2, seg));
+    }
+    case "sphere": {
+      const r = numArg(args, "r", 0, 0.5, { exclusiveMin: 0 });
+      const seg = numArg(args, "seg", 1, 32, { min: 4, max: 256 });
+      return Manifold.sphere(r, seg).translate([0, r, 0]);
+    }
+    case "torus": {
+      const R = numArg(args, "R", 0, 0.5, { exclusiveMin: 0 });
+      const r = numArg(args, "r", 1, 0.1, { exclusiveMin: 0 });
+      if (r >= R) throw new SculptError(`torus: tube radius r=${r} must be smaller than ring radius R=${R}`);
+      const seg = numArg(args, "seg", 2, 48, { min: 3, max: 256 });
+      const tseg = numArg(args, "tseg", 3, 16, { min: 3, max: 128 });
+      const prof = CrossSection.circle(r, tseg).translate([R, r]);
+      return toYUp(Manifold.revolve(prof, 360, seg));
+    }
+    case "revolve": {
+      const pts = ptsArg(args, "pts", 0);
+      const deg = numArg(args, "deg", 1, 360, { exclusiveMin: 0, max: 360 });
+      const seg = numArg(args, "seg", 2, 48, { min: 3, max: 256 });
+      for (const [x] of pts) {
+        if (x < 0) throw new SculptError("revolve: profile points must have x >= 0 (profile revolves around the y axis)");
+      }
+      const cs = new CrossSection([pts.map((p) => [p[0], p[1]])]);
+      return toYUp(Manifold.revolve(cs, deg, seg));
+    }
+    case "extrude": {
+      const pts = ptsArg(args, "pts", 0);
+      const h = numArg(args, "h", 1, 0.5, { exclusiveMin: 0 });
+      const twist = numArg(args, "twist", 2, 0);
+      // footprint (x, z) kita → CrossSection (x, -z) manifold; jaga winding
+      // CCW deterministik agar hasil tidak bergantung urutan input.
+      let mapped: Pt2[] = pts.map((p) => [p[0], -p[1]]);
+      let area = 0;
+      for (let i = 0; i < mapped.length; i++) {
+        const a = mapped[i] as Pt2;
+        const b = mapped[(i + 1) % mapped.length] as Pt2;
+        area += a[0] * b[1] - b[0] * a[1];
+      }
+      if (area < 0) mapped = mapped.slice().reverse();
+      const cs = new CrossSection([mapped.map((p) => [p[0], p[1]])]);
+      return toYUp(Manifold.extrude(cs, h, 0, twist));
+    }
+    default:
+      throw new SculptError(`unknown primitive "${term.prim}"`);
+  }
+}
+
+interface Box3 {
+  min: Vec3;
+  max: Vec3;
+}
+
+function bboxOf(s: Solid): Box3 {
+  const b = s.boundingBox();
+  const min = b.min as [number, number, number];
+  const max = b.max as [number, number, number];
+  return { min, max };
+}
+
+const FACES = ["top", "bottom", "left", "right", "front", "back"] as const;
+type Face = (typeof FACES)[number];
+
+function center(a: number, b: number): number {
+  return (a + b) / 2;
+}
+
+// ── term evaluation ────────────────────────────────────────────────────────
+function evalTerm(
+  raw: RawModule,
+  term: TermNode,
+  built: Map<string, Solid>,
+  partLine: number,
+): Solid {
+  let solid: Solid;
+  if (term.head.kind === "prim") {
+    solid = buildPrim(raw, term.head);
+  } else {
+    const ref = built.get(term.head.name);
+    if (!ref) {
+      throw new SculptError(`line ${term.head.line}: part "${term.head.name}" is not evaluated yet (parts run top to bottom)`);
+    }
+    solid = ref;
+  }
+  for (const op of term.ops) {
+    solid = applyOp(raw, solid, op, built, partLine);
+  }
+  return solid;
+}
+
+function applyOp(raw: RawModule, solid: Solid, op: OpNode, built: Map<string, Solid>, partLine: number): Solid {
+  const sig = OP_SIGS[op.op];
+  if (!sig) throw new SculptError(`line ${op.line}: unknown operation ".${op.op}"`);
+  unknownArgs(sig.where, op.args, sig.names);
+  checkPositional(sig.where, op.args, sig.posMax);
+  const args = op.args;
+  switch (op.op) {
+    case "move": {
+      const x = numArg(args, "x", 0, 0);
+      const y = numArg(args, "y", 1, 0);
+      const z = numArg(args, "z", 2, 0);
+      return solid.translate([x, y, z]);
+    }
+    case "rot": {
+      const x = numArg(args, "x", 0, 0);
+      const y = numArg(args, "y", 1, 0);
+      const z = numArg(args, "z", 2, 0);
+      return solid.rotate([x, y, z]);
+    }
+    case "scale": {
+      const u = numArg(args, "s", 0, 1, { exclusiveMin: 0 });
+      const x = numArg(args, "x", 1, u, { exclusiveMin: 0 });
+      const y = numArg(args, "y", 2, u, { exclusiveMin: 0 });
+      const z = numArg(args, "z", 3, u, { exclusiveMin: 0 });
+      return solid.scale([x, y, z]);
+    }
+    case "mirror": {
+      const x = numArg(args, "x", 0, 0);
+      const y = numArg(args, "y", 1, 0);
+      const z = numArg(args, "z", 2, 0);
+      if (x + y + z === 0) throw new SculptError(`line ${op.line}: mirror needs exactly one axis, e.g. .mirror(x=1)`);
+      const nx = x !== 0 ? Math.sign(x) : 0;
+      const ny = y !== 0 ? Math.sign(y) : 0;
+      const nz = z !== 0 ? Math.sign(z) : 0;
+      return solid.mirror([nx, ny, nz]);
+    }
+    case "on": {
+      const refName = strArg(args, "ref", 0);
+      const faceStr = strArg(args, "face", 1) ?? "top";
+      if (!refName) throw new SculptError(`line ${op.line}: on() needs a part reference, e.g. .on(body, top)`);
+      const ref = built.get(refName);
+      if (!ref) throw new SculptError(`line ${op.line}: part "${refName}" is not evaluated yet (parts run top to bottom)`);
+      if (!(FACES as readonly string[]).includes(faceStr)) {
+        throw new SculptError(`line ${op.line}: on() face must be one of ${FACES.join(", ")} (got "${faceStr}")`);
+      }
+      const face = faceStr as Face;
+      const gap = numArg(args, "gap", 2, 0);
+      const dx = numArg(args, "dx", 3, 0);
+      const dz = numArg(args, "dz", 4, 0);
+      const t = bboxOf(solid);
+      const R = bboxOf(ref);
+      let mv: Vec3 = [0, 0, 0];
+      switch (face) {
+        case "top":
+          mv = [center(R.min[0], R.max[0]) - center(t.min[0], t.max[0]) + dx, R.max[1] - t.min[1] + gap, center(R.min[2], R.max[2]) - center(t.min[2], t.max[2]) + dz];
+          break;
+        case "bottom":
+          mv = [center(R.min[0], R.max[0]) - center(t.min[0], t.max[0]) + dx, R.min[1] - t.max[1] - gap, center(R.min[2], R.max[2]) - center(t.min[2], t.max[2]) + dz];
+          break;
+        case "left":
+          mv = [R.min[0] - t.max[0] - gap, center(R.min[1], R.max[1]) - center(t.min[1], t.max[1]), center(R.min[2], R.max[2]) - center(t.min[2], t.max[2]) + dz];
+          break;
+        case "right":
+          mv = [R.max[0] - t.min[0] + gap, center(R.min[1], R.max[1]) - center(t.min[1], t.max[1]), center(R.min[2], R.max[2]) - center(t.min[2], t.max[2]) + dz];
+          break;
+        case "front":
+          mv = [center(R.min[0], R.max[0]) - center(t.min[0], t.max[0]) + dx, center(R.min[1], R.max[1]) - center(t.min[1], t.max[1]), R.min[2] - t.max[2] - gap];
+          break;
+        case "back":
+          mv = [center(R.min[0], R.max[0]) - center(t.min[0], t.max[0]) + dx, center(R.min[1], R.max[1]) - center(t.min[1], t.max[1]), R.max[2] - t.min[2] + gap];
+          break;
+      }
+      return solid.translate(mv);
+    }
+    case "repeat": {
+      const n = numArg(args, "n", 0, 2, { min: 1, max: 256 });
+      const r = numArg(args, "r", 1, 0, { min: 0 });
+      const a0 = numArg(args, "a0", 2, 0);
+      const dx = numArg(args, "dx", 3, 0);
+      const dy = numArg(args, "dy", 4, 0);
+      const dz = numArg(args, "dz", 5, 0);
+      if (r > 0) {
+        if (n < 2) throw new SculptError(`line ${op.line}: radial repeat needs n >= 2`);
+        const copies: Solid[] = [];
+        for (let i = 0; i < n; i++) {
+          const a = ((a0 + (i * 360) / n) * Math.PI) / 180;
+          copies.push(solid.translate([r * Math.cos(a), 0, r * Math.sin(a)]));
+        }
+        return raw.Manifold.union(copies);
+      }
+      if (dx === 0 && dy === 0 && dz === 0) {
+        throw new SculptError(`line ${op.line}: linear repeat needs a step (dx, dy, or dz) or a radius r`);
+      }
+      if (n < 2) throw new SculptError(`line ${op.line}: repeat needs n >= 2`);
+      const copies: Solid[] = [];
+      for (let i = 0; i < n; i++) {
+        copies.push(solid.translate([dx * i, dy * i, dz * i]));
+      }
+      return raw.Manifold.union(copies);
+    }
+    default:
+      throw new SculptError(`line ${op.line}: unknown operation ".${op.op}"`);
+  }
+}
+
+function evalExpr(raw: RawModule, expr: ExprNode, built: Map<string, Solid>, partLine: number): Solid {
+  let acc = evalTerm(raw, expr.first, built, partLine);
+  for (const { op, term } of expr.rest) {
+    const rhs = evalTerm(raw, term, built, partLine);
+    acc = op === "+" ? acc.add(rhs) : op === "-" ? acc.subtract(rhs) : acc.intersect(rhs);
+  }
+  return acc;
+}
+
+function resolveMat(mat: MatAttr | undefined, partName: string): ResolvedMat {
+  const base = parseHexColor(mat?.color ?? "#cccccc");
+  if ("error" in base) throw new SculptError(`part "${partName}": ${base.error}`);
+  const emis = parseHexColor(mat?.emissive ?? "#000000");
+  if ("error" in emis) throw new SculptError(`part "${partName}": ${emis.error}`);
+  const metal = mat?.metal ?? 0;
+  const rough = mat?.rough ?? 0.5;
+  const alpha = mat?.alpha ?? 1;
+  if (metal < 0 || metal > 1) throw new SculptError(`part "${partName}": metal must be 0..1`);
+  if (rough <= 0 || rough > 1) throw new SculptError(`part "${partName}": rough must be 0..1 (got ${rough})`);
+  if (alpha <= 0 || alpha > 1) throw new SculptError(`part "${partName}": alpha must be 0..1`);
+  return {
+    color: [base.r, base.g, base.b],
+    metal,
+    rough,
+    emissive: [emis.r, emis.g, emis.b],
+    alpha,
+    name: mat?.name,
+  };
+}
+
+function meshOf(solid: Solid): { positions: Float32Array; indices: Uint32Array } {
+  const mesh = solid.getMesh();
+  const numProp = mesh.numProp ?? 3;
+  const src = mesh.vertProperties;
+  const nVerts = Math.floor(src.length / numProp);
+  const positions = new Float32Array(nVerts * 3);
+  for (let i = 0; i < nVerts; i++) {
+    positions[i * 3] = src[i * numProp] ?? 0;
+    positions[i * 3 + 1] = src[i * numProp + 1] ?? 0;
+    positions[i * 3 + 2] = src[i * numProp + 2] ?? 0;
+  }
+  return { positions, indices: new Uint32Array(mesh.triVerts) };
+}
+
+/** Evaluasi dokumen (deterministik). Semua error English. */
+export async function evalSculpt(doc: SculptDoc): Promise<EvalResult> {
+  const raw = await getRawModule();
+  const warnings: string[] = [];
+  const built = new Map<string, Solid>();
+  const parts: PartResult[] = [];
+  for (const def of doc.parts) {
+    try {
+      const solid = evalExpr(raw, def.expr, built, def.line);
+      built.set(def.name, solid);
+      const mesh = meshOf(solid);
+      const box = bboxOf(solid);
+      const volume = solid.volume();
+      const status = String(solid.status());
+      if (status !== "NoError") {
+        warnings.push(`part "${def.name}": geometry status "${status}" — the result may not be watertight`);
+      }
+      if (volume <= 0 || mesh.indices.length === 0) {
+        warnings.push(`part "${def.name}" evaluates to an empty solid — check your boolean cuts`);
+      }
+      const sizeMax = Math.max(box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]);
+      if (sizeMax > 100) {
+        warnings.push(`part "${def.name}" spans ${sizeMax.toFixed(1)} m — sculpt units are meters, check your scale`);
+      }
+      parts.push({
+        name: def.name,
+        line: def.line,
+        parent: def.parent,
+        pivot: def.pivot,
+        positions: mesh.positions,
+        indices: mesh.indices,
+        mat: resolveMat(def.mat, def.name),
+        tris: mesh.indices.length / 3,
+        verts: mesh.positions.length / 3,
+        volume,
+        area: solid.surfaceArea(),
+        bboxMin: box.min,
+        bboxMax: box.max,
+        status,
+      });
+    } catch (err) {
+      if (err instanceof SculptError) throw new SculptError(`line ${def.line} (part "${def.name}"): ${err.message}`);
+      if (err instanceof Error && "code" in err) {
+        throw new SculptError(`line ${def.line} (part "${def.name}"): manifold error ${(err as { code?: string }).code ?? err.message}`);
+      }
+      throw err;
+    }
+  }
+  const render = {
+    w: doc.render.w ?? 960,
+    h: doc.render.h ?? 720,
+    bg: doc.render.bg ?? "#f4f6f8",
+    az: doc.render.az ?? 35,
+    el: doc.render.el ?? 18,
+    gap: doc.render.gap ?? 0.1,
+  };
+  if (render.w < 64 || render.w > 4096 || render.h < 64 || render.h > 4096) {
+    throw new SculptError("render: w and h must be 64..4096");
+  }
+  return { title: doc.title, render, parts, warnings };
+}

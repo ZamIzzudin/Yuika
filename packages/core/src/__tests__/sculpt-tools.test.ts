@@ -1,0 +1,181 @@
+// D173: tools asset3d_* — eval menulis .sculpt/.glb/.png + facts English,
+// inspect baca facts tanpa tulis, render iterasi kamera, ekstensi dijaga,
+// approval mengikuti prefix assets/code/docs/reports, path traversal
+// ditolak. Kernel NYATA (manifold in-process) — bukan fixture.
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { registerSculptTools } from "../tools/sculpt-tools.js";
+import { registry, resetRegistryForTests } from "../registry.js";
+
+let ws = "";
+
+const ctx = () =>
+  ({
+    sessionId: "s1",
+    turnId: "t1",
+    workspacePath: ws,
+    emit: () => {},
+    requestApproval: async () => false,
+  }) as never;
+
+const BOT = `scene "Bot"
+part body = cyl(r=0.3, h=1.0, seg=32)
+  mat color=#cfd4da metal=0.2 rough=0.4
+part head = sphere(r=0.25, seg=24).on(body, top, gap=0.02)
+  mat color=#e8eaee rough=0.5
+`;
+
+describe("asset3d_eval (D173)", () => {
+  beforeEach(() => {
+    resetRegistryForTests();
+    registerSculptTools();
+    ws = fs.mkdtempSync(path.join(os.tmpdir(), "yui-sculpt-"));
+  });
+  afterEach(() => {
+    fs.rmSync(ws, { recursive: true, force: true });
+  });
+
+  it("menulis .sculpt + .glb + .png dan mengembalikan facts", async () => {
+    const r = await registry.dispatch("asset3d_eval", { path: "assets/bot.sculpt", source: BOT }, ctx());
+    expect(r.isError).toBeFalsy();
+    const res = r.result as Record<string, unknown>;
+    expect(res["path"]).toBe("assets/bot.sculpt");
+    expect(res["glb"]).toBe("assets/bot.glb");
+    expect(res["png"]).toBe("assets/bot.png");
+    expect(res["parts"]).toBe(2);
+    expect(res["heightM"]).toBeGreaterThan(1);
+    const glb = fs.readFileSync(path.join(ws, "assets", "bot.glb"));
+    expect(glb.slice(0, 4).toString()).toBe("glTF");
+    const png = fs.readFileSync(path.join(ws, "assets", "bot.png"));
+    expect(png[0]).toBe(0x89);
+    expect(fs.readFileSync(path.join(ws, "assets", "bot.sculpt"), "utf-8")).toBe(BOT);
+  });
+
+  it("tolak path tanpa ekstensi .sculpt", async () => {
+    const r = await registry.dispatch("asset3d_eval", { path: "assets/bot.txt", source: BOT }, ctx());
+    expect(r.isError).toBe(true);
+    expect(String((r.result as { error: string }).error)).toContain(".sculpt");
+  });
+
+  it("tolak path traversal", async () => {
+    const r = await registry.dispatch(
+      "asset3d_eval",
+      { path: "assets/../../etc/x.sculpt", source: BOT },
+      ctx(),
+    );
+    expect(r.isError).toBe(true);
+  });
+
+  it("invalid DSL → error English dengan nomor baris", async () => {
+    const r = await registry.dispatch(
+      "asset3d_eval",
+      { path: "assets/bad.sculpt", source: "part a = box(1, 1)\n  mat color=#zzz\n" },
+      ctx(),
+    );
+    expect(r.isError).toBe(true);
+    const err = String((r.result as { error: string }).error);
+    expect(err).toContain("sculpt invalid");
+    expect(err).toContain("line 2");
+  });
+
+  it("error eval unknown arg English", async () => {
+    const r = await registry.dispatch(
+      "asset3d_eval",
+      { path: "assets/bad.sculpt", source: "part a = cyl(rad=0.3)\n" },
+      ctx(),
+    );
+    expect(r.isError).toBe(true);
+    expect(String((r.result as { error: string }).error)).toContain('unknown argument "rad"');
+  });
+
+  it("approval: prefix di luar assets/code/docs/reports minta persetujuan", async () => {
+    // ctx menolak approval → tool ditolak (bukan handler jalan).
+    const deny = () =>
+      ({
+        sessionId: "s1",
+        turnId: "t1",
+        workspacePath: ws,
+        emit: () => {},
+        requestApproval: async () => false,
+      }) as never;
+    const r = await registry.dispatch(
+      "asset3d_eval",
+      { path: "root.sculpt", source: BOT },
+      deny(),
+    );
+    expect(r.isError).toBe(true);
+    expect(String((r.result as { error: string }).error)).toContain("denied");
+    expect(fs.existsSync(path.join(ws, "root.sculpt"))).toBe(false);
+    // prefix allowed jalan tanpa approval
+    const ok = await registry.dispatch("asset3d_eval", { path: "assets/x.sculpt", source: BOT }, ctx());
+    expect(ok.isError).toBeFalsy();
+  });
+});
+
+describe("asset3d_inspect (D173)", () => {
+  beforeEach(() => {
+    resetRegistryForTests();
+    registerSculptTools();
+    ws = fs.mkdtempSync(path.join(os.tmpdir(), "yui-sculpt-"));
+  });
+  afterEach(() => {
+    fs.rmSync(ws, { recursive: true, force: true });
+  });
+
+  it("baca facts tanpa menulis output", async () => {
+    await registry.dispatch("asset3d_eval", { path: "assets/bot.sculpt", source: BOT }, ctx());
+    const before = fs.statSync(path.join(ws, "assets", "bot.glb")).mtimeMs;
+    const r = await registry.dispatch("asset3d_inspect", { path: "assets/bot.sculpt" }, ctx());
+    expect(r.isError).toBeFalsy();
+    const res = r.result as Record<string, unknown>;
+    expect(res["title"]).toBe("Bot");
+    const parts = res["parts"] as { name: string; tris: number; volumeM3: number }[];
+    expect(parts).toHaveLength(2);
+    expect(parts[0]?.name).toBe("body");
+    expect(parts[0]?.volumeM3).toBeGreaterThan(0);
+    expect(fs.statSync(path.join(ws, "assets", "bot.glb")).mtimeMs).toBe(before);
+  });
+
+  it("file tidak ditemukan → error English", async () => {
+    const r = await registry.dispatch("asset3d_inspect", { path: "assets/nope.sculpt" }, ctx());
+    expect(r.isError).toBe(true);
+    expect(String((r.result as { error: string }).error)).toContain("tidak ditemukan");
+  });
+});
+
+describe("asset3d_render (D173)", () => {
+  beforeEach(() => {
+    resetRegistryForTests();
+    registerSculptTools();
+    ws = fs.mkdtempSync(path.join(os.tmpdir(), "yui-sculpt-"));
+  });
+  afterEach(() => {
+    fs.rmSync(ws, { recursive: true, force: true });
+  });
+
+  it("render ulang dengan kamera baru (png berubah, glb identik)", async () => {
+    await registry.dispatch("asset3d_eval", { path: "assets/bot.sculpt", source: BOT }, ctx());
+    const glb1 = fs.readFileSync(path.join(ws, "assets", "bot.glb"));
+    const png1 = fs.readFileSync(path.join(ws, "assets", "bot.png"));
+    const r = await registry.dispatch(
+      "asset3d_render",
+      { path: "assets/bot.sculpt", az: 120, el: 40, w: 200, h: 160 },
+      ctx(),
+    );
+    expect(r.isError).toBeFalsy();
+    const res = r.result as Record<string, unknown>;
+    expect(res["w"]).toBe(200);
+    const png2 = fs.readFileSync(path.join(ws, "assets", "bot.png"));
+    expect(png2.length).not.toBe(png1.length);
+    const glb2 = fs.readFileSync(path.join(ws, "assets", "bot.glb"));
+    expect(glb2.equals(glb1)).toBe(true);
+  });
+
+  it("tolak az di luar jangkauan (zod guard)", async () => {
+    await registry.dispatch("asset3d_eval", { path: "assets/bot.sculpt", source: BOT }, ctx());
+    const r = await registry.dispatch("asset3d_render", { path: "assets/bot.sculpt", az: 999 }, ctx());
+    expect(r.isError).toBe(true);
+  });
+});

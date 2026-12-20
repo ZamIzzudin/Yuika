@@ -128,3 +128,12 @@ _Skrip audit (enumerasi license + histogram + flag) dijalankan lokal; hasil
 histogram di §2 adalah snapshot 2026-11 (259 package, sebelum +pino MIT
 2026-11 untuk P0-INF-3 dan +fastify/@fastify/cors/tsx MIT 2026-11 untuk
 P0-INF-1, keduanya MIT, tidak mengubah kesimpulan)._
+
+## Catatan dep baru (D173, 2026-12-20)
+
+- `manifold-3d` 4.0.0 — **Apache-2.0** (permissive, kompatibel
+  proprietary). Satu-satunya dep geometri `@yuika/sculpt` (Sculpt
+  Studio in-process; WASM ~841 KB di dalam paket npm, zero dep).
+  Dipilih menggantikan jalur `sculta-3d` (GPL-3.0) yang lama: tidak
+  ada kode/prose Sculta di repo; hanya konsep (fakta tidak
+  copyrightable). Lihat PLAN-DIAGRAM-3D.md Bagian 2.

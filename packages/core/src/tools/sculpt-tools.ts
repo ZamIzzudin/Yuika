@@ -1,0 +1,193 @@
+// @yuika/core, D173: tools Sculpt Studio — persona menulis source DSL
+// `.sculpt` ke workspace project; kernel in-process @yuika/sculpt (manifold-
+// 3d, Apache-2.0) mengevaluasi → `.glb` + `.png` + facts deterministik.
+// TANPA proses eksternal (bukan npx, bukan spawn — pengalaman redroid):
+// eval ~ratusan ms in-process, jalan di sandbox/CI tanpa network.
+// User melihat .png di tab Files (kartu artefak via attach_artifact);
+// viewer 3D interaktif = D174; persona Angelo = D175.
+import { z } from "zod";
+import { registry } from "../registry.js";
+import { buildSculpt, parseSculpt, evalSculpt, renderScene, type SculptDoc } from "@yuika/sculpt";
+import { safeProjectPath } from "../project/files.js";
+import { moduleLogger } from "../logger.js";
+import * as fs from "node:fs";
+import * as path from "node:path";
+
+const log = moduleLogger("sculpt");
+
+const ALLOWED_PREFIXES = ["assets/", "code/", "docs/", "reports/"];
+
+const evalSchema = z.object({
+  path: z
+    .string()
+    .min(1)
+    .describe("path relatif workspace, harus berakhir .sculpt (mis. assets/robot.sculpt)"),
+  source: z.string().min(1).describe("isi file .sculpt (DSL yui-sculpt v1)"),
+});
+
+const readSchema = z.object({
+  path: z.string().min(1).describe("path relatif workspace file .sculpt yang sudah ada"),
+});
+
+function sculptPrefix(rel: string): string | null {
+  const ok = ALLOWED_PREFIXES.some((p) => rel.startsWith(p));
+  return ok ? null : `Menulis file 3D di luar assets|code|docs|reports (${rel.split("/")[0] ?? "root"})`;
+}
+
+function stemOf(rel: string): { sculpt: string; glb: string; png: string } {
+  const noExt = rel.slice(0, -".sculpt".length);
+  return { sculpt: rel, glb: `${noExt}.glb`, png: `${noExt}.png` };
+}
+
+export function registerSculptTools(): void {
+  registry.register({
+    name: "asset3d_eval",
+    description:
+      "Bangun aset 3D dari source DSL yui-sculpt v1 (clean-room Yuika, in-process). Menulis 3 file di workspace: source .sculpt (teks, bisa di-edit ulang), .glb (glTF 2.0 Y-up, PBR factors — siap dipakai kode three.js/game/web), .png (render studio deterministik, zero-GPU — thumbnail/kartu artefak). Grammar: part NAME = prim(...) + prim(...) - prim(...) dengan postfix .move(x,y,z) .rot(deg) .scale(s) .mirror(x=1) .on(part, face, gap=) .repeat(n, r=) ; primitif: box(w,h,d) cyl(r,h,r2,seg) sphere(r,seg) torus(R,r,seg) revolve(pts,deg,seg) extrude(pts,h) ; atribut part: mat color=#rrggbb metal=0..1 rough=0..1 emissive= alpha= name=, pivot x y z, parent otherPart. Konvensi: Y-up, satuan METER, primitif bottom-anchored (berdiri di lantai). Response menyertakan facts (volume, bbox, tris) + warning — perbaiki lalu tulis ulang bila ada warning. Satuan meter: objek stylized biasanya 0.2-3 m.",
+    parameters: evalSchema,
+    approvalPolicy: (args: z.infer<typeof evalSchema>) =>
+      sculptPrefix(args.path.replace(/\\/g, "/")),
+    handler: async (args: z.infer<typeof evalSchema>, ctx) => {
+      const rel = args.path.replace(/\\/g, "/");
+      if (!rel.toLowerCase().endsWith(".sculpt")) {
+        return { result: { error: "path harus berakhiran .sculpt" }, isError: true };
+      }
+      const res = await buildSculpt(args.source);
+      if (!res.ok) {
+        const issues = res.issues
+          .slice(0, 12)
+          .map((i) => (i.line > 0 ? `line ${i.line}: ${i.message}` : i.message));
+        return { result: { error: `sculpt invalid: ${issues.join("; ")}` }, isError: true };
+      }
+      const abs = safeProjectPath(ctx.workspacePath, rel);
+      await fs.promises.mkdir(path.dirname(abs), { recursive: true });
+      const { glb, png } = stemOf(rel);
+      await fs.promises.writeFile(abs, args.source, "utf-8");
+      await fs.promises.writeFile(safeProjectPath(ctx.workspacePath, glb), res.glb);
+      await fs.promises.writeFile(safeProjectPath(ctx.workspacePath, png), res.png);
+      log.info({ path: rel, parts: res.facts.parts.length, tris: res.facts.totalTris }, "sculpt built");
+      return {
+        result: {
+          path: rel,
+          glb,
+          png,
+          parts: res.facts.parts.length,
+          totalTris: res.facts.totalTris,
+          bounds: res.facts.boundsMin && res.facts.boundsMax ? [res.facts.boundsMin, res.facts.boundsMax] : null,
+          heightM: res.facts.heightM,
+          footprintM: res.facts.footprintM,
+          partFacts: res.facts.parts.map((p) => ({
+            name: p.name,
+            tris: p.tris,
+            volumeM3: p.volumeM3,
+            bbox: [p.bboxMin, p.bboxMax],
+          })),
+          warnings: res.eval.warnings.length ? res.eval.warnings : undefined,
+          note: res.eval.warnings.length
+            ? "aset 3D tersimpan (tab Files: .glb/.png/.sculpt), TAPI ada warning di atas — perbaiki lalu eval ulang"
+            : "aset 3D siap: .glb untuk kode, .png preview render, .sculpt source; attach_artifact bila ingin kartu di chat",
+        },
+      };
+    },
+  });
+
+  registry.register({
+    name: "asset3d_inspect",
+    description:
+      "Baca file .sculpt yang ada di workspace (tulisan kamu atau persona lain) dan kembalikan facts geometri deterministic: volume, luas permukaan, bbox, tris, status watertight per part + total. Tanpa menulis ulang output. Pakai untuk verifikasi ukuran/proporsi sebelum render, atau cek kerja persona lain.",
+    parameters: readSchema,
+    approvalPolicy: () => null,
+    handler: async (args: z.infer<typeof readSchema>, ctx) => {
+      const rel = args.path.replace(/\\/g, "/");
+      if (!rel.toLowerCase().endsWith(".sculpt")) {
+        return { result: { error: "path harus berakhiran .sculpt" }, isError: true };
+      }
+      const abs = safeProjectPath(ctx.workspacePath, rel);
+      let source: string;
+      try {
+        source = await fs.promises.readFile(abs, "utf-8");
+      } catch {
+        return { result: { error: `file tidak ditemukan: ${rel}` }, isError: true };
+      }
+      const parsed = parseSculpt(source);
+      if (!parsed.doc) {
+        const issues = parsed.issues.slice(0, 12).map((i) => `line ${i.line}: ${i.message}`);
+        return { result: { error: `sculpt invalid: ${issues.join("; ")}` }, isError: true };
+      }
+      try {
+        const ev = await evalSculpt(parsed.doc as SculptDoc);
+        const parts = ev.parts.map((p) => ({
+          name: p.name,
+          parent: p.parent,
+          tris: p.tris,
+          verts: p.verts,
+          volumeM3: Math.round(p.volume * 1e6) / 1e6,
+          areaM2: Math.round(p.area * 1e4) / 1e4,
+          bbox: [p.bboxMin, p.bboxMax],
+          status: p.status,
+        }));
+        return {
+          result: {
+            path: rel,
+            title: ev.title,
+            parts,
+            warnings: ev.warnings.length ? ev.warnings : undefined,
+          },
+        };
+      } catch (err) {
+        return { result: { error: err instanceof Error ? err.message : String(err) }, isError: true };
+      }
+    },
+  });
+
+  registry.register({
+    name: "asset3d_render",
+    description:
+      "Render ulang PNG studio dari file .sculpt yang ada (ubah kamera/format tanpa mengubah geometri): az (azimuth derajat), el (elevasi derajat), w/h (64..4096), bg (#rrggbb). Menulis ulang .png (dan .glb — deterministik, byte identik bila source tak berubah). Pakai untuk iterasi angle/thumbnail.",
+    parameters: z.object({
+      path: z.string().min(1).describe("path relatif workspace file .sculpt"),
+      az: z.number().min(-360).max(360).optional().describe("azimuth kamera (derajat)"),
+      el: z.number().min(-90).max(90).optional().describe("elevasi kamera (derajat)"),
+      w: z.number().int().min(64).max(4096).optional(),
+      h: z.number().int().min(64).max(4096).optional(),
+      bg: z.string().regex(/^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/).optional().describe("warna latar #rrggbb"),
+    }),
+    approvalPolicy: (args: { path: string }) => sculptPrefix(args.path.replace(/\\/g, "/")),
+    handler: async (
+      args: { path: string; az?: number; el?: number; w?: number; h?: number; bg?: string },
+      ctx,
+    ) => {
+      const rel = args.path.replace(/\\/g, "/");
+      if (!rel.toLowerCase().endsWith(".sculpt")) {
+        return { result: { error: "path harus berakhiran .sculpt" }, isError: true };
+      }
+      const abs = safeProjectPath(ctx.workspacePath, rel);
+      let source: string;
+      try {
+        source = await fs.promises.readFile(abs, "utf-8");
+      } catch {
+        return { result: { error: `file tidak ditemukan: ${rel}` }, isError: true };
+      }
+      const parsed = parseSculpt(source);
+      if (!parsed.doc) {
+        return { result: { error: "sculpt invalid: baca ulang file dan perbaiki dulu" }, isError: true };
+      }
+      try {
+        const ev = await evalSculpt(parsed.doc as SculptDoc);
+        const rr = await renderScene(ev.parts, {
+          w: args.w ?? ev.render.w,
+          h: args.h ?? ev.render.h,
+          bg: args.bg ?? ev.render.bg,
+          az: args.az ?? ev.render.az,
+          el: args.el ?? ev.render.el,
+        });
+        const { glb, png } = stemOf(rel);
+        await fs.promises.writeFile(safeProjectPath(ctx.workspacePath, png), rr.png);
+        log.info({ path: rel, w: rr.w, h: rr.h }, "sculpt re-rendered");
+        return { result: { path: rel, png, w: rr.w, h: rr.h } };
+      } catch (err) {
+        return { result: { error: err instanceof Error ? err.message : String(err) }, isError: true };
+      }
+    },
+  });
+}

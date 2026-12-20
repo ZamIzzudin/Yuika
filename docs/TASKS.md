@@ -3132,3 +3132,45 @@ kuota habis → graceful + session.error; budgetAutoCont=0 → perilaku
 lama) — 20/20; core unit 653/16-skip; integration 44; e2e smoke+
 chat-slash 3/3; turbo typecheck+test 12/12 (--force); boundary 9;
 lint root EXIT=0.
+
+## D173 — Sculpt Studio v1 (kernel in-process rewrite)
+
+Keputusan user: 3D assets studio ditulis ulang clean-room ala preseden
+design studio/Penpot — serap konsep Sculta (pipe DSL agent-first,
+headless eval deterministic, craftsmanship facts), bangun native.
+Rencana lama (spawn npx sculta-3d, GPL workaround, fixture fake-
+engine) DIHAPUS; lihat PLAN-DIAGRAM-3D.md Bagian 2 (rewrite).
+
+- [x] Package `@yuika/sculpt`: parser DSL `.sculpt` (line-statement
+      grammar sendiri: part = term boolean + postfix ops; mat/pivot/
+      parent bare-args; error English per baris; reserved keywords
+      light/anim/tex/uv/bone/skin informatif) → IR → evaluator
+      (manifold-3d 4.0.0 Apache-2.0, in-process, deterministik) →
+      GLB writer sendiri (glTF 2.0 Y-up, node-tree parent, PBR
+      factors) + PNG encoder sendiri (zlib, filter 0) + rasterizer
+      software studio 3-point light (smooth normals merge-posisi,
+      Blinn-Phong metallic approx, sRGB out; zero-GPU). Konvensi:
+      Y-UP, meter, primitif bottom-anchored; on(face) placement;
+      repeat radial/linear; mirror; ref part reuse.
+- [x] Facts deterministik per part (volume/area/bbox/tris/status)
+      + warning (empty solid, non-watertight, scale sanity >100m).
+- [x] Tools core `asset3d_eval` (tulis .sculpt/.glb/.png + facts +
+      warning English, approval prefix assets|code|docs|reports),
+      `asset3d_inspect` (facts tanpa tulis), `asset3d_render`
+      (iterasi kamera az/el/w/h/bg; GLB identik byte). Register di
+      runtime; toolset yui-designer +3 tools.
+- [x] Skill `sculpt-studio` v1.0.0 (kategori design, ready): grammar
+      lengkap, craft guidance, honest limits, reserved-words warning
+      anti-halusinasi. Bundled ke yui-designer (diagram-maker tetap
+      pertama — konvensi D172, e2e D130 menjaga).
+- [x] Test: package 26 (parser/eval/GLB valid glTF/PNG pixel-probe
+      via decoder sendiri/facts/determinisme byte) + core 10 (tools
+      menulis, inspect, render, traversal, approval, error English).
+      Kernel NYATA di vitest — tanpa fixture fake engine.
+- [x] LICENSE-AUDIT: +manifold-3d Apache-2.0 (satu-satunya dep
+      geometri; WASM di dalam paket npm).
+
+Verifikasi: turbo typecheck+test+lint 21/21; core 663 unit (+10) 16
+skip; sculpt 26; boundary 9 file; web build rm .next OK; e2e smoke +
+chat-slash 3/3 (fix order skill bundled designer: diagram-maker
+tetap pertama).
