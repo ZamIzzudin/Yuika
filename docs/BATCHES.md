@@ -1733,3 +1733,7 @@ parseSkillInvocation multi-token (posisi bebas, dedupe) + loop inject
 semua SKILL.md; composer popup token-terakhir + applySlash beda-token;
 tabActive auto-scroll bottom; FAB chevron Scroll-to-bottom saat tidak
 dekat bawah. e2e chat-slash 2/2 + smoke/diagram; core+web regresi full.
+
+Fix CI flake: scroll-smooth memanimasikan scrollTop assignment →
+event scroll tengah-animasi mematikan auto-follow. jumpBottom instant
++ hapus class; 3x lokal + full regresi hijau.

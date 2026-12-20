@@ -304,6 +304,20 @@ export function ChatView({
   const scrollRef = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
 
+  /** Lompat ke chat terbaru secara INSTAN. class scroll-smooth membuat
+   *  assignment scrollTop dianimasikan browser; event scroll di posisi
+   *  tengah animasi terbaca "jauh dari bawah" → auto-follow mati + tombol
+   *  Scroll-to-bottom berkedip. Override scroll-behavior sejenak = jump
+   *  deterministik (CI lambat sekalipun). */
+  function jumpBottom() {
+    const el = scrollRef.current;
+    if (!el) return;
+    const prev = el.style.scrollBehavior;
+    el.style.scrollBehavior = "auto";
+    el.scrollTop = el.scrollHeight;
+    el.style.scrollBehavior = prev;
+  }
+
   // D123 (fix blitz): render SEMUA bubble yang sudah dimuat (server membatasi
   // tiap halaman ke 50), riwayat lebih tua ditarik via onLoadEarlier. Window
   // lokal (visibleCount) dibuang: ia menyembunyikan item yang baru di-prepend
@@ -319,15 +333,13 @@ export function ChatView({
   // memang di dekat bawah (tidak mencuri scroll saat user membaca ke atas).
   const stickRef = useRef(true);
   useEffect(() => {
-    const el = scrollRef.current;
-    if (el && stickRef.current) el.scrollTop = el.scrollHeight;
+    if (stickRef.current) jumpBottom();
   }, [items, personaState]);
 
   // ganti sesi/persona → kembali nempel bawah
   useEffect(() => {
     stickRef.current = true;
-    const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    jumpBottom();
   }, [sessionKey]);
 
   // D178: tombol "Scroll to bottom" (chevron, ikon saja — compact) muncul
@@ -341,8 +353,7 @@ export function ChatView({
     if (!tabActive) return;
     stickRef.current = true;
     setAtBottom(true);
-    const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    jumpBottom();
   }, [tabActive]);
 
   /** Pulihkan posisi scroll setelah item lama di-prepend (anti lompat).
@@ -433,7 +444,7 @@ export function ChatView({
       <div className="relative my-4 flex min-h-0 flex-1 flex-col sm:my-6">
         <div
           data-testid="chat-scroll"
-          className="min-h-0 flex-1 scroll-smooth overflow-y-auto px-4 sm:px-6"
+          className="min-h-0 flex-1 overflow-y-auto px-4 sm:px-6"
           ref={scrollRef}
           onScroll={() => {
             const el = scrollRef.current;
@@ -510,11 +521,9 @@ export function ChatView({
             className="absolute bottom-1 right-3 flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface text-secondary shadow-pop transition-colors ease-[var(--ease-out-yui)] duration-[var(--yui-dur-fast)] hover:border-line-strong hover:text-primary"
             style={{ animation: "pop-in 180ms var(--ease-out-yui) both" }}
             onClick={() => {
-              const el = scrollRef.current;
-              if (!el) return;
               stickRef.current = true;
               setAtBottom(true);
-              el.scrollTop = el.scrollHeight;
+              jumpBottom();
             }}
           >
             <CaretDown size={15} weight="bold" aria-hidden />

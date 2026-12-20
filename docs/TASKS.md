@@ -3089,3 +3089,13 @@ dedupe + posisi injeksi + passthrough) 28 file tests; e2e chat-slash 2/2
 (D130 regression + D178 baru: popup mid-text dua skill, FAB muncul/
 klik/sembunyi, tab Files→Chat kembali di bawah); smoke + diagram 6/6;
 build rm .next; turbo typecheck+test; boundary 9; lint root EXIT=0.
+
+FIX D178 (CI flake e2e): kontainer chat memakai class scroll-smooth →
+assignment scrollTop = scrollHeight DIANIMASIKAN browser; event scroll di
+posisi tengah animasi terbaca "jauh dari bawah" → stickRef mati → pesan
+baru tidak diikuti → nearBottom false (runner CI lambat kena; lokal lolos
+karena animasi selesai cepat). E2E D178 pertama kali meng-assert posisi
+scroll → flaky lama tersingkap. Fix: jumpBottom() instant (override
+scroll-behavior:auto sejenak) untuk auto-follow mount/sesi/tab + klik FAB;
+class scroll-smooth dihapus (tak ada lagi scroll programmatic beranimasi).
+D178 test 3x beruntun lokal; regresi full 6/6.
