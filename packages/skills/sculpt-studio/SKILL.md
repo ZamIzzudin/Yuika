@@ -17,11 +17,11 @@ metadata:
 Write a `.sculpt` file with `asset3d_eval`. It evaluates in-process
 (deterministic, no GPU, no external engine) and produces three files:
 
-- `assets/name.glb` — glTF 2.0 (Y-up, meters, PBR factors) ready for
+- `assets/name.glb`: glTF 2.0 (Y-up, meters, PBR factors) ready for
   three.js / react-three-fiber / any game engine. Hand it to the coder.
-- `assets/name.png` — studio render (3-point light, smooth shading) for
+- `assets/name.png`: studio render (3-point light, smooth shading) for
   previews and artifact cards.
-- `assets/name.sculpt` — the source. Edit and re-evaluate to iterate.
+- `assets/name.sculpt`: the source. Edit and re-evaluate to iterate.
 
 The response returns geometry facts (volume, bbox, triangle count) and
 warnings. Fix every warning before calling the asset done.

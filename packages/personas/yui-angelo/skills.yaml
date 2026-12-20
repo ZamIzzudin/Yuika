@@ -1,0 +1,5 @@
+# D175: Angelo = persona 3D. Konvensi D172: diagram-maker WAJIB bundled
+# PERTAMA semua persona (e2e chat-slash D130 assert baris pertama popup).
+# sculpt-studio = skill inti Angelo (kernel + grammar + craft guidance).
+bundled: [diagram-maker, sculpt-studio, design-taste, unsplash-asset-images]
+recommended: []

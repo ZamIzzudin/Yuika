@@ -245,6 +245,7 @@ export const PERSONA_SHAPE: Record<string, OrinShapeKey> = {
   "yui-analyst": "diamond", // : prisma, potongan data
   "yui-operator": "hex", // : baut, mesin/otomasi
   "yui-planner": "star", //  (): bintang, target & metrik PM
+  "yui-angelo": "dome", // D175 (): kubah klasik, pematung 3D
 };
 
 const FALLBACK: OrinShape = { ...SHAPES.orb, color: "#9A9A9A" };

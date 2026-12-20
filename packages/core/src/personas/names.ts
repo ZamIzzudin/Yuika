@@ -17,6 +17,7 @@ export const PERSONA_ALIAS: Record<string, string> = {
   "yui-designer": "Picasso Yui",
   "yui-operator": "Neo Yui",
   "yui-sherlock": "Watson Yui",
+  "yui-angelo": "Angelo Yui",
 };
 
 export function personaDisplayName(id: string): string {

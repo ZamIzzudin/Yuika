@@ -6,6 +6,7 @@ import path from "node:path";
 import { listPersonas } from "../personas/loader.js";
 import { registry } from "../registry.js";
 import { registerQaTools } from "../tools/qa-tools.js";
+import { registerSculptTools } from "../tools/sculpt-tools.js";
 
 const personasDir = path.resolve(__dirname, "../../../../packages/personas");
 
@@ -13,8 +14,8 @@ describe("persona roster  ()", () => {
   const personas = listPersonas(personasDir);
   const ids = personas.map((p) => p.manifest.id);
 
-  it("9 persona ter-load: conductor + 7 spesialis + planner (  +  )", () => {
-    expect(ids.sort()).toEqual(["yui-analyst", "yui-coder", "yui-conductor", "yui-designer", "yui-operator", "yui-planner", "yui-scholar", "yui-scribe", "yui-sherlock"]);
+  it("10 persona ter-load: conductor + 8 spesialis (termasuk Angelo 3D, D175) + planner", () => {
+    expect(ids.sort()).toEqual(["yui-analyst", "yui-angelo", "yui-coder", "yui-conductor", "yui-designer", "yui-operator", "yui-planner", "yui-scholar", "yui-scribe", "yui-sherlock"]);
     expect(personas.every((p) => p.manifest.description.length <= 120)).toBe(true); // kontrak zod memaksa, guard tipologi
   });
 
@@ -77,6 +78,30 @@ describe("persona roster  ()", () => {
     expect(planner.manifest.delegation.spawnable_by).toContain("yui-conductor");
     // PM discipline ada di PERSONA.md
     expect(planner.personaMd).toContain("acceptance");
+  });
+
+  it("D175: Angelo, persona 3D; asset3d_* + diagram_write; leaf executor; sculpt-studio bundled (diagram-maker tetap pertama)", () => {
+    const angelo = personas.find((p) => p.manifest.id === "yui-angelo")!;
+    for (const t of ["asset3d_eval", "asset3d_inspect", "asset3d_render"]) {
+      expect(angelo.manifest.tools, `angelo toolset -> ${t}`).toContain(t);
+    }
+    // D172: diagram_write milik SEMUA persona
+    expect(angelo.manifest.tools).toContain("diagram_write");
+    expect(angelo.manifest.tools).not.toContain("delegate_task");
+    // Leaf executor: user atau Conductor; tak men-spawn siapa pun
+    expect(angelo.manifest.delegation.can_spawn).toEqual([]);
+    expect(angelo.manifest.delegation.spawnable_by.sort()).toEqual(["user", "yui-conductor"]);
+    // Disiplin pematung ada di PERSONA.md
+    expect(angelo.personaMd).toContain("Start from facts, end with facts.");
+    expect(angelo.personaMd).toContain("Preview equals export");
+    // Konvensi D172 (e2e D130): diagram-maker bundled PERTAMA
+    expect(angelo.manifest.skills.bundled[0]).toBe("diagram-maker");
+    expect(angelo.manifest.skills.bundled).toContain("sculpt-studio");
+    // Sculpt tools terdaftar di registry (terpasang runtime)
+    registerSculptTools();
+    for (const t of ["asset3d_eval", "asset3d_inspect", "asset3d_render"]) {
+      expect(registry.has(t), `registry -> ${t}`).toBe(true);
+    }
   });
 
   it(" (): Sherlock, QA watcher read-only; QA tools + tanpa tool eksekusi browser", () => {

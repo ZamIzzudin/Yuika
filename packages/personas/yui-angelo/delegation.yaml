@@ -1,0 +1,4 @@
+# D175: Angelo = leaf executor (bukan orchestrator): dipanggil user langsung
+# atau didelegasikan Maestro (yui-conductor); tidak men-spawn siapa pun.
+can_spawn: []
+spawnable_by: [user, yui-conductor]

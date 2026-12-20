@@ -95,6 +95,7 @@ const PERSONA_NAME: Record<string, string> = {
   "yui-coder": "Hiro Yui",
   "yui-designer": "Picasso Yui",
   "yui-operator": "Neo Yui",
+  "yui-angelo": "Angelo Yui",
 };
 
 /** Ikon status simpul pohon (○ ◐ ◑ ● → Phosphor). */

@@ -127,3 +127,47 @@ test("D174: tab Sculpt - tab muncul dari file, viewer WebGL render, facts kernel
   );
   expect(fatal, fatal.join("\n")).toEqual([]);
 });
+
+// E2E D175: Angelo Yui — persona 3D ke-10. Picker memuatnya; Start Session
+// dengan Angelo aktif; composer "/" popup menunjukkan sculpt-studio (dan
+// diagram-maker tetap baris PERTAMA — konvensi D172, trap av).
+test("D175: persona Angelo - picker 10 persona, session aktif, skill sculpt-studio bundled", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).click();
+  const nm = `Sculpt Persona ${Date.now()}`;
+  await page.getByPlaceholder("Project Name").fill(nm);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+
+  // Angelo muncul di picker (persona ke-10, dari loader manifest).
+  const personaButtons = page.getByRole("button", { name: / Yui$/ });
+  expect(await personaButtons.count()).toBeGreaterThanOrEqual(10); // 10 persona bawaan
+  await page.getByRole("button", { name: "Angelo Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByPlaceholder(/Describe a task/)).toBeVisible({ timeout: 30_000 });
+
+  // popup skill: diagram-maker PERTAMA (konvensi D172 semua persona) +
+  // sculpt-studio termuat (bundled Angelo).
+  const ta = page.getByPlaceholder(/Describe a task/);
+  await ta.click();
+  await ta.type("/");
+  const box = page.getByRole("listbox", { name: "Skill suggestions" });
+  await expect(box).toBeVisible();
+  const row = box.getByRole("option").first();
+  await expect(row).toContainText("/diagram-maker");
+  await ta.type("sculpt");
+  await expect(box.getByRole("option")).toHaveCount(1);
+  await expect(box.getByRole("option").first()).toContainText("sculpt-studio");
+  await expect(box.getByRole("option").first()).toContainText("Sculpt Studio");
+  await page.keyboard.press("Escape");
+
+  // console/pageerror fatal → fail.
+  const fatal = errors.filter(
+    (e) => !/favicon|net::ERR|Failed to load resource.*(png|woff|ico)/i.test(e),
+  );
+  expect(fatal, fatal.join("\n")).toEqual([]);
+});

@@ -269,4 +269,5 @@ const GATE_PERSONAS = [
   { id: "yui-designer", name: "Picasso Yui" },
   { id: "yui-operator", name: "Neo Yui" },
   { id: "yui-sherlock", name: "Watson Yui" },
+  { id: "yui-angelo", name: "Angelo Yui" },
 ];

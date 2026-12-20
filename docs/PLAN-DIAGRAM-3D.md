@@ -192,7 +192,7 @@ Belum batch sekarang; catat arsitektur supaya tidak salah pijak:
 | D172 | Diagram Maker v1: skema contracts + tool diagram_write/read + skill diagram-maker + attach 9 persona + DiagramTab (renderer canvas: text/shape/image/table/chart/metric + edges, auto-fit, zoom/pan) + export PNG + FileTab klik buka tab + e2e | Besar |
 | D173 | Sculpt Studio v1 (DONE): package @yuika/sculpt (parser+eval manifold+GLB+PNG+facts) + tools asset3d_eval/inspect/render in-process + skill sculpt-studio + persona wiring designer + test kernel nyata | Besar (selesai) |
 | D174 | 3D tab viewer (DONE): three.js lazy + kernel browser via subpath ./web (preview = export; shim vendor manifold utk trap node:module emscripten) + facts + source + e2e | Sedang (selesai) |
-| D175 | Angelo Yui: paket persona ke-10 + shape + names + skills sculpt (bundled) + forge kategori 3D assets + e2e picker | Sedang |
+| D175 | Angelo Yui (DONE): paket persona ke-10 (shape dome, leaf executor, asset3d_* + diagram_write) + forge kategori 3D assets + e2e picker + popup | Sedang (selesai) |
 | D176+ | Nolan: PLAN terpisah saat disanksi | - |
 
 Urutan D172 dulu: mandiri, tanpa dep baru, langsung menjawab kebutuhan

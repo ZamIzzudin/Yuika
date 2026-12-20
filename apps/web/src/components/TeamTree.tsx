@@ -31,6 +31,7 @@ const PERSONA_NAME: Record<string, string> = {
   "yui-coder": "Hiro Yui",
   "yui-designer": "Picasso Yui",
   "yui-operator": "Neo Yui",
+  "yui-angelo": "Angelo Yui",
 };
 const ZOOM_MIN = 0.35;
 const ZOOM_MAX = 2.5;

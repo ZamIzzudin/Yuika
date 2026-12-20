@@ -14,6 +14,7 @@ const BIND = {
   "yui-scholar": ["source-research", "user-research", "web-scraping"],
   "yui-coder": ["llm-product-engineering"],
   "yui-sherlock": ["eval-audit"],
+  "yui-angelo": ["sculpt-studio"],
 } as const;
 
 it("D99: skill pretrain docs/skills ter-load valid (frontmatter, tanpa em dash)", () => {
