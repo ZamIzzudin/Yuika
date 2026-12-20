@@ -193,7 +193,8 @@ Belum batch sekarang; catat arsitektur supaya tidak salah pijak:
 | D173 | Sculpt Studio v1 (DONE): package @yuika/sculpt (parser+eval manifold+GLB+PNG+facts) + tools asset3d_eval/inspect/render in-process + skill sculpt-studio + persona wiring designer + test kernel nyata | Besar (selesai) |
 | D174 | 3D tab viewer (DONE): three.js lazy + kernel browser via subpath ./web (preview = export; shim vendor manifold utk trap node:module emscripten) + facts + source + e2e | Sedang (selesai) |
 | D175 | Angelo Yui (DONE): paket persona ke-10 (shape dome, leaf executor, asset3d_* + diagram_write) + forge kategori 3D assets + e2e picker + popup | Sedang (selesai) |
-| D176+ | Nolan: PLAN terpisah saat disanksi | - |
+| D176 | Bank skill 3D (DONE): port 12 skill craft Skills-main MIT (8 bundled Angelo + 4 recommended); kategori 3D | Sedang (selesai) |
+| D177+ | Nolan: PLAN terpisah saat disanksi | - |
 
 Urutan D172 dulu: mandiri, tanpa dep baru, langsung menjawab kebutuhan
 riset->pitching; 3D menyusul karena butuh keputusan dep three + engine

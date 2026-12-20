@@ -8,6 +8,8 @@ import { listSkills, loadSkill } from "../skills/loader.js";
 
 const VOCAB = new Set([
   "design",
+  "3d", // D176: bank 3D port (material PBR, lens, light, sky)
+  "planning",
   "planning",
   "software-development",
   "research",
@@ -24,7 +26,7 @@ describe("D104 kategori skill", () => {
     const names = fs
       .readdirSync(dir, { withFileTypes: true })
       .filter((d) => d.isDirectory() && !d.name.startsWith(".") && d.name !== "drafts");
-    expect(names.length).toBeGreaterThanOrEqual(48);
+    expect(names.length).toBeGreaterThanOrEqual(60);
     const bad: string[] = [];
     for (const d of names) {
       const s = loadSkill(path.join(dir, d.name));

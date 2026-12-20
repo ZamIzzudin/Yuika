@@ -175,6 +175,7 @@ interface BindingsPayload {
 /** Kategori skill (D104) — kosakata domain persona + qa; urutan tampil modal. */
 const CATEGORY_ORDER = [
   "design",
+  "3d", // D176: port bank 3D (material PBR, lens, light, sky)
   "planning",
   "software-development",
   "research",
@@ -186,6 +187,7 @@ const CATEGORY_ORDER = [
 ];
 const CATEGORY_LABEL: Record<string, string> = {
   design: "Design",
+  "3d": "3D",
   planning: "Planning",
   "software-development": "Engineering",
   research: "Research",

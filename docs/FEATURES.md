@@ -421,6 +421,12 @@ Selesai:
 Sisa (tangga lengkap di PLAN-DIAGRAM-3D):
 - [x] D174: tab Sculpt web — three.js lazy viewer + live preview (kernel @yuika/sculpt/web jalan di browser, preview = export; shim vendor manifold utk trap node:module emscripten) + facts + source + e2e.
 - [x] D175: persona Angelo Yui (paket persona ke-10: shape dome, leaf executor, asset3d_* + diagram_write, bundled diagram-maker pertama + sculpt-studio) + forge kategori 3D assets + e2e.
+- [x] **D176**: bank skill 3D craft — port 12 skill dari koleksi
+      open-source Skills-main (MIT, Meng To): 8 bundled Angelo
+      (material PBR metal/wood/cloth/paper, high-res textures,
+      camera lenses, workspace light, sky) + 4 recommended
+      (modular buildings, retro consoles, water, character rig).
+      Kategori skill "3D" baru di galeri + kosakata test.
 - [ ] Lapis 2 rig ladder: keyframe anim function-of-t → glTF
       animation (feeder Nolan).
 - [ ] Lapis 2 texture: projection UV + tekstur prosedural canvas.

@@ -137,3 +137,20 @@ P0-INF-1, keduanya MIT, tidak mengubah kesimpulan)._
   Dipilih menggantikan jalur `sculta-3d` (GPL-3.0) yang lama: tidak
   ada kode/prose Sculta di repo; hanya konsep (fakta tidak
   copyrightable). Lihat PLAN-DIAGRAM-3D.md Bagian 2.
+
+## Catatan dep + konten baru (D174-D176, 2026-12-20)
+
+- `three` 0.187 + `@types/three` 0.187 — **MIT** (permissive). Viewer
+  Sculpt tab web (lazy chunk, tidak membebani first-load).
+- Skill bank port (D176): 12 SKILL.md dari koleksi 3D Rendering Skills
+  (agent-skills/3d) karya Meng To — **MIT** (lisensi repo Skills-main
+  milik user). Port = adaptasi: frontmatter Yuika, description
+  dipangkas, dash dinormalisasi, link relatif dihapus, footer
+  atribusi; craft guidance tetap verbatim. File demo/references/
+  scripts source TIDAK dibawa. Lokasi: packages/skills/ (3d-metal-
+  material, 3d-wood-material, 3d-cloth-material, 3d-paper-material,
+  3d-high-resolution-textures, 3d-sky-background, 3d-modular-buildings,
+  3d-ultra-realistic-water, control-camera-lenses,
+  light-a-threejs-workspace, model-retro-consoles,
+  rig-modular-characters). Asal:
+  https://github.com/mengto/agent-skills (Skills-main).
