@@ -378,6 +378,8 @@ Selesai (2):
       = data terpisah dari rendering), lint layer actionable (overlap/clip/
       orphan/cycle/dsb) dengan loop self-correct tool → persona, band lint
       amber di tab utk user. Renderer dipecah 5 file (<800 baris masing2).
+- [x] **D175**: export kode = view/copy/download JSON source dari tab
+      (pretty-print; fallback raw utk debug output persona invalid).
 
 Sisa (roadmap, prioritas rendah sampai ada permintaan):
 - [ ] Chart/node lanjutan: sankey, network/force-directed, treemap,

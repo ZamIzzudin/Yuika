@@ -262,6 +262,20 @@ test("D174: v2 flow-lr + waterfall/timeline/legend + lint bar overlap", async ({
   await expect(page.getByText(/Nodes overlap/)).toHaveCount(0);
 
   // pindah ke file overlap → bar lint amber memunculkan pesan actionable.
+  await page.getByRole("button", { name: "JSON" }).click();
+  const srcPanel = page.getByTestId("diagram-source");
+  await expect(srcPanel).toBeVisible();
+  // pretty-printed: properti ter-indent, bukan JSON compact sebaris.
+  await expect(srcPanel).toContainText('\n  "title": "Revenue quality 2026"'.trim());
+  await expect(srcPanel).toContainText('"chartKind": "waterfall"');
+  const dl = page.waitForEvent("download");
+  await srcPanel.getByRole("button", { name: "Download" }).click();
+  const d = await dl;
+  expect(d.suggestedFilename()).toBe("a-clean.diagram.json");
+  await srcPanel.getByRole("button", { name: "Close source" }).click();
+  await expect(srcPanel).toHaveCount(0);
+
   await page.getByLabel("Diagram file").selectOption("reports/b-overlap.diagram.json");
   await expect(page.getByText(/Nodes overlap: a, b/)).toBeVisible({ timeout: 10_000 });
+  // file invalid → tombol JSON tetap bisa (raw apa adanya, utk debug).
 });

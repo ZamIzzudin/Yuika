@@ -2,11 +2,21 @@
 // D172: tab Diagram — viewer read-only utk file .diagram.json (hasil
 // diagram_write persona SEMUA persona). Tab muncul saat file diagram ada
 // di project (gating di page.tsx, poll tree). User: auto-fit, zoom/pan,
-// export PNG; TIDAK ada editing by design (persona = sumber kebenaran).
+// export PNG + view/copy/download kode JSON sumber (D175); TIDAK ada
+// editing by design (persona = sumber kebenaran).
 // File dibaca via API project files biasa; image node memakai mesin
 // asset design canvas (http URL + path workspace).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChartPie, FilePng, FrameCorners, MagnifyingGlassMinus, MagnifyingGlassPlus } from "@phosphor-icons/react";
+import {
+  BracketsCurly,
+  ChartPie,
+  FileArrowDown,
+  FilePng,
+  FrameCorners,
+  MagnifyingGlassMinus,
+  MagnifyingGlassPlus,
+  X,
+} from "@phosphor-icons/react";
 import type { FileNode } from "@yuika/contracts";
 import type { DiagramDoc } from "@yuika/core/diagram";
 import { parseDiagramDoc } from "@yuika/core/diagram";
@@ -52,6 +62,10 @@ export function DiagramTab({
   const [rows, setRows] = useState<Row[] | null>(null);
   const [sel, setSel] = useState<string>("");
   const [doc, setDoc] = useState<DiagramDoc | null>(null);
+  // D175: raw disimpan utk panel source (pretty-print; fallback apa
+  // adanya saat JSON invalid — membantu debug output persona).
+  const [raw, setRaw] = useState<string | null>(null);
+  const [showSrc, setShowSrc] = useState(false);
   const [parseError, setParseError] = useState<string[] | null>(null);
   const [view, setView] = useState<View | null>(null);
   const [size, setSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
@@ -63,6 +77,14 @@ export function DiagramTab({
   // dihasilkan persona; bar amber utk user, bukan error keras).
   const prepared = useMemo(() => (doc ? prepareDiagramDoc(doc) : null), [doc]);
   const issues = useMemo(() => (prepared ? diagramLint(prepared) : []), [prepared]);
+  const prettySrc = useMemo(() => {
+    if (!raw) return "";
+    try {
+      return JSON.stringify(JSON.parse(raw), null, 2);
+    } catch {
+      return raw;
+    }
+  }, [raw]);
 
   const refreshList = useCallback(async () => {
     try {
@@ -93,6 +115,7 @@ export function DiagramTab({
   useEffect(() => {
     if (!sel) {
       setDoc(null);
+      setRaw(null);
       setParseError(null);
       return;
     }
@@ -107,6 +130,8 @@ export function DiagramTab({
           return;
         }
         const j = (await r.json()) as { content: string };
+        if (!alive) return;
+        setRaw(j.content ?? "");
         const parsed = parseDiagramDoc(j.content ?? "");
         if (!alive) return;
         if (parsed.ok) {
@@ -233,6 +258,34 @@ export function DiagramTab({
     }
   }
 
+  // D175: kode sumber = file mentah persona (bukan prepared/render),
+  // supaya bisa dipakai ulang / dipindah / diaudit.
+  async function onCopySource(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(prettySrc);
+      toastOk("JSON source copied");
+    } catch {
+      toastErr("Copy failed, select the text in the panel");
+    }
+  }
+
+  function onDownloadSource(): void {
+    if (!raw) return;
+    const name = current?.name ?? "diagram.json";
+    try {
+      const blob = new Blob([prettySrc], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(url);
+      toastOk(`Downloaded ${name}`);
+    } catch {
+      toastErr("Download failed, try again");
+    }
+  }
+
   if (!rows) return <EmptyState icon={<ChartPie />} title="Loading diagram files…" />;
 
   if (rows.length === 0) {
@@ -240,7 +293,7 @@ export function DiagramTab({
       <EmptyState
         icon={<ChartPie />}
         title="No diagram files in this project yet"
-        hint="Ask any persona to create a visual (flow, stats, report) - they write it with the diagram_write tool and it appears here. Read-only view with PNG export."
+        hint="Ask any persona to create a visual (flow, stats, report) - they write it with the diagram_write tool and it appears here. Read-only view with PNG and JSON source export."
       />
     );
   }
@@ -299,6 +352,15 @@ export function DiagramTab({
           >
             <FrameCorners size={15} />
           </Button>
+          <Button
+            variant={showSrc ? "primary" : "ghost"}
+            size="sm"
+            onClick={() => setShowSrc((v) => !v)}
+            disabled={!raw}
+            title="View the diagram JSON source (copy or download)"
+          >
+            <BracketsCurly size={14} /> JSON
+          </Button>
           <Button variant="primary" size="sm" onClick={() => void onExport()} disabled={!prepared}>
             <FilePng size={14} /> Export PNG
           </Button>
@@ -323,6 +385,42 @@ export function DiagramTab({
           {issues.filter((i) => i.severity !== "info").length > 3
             ? ` (+${issues.filter((i) => i.severity !== "info").length - 3} more)`
             : ""}
+        </div>
+      ) : null}
+      {showSrc && raw ? (
+        <div
+          data-testid="diagram-source"
+          className="flex min-h-0 flex-none flex-col border-t border-line bg-surface"
+        >
+          <div className="flex flex-none items-center gap-2 px-3 py-1.5">
+            <BracketsCurly size={13} aria-hidden className="flex-none text-muted" />
+            <span className="min-w-0 truncate font-mono text-caption text-dim" title={sel}>
+              {sel}
+            </span>
+            <div className="ml-auto flex flex-none items-center gap-1">
+              <Button variant="ghost" size="sm" onClick={() => void onCopySource()}>
+                Copy
+              </Button>
+              <Button variant="ghost" size="sm" onClick={onDownloadSource}>
+                <FileArrowDown size={14} /> Download
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm" className="!w-8 !px-0"
+                aria-label="Close source"
+                title="Close source panel"
+                onClick={() => setShowSrc(false)}
+              >
+                <X size={15} />
+              </Button>
+            </div>
+          </div>
+          <pre
+            className="max-h-56 flex-1 overflow-auto px-3 pb-2 font-mono text-caption leading-relaxed text-secondary"
+            aria-label="Diagram JSON source"
+          >
+            {prettySrc}
+          </pre>
         </div>
       ) : null}
       <div ref={wrapRef} className="relative min-h-0 flex-1">

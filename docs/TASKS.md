@@ -2979,3 +2979,20 @@ Verifikasi: core vitest 663/663 (2 file diagram baru); web vitest 44; web
 build rm .next; boundary 9 exception (file baru semua < 800, terbesar
 charts.ts 638); e2e diagram 3/3 (test baru D174: flow-lr tanpa x/y +
 waterfall hijau + timeline biru + pindah file overlap → lint bar).
+
+## D175 - Diagram Maker: export kode sumber JSON
+
+Permintaan user: export CODE diagram = JSON sumbernya (bukan hanya PNG).
+DiagramTab: state `raw` (teks file mentah, disimpan saat fetch sebelum
+parse) + tombol JSON (BracketsCurly; toggle, disabled tanpa raw) → panel
+source di bawah toolbar: path file + pretty-print (JSON.stringify 2;
+fallback raw apa adanya bila JSON invalid — membantu user debug output
+persona) + Copy (clipboard + toast) + Download (blob, nama file sama)
+ + close. Yang diekspor = source persona (bukan prepared/render): bisa
+dipakai ulang, dipindah project, atau diaudit.
+
+e2e: D174 diperpanjang — panel tampil (pretty-print title + chartKind
+waterfall ter-indent), download event + suggestedFilename, tutup panel.
+
+Verifikasi: web tsc/vitest 44/build rm .next; turbo typecheck+test 12/12;
+boundary 9 exception; npm run lint full root; e2e diagram hijau.

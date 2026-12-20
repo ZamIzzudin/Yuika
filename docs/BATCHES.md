@@ -1703,3 +1703,9 @@ Output: model v2 (12 chart, timeline/group node, rel edge, legend/annotation,
 layout otomatis, x/y opsional), layout engine + lint core (murni + tool loop),
 renderer web dipecah 5 file, SKILL v2, e2e baru.
 Verifikasi: core 663, web 44, build, boundary, e2e diagram 3/3 (D174 baru).
+
+### Batch D175 - Diagram export source JSON (2026-12-21)
+
+Output: tombol JSON di tab Diagram → panel kode sumber (pretty-print,
+fallback raw utk file invalid) + Copy + Download (nama file sama).
+Verifikasi: web 44 + build; turbo 12/12; boundary; lint full; e2e D174+.
