@@ -43,17 +43,27 @@ const nextConfig = {
   // TIDAK menghapus cache dev server yang sedang berjalan (kejadian 2026-11:
   // rm -rf .next saat server hidup -> _document.js ENOENT, semua route 500).
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
-  transpilePackages: ["@yuika/contracts", "@yuika/core", "@yuika/crypto", "@yuika/relay-client"],
+  transpilePackages: ["@yuika/contracts", "@yuika/core", "@yuika/crypto", "@yuika/relay-client", "@yuika/sculpt"],
   serverExternalPackages: ["better-sqlite3"],
   // Workspace packages pakai specifier ESM TS ("./foo.js" → foo.ts); webpack butuh
   // extensionAlias agar bisa resolve ke sumber .ts, standar untuk monorepo Next.js.
-  webpack: (config) => {
+  webpack: (config, { isServer }) => {
     config.resolve.extensionAlias = {
       ...config.resolve.extensionAlias,
       ".js": [".ts", ".tsx", ".js"],
       ".mjs": [".mts", ".mjs"],
       ".cjs": [".cts", ".cjs"],
     };
+    // D174: manifold-3d (emscripten ESM) memuat dynamic import "node:module"
+    // di cabang Node; webpack client menolak scheme node:. Solusi: alias
+    // manifold-3d → shim browser (src/lib/sculpt/manifold-browser.ts) yang
+    // memuat manifold.js asli dari /vendor (native ESM, copy-script).
+    if (!isServer) {
+      config.resolve.alias = {
+        ...config.resolve.alias,
+        "manifold-3d": path.join(import.meta.dirname, "src/lib/sculpt/manifold-browser.ts"),
+      };
+    }
     return config;
   },
 };

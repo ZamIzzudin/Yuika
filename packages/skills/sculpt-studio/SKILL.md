@@ -1,7 +1,7 @@
 ---
 name: sculpt-studio
 description: "Build 3D assets with the in-process Sculpt Studio kernel: write .sculpt DSL, evaluate to .glb + .png render + geometry facts. Stylized static assets for web, game and video projects (robots, mascots, props, product mockups). Y-up meters, bottom-anchored primitives, deterministic zero-GPU rendering."
-version: 1.0.0
+version: 1.1.0
 author: Yuika Team
 license: MIT
 metadata:
@@ -115,6 +115,14 @@ angles with `asset3d_render` (no geometry change).
   `light`, `anim`, `tex`, `uv`, `bone`, `skin`. Do not hallucinate
   them; the render's 3-point lighting is automatic.
 
+## Where users see the result (D174)
+
+Assets land in the project Files tree. The web UI shows a Sculpt tab
+(appears as soon as a .sculpt file exists): a three.js viewer that
+re-evaluates the SAME kernel in the browser (live preview = export),
+plus a facts panel and the read-only source. Clicking a .sculpt or
+.glb file in Files opens that tab. Iterate through chat - the tab is
+a viewer, not an editor.
 ## Honest limits (v1)
 
 - No rigging/skeletal animation yet (pivots + hierarchy are the

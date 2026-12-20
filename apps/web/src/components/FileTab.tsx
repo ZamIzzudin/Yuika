@@ -337,10 +337,13 @@ function TreeRow({
 export function FileTab({
   projectId,
   onOpenDiagram,
+  onOpenSculpt,
 }: {
   projectId: string;
   /** D172: file .diagram.json dibuka di tab Diagram (viewer visual), bukan viewer teks. */
   onOpenDiagram?: (path: string) => void;
+  /** D174: file .sculpt/.glb dibuka di tab Sculpt (viewer 3D), bukan viewer teks. */
+  onOpenSculpt?: (path: string) => void;
 }) {
   const [tree, setTree] = useState<FileNode[] | null>(null);
   // D125: tree terpotong di batas 2000 entri (buildFileTreeEx) → notice di UI,
@@ -485,6 +488,18 @@ export function FileTab({
     // bukan viewer teks JSON.
     if (n.relPath.toLowerCase().endsWith(".diagram.json")) {
       onOpenDiagram?.(n.relPath);
+      return;
+    }
+    // D174: aset sculpt → tab Sculpt (viewer 3D kernel browser). File .glb
+    // hasil asset3d_eval dibuka sebagai sibling .sculpt (sumber kebenaran);
+    // kalau .sculpt tidak ada, tetap buka tab (empty state menjelaskan).
+    const low = n.relPath.toLowerCase();
+    if (low.endsWith(".sculpt")) {
+      onOpenSculpt?.(n.relPath);
+      return;
+    }
+    if (low.endsWith(".glb")) {
+      onOpenSculpt?.(`${n.relPath.slice(0, -4)}.sculpt`);
       return;
     }
     setSel({ kind: "file", path: n.relPath });

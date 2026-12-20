@@ -30,6 +30,7 @@ import { SkillsTab } from "./SkillsTab";
 import { FileTab } from "./FileTab";
 import { DesignTab } from "./DesignTab";
 import { DiagramTab } from "./DiagramTab";
+import { SculptTab } from "./SculptTab";
 import type { DesignRefPayload } from "@/lib/designRef";
 import { WorkflowStepsCard } from "./WorkflowStepsCard";
 import { ProjectDashboardView } from "./ProjectDashboard";
@@ -70,6 +71,7 @@ export type WorkspaceTab =
   | "board"
   | "design"
   | "diagram"
+  | "sculpt"
   | "terminal"
   | "config";
 
@@ -569,6 +571,9 @@ export function ProjectTabs({
   onOpenDiagram,
   diagramPath,
   diagramRev,
+  onOpenSculpt,
+  sculptPath,
+  sculptRev,
 }: {
   project: ProjectInfo;
   personas: PersonaInfo[];
@@ -592,6 +597,12 @@ export function ProjectTabs({
   diagramRev?: number;
   /** D172: minta parent (page.tsx) pindah ke tab Diagram dgn file ini. */
   onOpenDiagram?: (path: string) => void;
+  /** D174: klik file .sculpt/.glb di tab Files → buka tab Sculpt. */
+  sculptPath?: string | null;
+  /** D174: naik saat daftar aset sculpt project berganti (poll page.tsx). */
+  sculptRev?: number;
+  /** D174: minta parent (page.tsx) pindah ke tab Sculpt dgn file ini. */
+  onOpenSculpt?: (path: string) => void;
 }) {
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [tree, setTree] = useState<TaskNode[]>([]);
@@ -1067,7 +1078,9 @@ export function ProjectTabs({
         </section>
       )}
 
-      {loaded && activeTab === "files" && <FileTab projectId={project.id} onOpenDiagram={onOpenDiagram} />}
+      {loaded && activeTab === "files" && (
+        <FileTab projectId={project.id} onOpenDiagram={onOpenDiagram} onOpenSculpt={onOpenSculpt} />
+      )}
       {/* P2-DSN-3: canvas Penpot ter-embed (viewer share-link, live). */}
       {loaded && activeTab === "design" && (
           <DesignTab projectId={project.id} onAttachToChat={onDesignAttach} />
@@ -1075,6 +1088,10 @@ export function ProjectTabs({
       {/* D172: diagram visual (.diagram.json) — read-only + export PNG. */}
       {loaded && activeTab === "diagram" && (
         <DiagramTab projectId={project.id} initialPath={diagramPath} rev={diagramRev} />
+      )}
+      {/* D174: sculpt 3D (.sculpt) — viewer three.js, kernel browser (preview = export). */}
+      {loaded && activeTab === "sculpt" && (
+        <SculptTab projectId={project.id} initialPath={sculptPath} rev={sculptRev} />
       )}
       {/* ++ (user 2026-11): tab Browser dibongkar, reader dihapus; live screen = floating window via bubble chat; tab = TERMINAL PENUH (Shell shared + Commands). */}
       {loaded && activeTab === "terminal" && (

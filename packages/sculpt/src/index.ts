@@ -4,6 +4,7 @@
 // Public API dipakai @yuika/core (tools asset3d_*) — D174 web viewer akan
 // memakai subpath node-free.
 import { type EvalResult, evalSculpt, SculptError } from "./eval.js";
+import { sceneFacts, type SceneFacts } from "./facts.js";
 import { writeGlb } from "./glb.js";
 import { type Vec3 } from "./model.js";
 import { parseSculpt } from "./parse.js";
@@ -31,65 +32,9 @@ export {
 } from "./model.js";
 export { writeGlb } from "./glb.js";
 export { renderScene, type RenderResult } from "./render.js";
-
-export interface SceneFacts {
-  title?: string;
-  parts: {
-    name: string;
-    parent?: string;
-    tris: number;
-    verts: number;
-    volumeM3: number;
-    areaM2: number;
-    bboxMin: Vec3;
-    bboxMax: Vec3;
-    status: string;
-  }[];
-  totalTris: number;
-  boundsMin: Vec3 | null;
-  boundsMax: Vec3 | null;
-  heightM: number | null;
-  footprintM: number | null;
-}
-
-export function sceneFacts(res: EvalResult): SceneFacts {
-  const boundsMin: Vec3 | null = res.parts.length
-    ? [
-        Math.min(...res.parts.map((p) => p.bboxMin[0])),
-        Math.min(...res.parts.map((p) => p.bboxMin[1])),
-        Math.min(...res.parts.map((p) => p.bboxMin[2])),
-      ]
-    : null;
-  const boundsMax: Vec3 | null = res.parts.length
-    ? [
-        Math.max(...res.parts.map((p) => p.bboxMax[0])),
-        Math.max(...res.parts.map((p) => p.bboxMax[1])),
-        Math.max(...res.parts.map((p) => p.bboxMax[2])),
-      ]
-    : null;
-  return {
-    title: res.title,
-    parts: res.parts.map((p) => ({
-      name: p.name,
-      parent: p.parent,
-      tris: p.tris,
-      verts: p.verts,
-      volumeM3: Math.round(p.volume * 1e6) / 1e6,
-      areaM2: Math.round(p.area * 1e4) / 1e4,
-      bboxMin: p.bboxMin.map((v: number) => Math.round(v * 1e4) / 1e4) as Vec3,
-      bboxMax: p.bboxMax.map((v: number) => Math.round(v * 1e4) / 1e4) as Vec3,
-      status: p.status,
-    })),
-    totalTris: res.parts.reduce((a, p) => a + p.tris, 0),
-    boundsMin: boundsMin?.map((v: number) => Math.round(v * 1e4) / 1e4) as Vec3,
-    boundsMax: boundsMax?.map((v: number) => Math.round(v * 1e4) / 1e4) as Vec3,
-    heightM: boundsMin && boundsMax ? Math.round((boundsMax[1] - boundsMin[1]) * 1e4) / 1e4 : null,
-    footprintM:
-      boundsMin && boundsMax
-        ? Math.round((boundsMax[0] - boundsMin[0]) * (boundsMax[2] - boundsMin[2]) * 1e4) / 1e4
-        : null,
-  };
-}
+// D174: facts dipindah ke modul murni (facts.ts) supaya subpath "./web"
+// (browser-safe) bisa mengekspornya tanpa menarik render/png (node:zlib).
+export { sceneFacts, type SceneFacts } from "./facts.js";
 
 /** Pipeline lengkap: source → parse → eval → GLB + PNG + facts. */
 export async function buildSculpt(

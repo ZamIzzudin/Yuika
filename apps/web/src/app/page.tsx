@@ -139,6 +139,12 @@ export default function Home() {
   const [hasDiagrams, setHasDiagrams] = useState(false);
   const [diagramPath, setDiagramPath] = useState<string | null>(null);
   const [diagramRev, setDiagramRev] = useState(0);
+  // D174: tab Sculpt muncul saat file .sculpt ada di project (poll yang
+  // sama dengan Diagram — satu request dua flag). sculptPath = aset yang
+  // diminta lewat klik .sculpt/.glb di tab Files.
+  const [hasSculpts, setHasSculpts] = useState(false);
+  const [sculptPath, setSculptPath] = useState<string | null>(null);
+  const [sculptRev, setSculptRev] = useState(0);
   // Menu auto-close (fix test user #6): dropdown header persona + Sessions.
   const personaMenu = useMenuAutoClose<HTMLDetailsElement>();
   const sessionsMenu = useMenuAutoClose<HTMLDetailsElement>();
@@ -379,6 +385,8 @@ export default function Home() {
     if (!activeProjectId) {
       setHasDiagrams(false);
       setDiagramPath(null);
+      setHasSculpts(false);
+      setSculptPath(null);
       return;
     }
     let alive = true;
@@ -388,10 +396,12 @@ export default function Home() {
         if (!r.ok || !alive) return;
         const j = (await r.json()) as { tree: FileNode[] };
         let found = 0;
+        let foundSculpt = 0;
         const walk = (nodes: FileNode[] | undefined): void => {
           for (const n of nodes ?? []) {
             if (n.dir) walk(n.children);
             else if (n.relPath.toLowerCase().endsWith(".diagram.json")) found++;
+            else if (n.relPath.toLowerCase().endsWith(".sculpt")) foundSculpt++;
           }
         };
         walk(j.tree);
@@ -399,6 +409,10 @@ export default function Home() {
         setHasDiagrams((prev) => {
           if (found > 0 && !prev) setDiagramRev((v) => v + 1); // file baru muncul
           return found > 0;
+        });
+        setHasSculpts((prev) => {
+          if (foundSculpt > 0 && !prev) setSculptRev((v) => v + 1); // aset baru muncul
+          return foundSculpt > 0;
         });
       } catch {
         /* poll berikutnya */
@@ -581,7 +595,9 @@ export default function Home() {
   const showTerminalTab = activeId === "yui-coder" || activeId === "yui-operator";
   const showDesignTab = activeId === "yui-designer";
   // D172: tab Diagram tidak terikat persona (SEMUA persona menulis diagram).
+  // D174: tab Sculpt juga tidak terikat persona (aset hasil asset3d_eval).
   const showDiagramTab = hasDiagrams;
+  const showSculptTab = hasSculpts;
   const showTaskTab = activeId === "yui-planner" || activeId === "yui-conductor";
   const showTeamTab =
     activeId === "yui-conductor" || activeId === "yui-planner" || activeId === "yui-operator";
@@ -590,11 +606,12 @@ export default function Home() {
       terminal: showTerminalTab,
       design: showDesignTab,
       diagram: showDiagramTab,
+      sculpt: showSculptTab,
       board: showTaskTab,
       team: showTeamTab,
     };
     if (mainTab in gate && !gate[mainTab as WorkspaceTab]) setMainTab("chat");
-  }, [mainTab, showTerminalTab, showDesignTab, showDiagramTab, showTaskTab, showTeamTab]);
+  }, [mainTab, showTerminalTab, showDesignTab, showDiagramTab, showSculptTab, showTaskTab, showTeamTab]);
 
   async function send(text: string) {
     if (!sessionId) return;
@@ -945,8 +962,7 @@ export default function Home() {
               }}
             />
           ) : (
-            <>
-              {!active ? (
+            !active ? (
                 activeProject ? (
                   <TeamSetupView
                     project={activeProject}
@@ -1034,6 +1050,7 @@ export default function Home() {
                                 : []),
                               { id: "files", label: "Files" },
                               ...(showDiagramTab ? [{ id: "diagram", label: "Diagram" }] : []),
+                              ...(showSculptTab ? [{ id: "sculpt", label: "Sculpt" }] : []),
                               ...(showTaskTab ? [{ id: "board", label: "Task" }] : []),
                               ...(showDesignTab ? [{ id: "design", label: "Design" }] : []),
                               ...(showTerminalTab
@@ -1342,6 +1359,12 @@ export default function Home() {
                               setDiagramPath(path);
                               setMainTab("diagram");
                             }}
+                            sculptPath={sculptPath}
+                            sculptRev={sculptRev}
+                            onOpenSculpt={(path) => {
+                              setSculptPath(path);
+                              setMainTab("sculpt");
+                            }}
                             onProjectUpdated={() => void loadProjects()}
                             onDeleted={(pid) => {
                               // Deleted from Config: refresh the list; if the active scope was
@@ -1370,8 +1393,7 @@ export default function Home() {
                       )}
                   </div>
                 </div>
-              )}
-            </>
+              )
           )}
         </main>
       </div>

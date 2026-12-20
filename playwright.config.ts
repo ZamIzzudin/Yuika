@@ -97,7 +97,7 @@ export default defineConfig({
       },
     },
     {
-      command: "npx next dev -p " + WEB_PORT,
+      command: "node ../../scripts/copy-sculpt-vendor.mjs && npx next dev -p " + WEB_PORT,
       cwd: "apps/web",
       url: `http://localhost:${WEB_PORT}`,
       reuseExistingServer: false,
