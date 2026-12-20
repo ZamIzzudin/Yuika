@@ -242,6 +242,20 @@ main {
     transform: scale(1);
   }
 }
+/* Diagram tab: JSON source side sheet reveal (slide + fade). */
+@keyframes diagram-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+.diagram-sheet-in {
+  animation: diagram-sheet-in 220ms var(--ease-out-yui) both;
+}
 /* Kartu orbit workspace melayang pelan (float-yui). */
 @keyframes yui-float {
   from {

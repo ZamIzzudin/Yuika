@@ -170,9 +170,16 @@ function drawContentNode(ctx: CanvasRenderingContext2D, n: PositionedNode): void
       const deltaLines = n.delta ? wrapLines(ctx, n.delta, tw, 2) : [];
       const labelH = labelLines.length * 15;
       const deltaH = deltaLines.length * 15;
-      const fs = Math.min(40, Math.max(18, h - PAD * 2 - labelH - deltaH - 10));
-      const contentH = labelH + (labelH > 0 ? 5 : 0) + fs + (deltaH > 0 ? 6 : 0) + deltaH;
-      let cy = y + Math.max(PAD, (h - contentH) / 2);
+      // D177: gap value→delta proporsional (baseline spacing), bukan +6px
+      // yang membuat delta menempel di bawah value. Pad vertikal 10.
+      const vPad = 10;
+      const fsBudget =
+        h - vPad * 2 - labelH - (labelH > 0 ? 5 : 0) - (deltaH > 0 ? 32 + deltaH - 12 : 0);
+      const fs = Math.min(38, Math.max(16, fsBudget));
+      const dy = deltaH > 0 ? Math.round(fs * 0.21) + 23 : 0;
+      const contentH =
+        labelH + (labelH > 0 ? 5 : 0) + fs + (deltaH > 0 ? dy + deltaH - 12 : 0);
+      let cy = y + Math.max(vPad, (h - contentH) / 2);
       if (labelLines.length > 0) {
         ctx.fillStyle = C.dim;
         ctx.font = `12px ${SANS}`;
@@ -187,12 +194,12 @@ function drawContentNode(ctx: CanvasRenderingContext2D, n: PositionedNode): void
       ctx.fillStyle = C.text;
       ctx.font = `700 ${fs}px ${SANS}`;
       ctx.textAlign = "center";
-      ctx.fillText(n.value, cx, cy + fs);
-      cy += fs + (deltaH > 0 ? 6 : 0);
+      const vBase = cy + fs;
+      ctx.fillText(n.value, cx, vBase);
       if (deltaLines.length > 0) {
         ctx.fillStyle = (n.delta ?? "").startsWith("-") ? C.neg : C.accentSoft;
         ctx.font = `600 12.5px ${SANS}`;
-        let ly = cy + 12;
+        let ly = vBase + dy;
         for (const ln of deltaLines) {
           ctx.fillText(ln, cx, ly);
           ly += 15;

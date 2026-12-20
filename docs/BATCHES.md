@@ -1719,3 +1719,10 @@ edge routing anchor-sisi+obstacle-aware, JSON side sheet kanan, 21 pesan
 schema → English.
 Verifikasi: pixel-probe file user (order/centroid), e2e D174+tooltip,
 core 663, web 44, build, turbo 12/12, boundary, lint full.
+
+### Batch D177 - Metric gap + sheet reveal (2026-12-21)
+
+Metric: baseline spacing proporsional (visual gap ~14px, tidak lagi
+menempel) + fsBudget baru; e2e pixel-probe gap >= 8 baris. Sheet JSON:
+keyframes diagram-sheet-in slide+fade 220ms (class di aside; assert
+e2e). e2e diagram 3/3; build; turbo; boundary; lint root EXIT=0.

@@ -369,6 +369,8 @@ Selesai (2):
 - [x] **v1 (D172)**: 7 node (text/shape/table/chart bar-line-pie/image/
       metric/code) + edge arrow/line/dashed; renderer canvas 2D satu jalur
       (preview = export); gating tab = file ada di project.
+- [x] **D177**: metric gap value→delta proporsional (~14px, fs
+      auto-budget) + sheet JSON reveal slide/fade 220ms.
 - [x] **D176**: polish dari output nyata — annotation jadi hover
       tooltip (marker di node) + notes strip saat export PNG; metric
       stack label→value→delta; text node center; footer center; edge

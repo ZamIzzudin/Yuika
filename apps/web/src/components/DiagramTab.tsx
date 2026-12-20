@@ -474,7 +474,7 @@ export function DiagramTab({
           <aside
             data-testid="diagram-source"
             aria-label="Diagram JSON source"
-            className="flex min-h-0 w-[38%] min-w-[300px] max-w-[560px] flex-none flex-col border-l border-line bg-surface"
+            className="diagram-sheet-in flex min-h-0 w-[38%] min-w-[300px] max-w-[560px] flex-none flex-col border-l border-line bg-surface"
           >
             <div className="flex flex-none items-center gap-2 border-b border-line px-3 py-1.5">
               <BracketsCurly size={13} aria-hidden className="flex-none text-muted" />

@@ -3034,3 +3034,26 @@ Verifikasi: probe e2e lokal file user (metric order + footer centroid
 + text center + render penuh); e2e D174 + hover tooltip (INSIGHT tag +
 teks + hilang saat menjauh); core vitest 663; web vitest 44; build rm
 .next; turbo typecheck+test 12/12; boundary 9 exception; lint full root.
+
+## D177 - Diagram Maker: metric gap lega + sheet JSON animasi reveal
+
+Dua permintaan lanjutan user setelah D176:
+
+1. METRIC gap value→delta: baseline spacing lama (fs+6 lalu +12) membuat
+   glyph delta NYARIS MENEMPEL bawah value (visual gap ~0px pada fs 40).
+   Baru: baseline-to-baseline = round(fs*0.21)+23 → visual gap ~14px
+   stabil di semua ukuran font; pad vertikal 14→10 supaya fs tetap
+   besar; fs cap 40→38 + fsBudget memperhitungkan gap; konten tetap
+   dipusatkan. Regresi e2e baru (D172 test): pixel-probe kartu kpi
+   docA — urutan gray < white < blue DAN gap baris bawah-value →
+   atas-delta >= 8 (assert lock).
+2. SHEET JSON animasi reveal: keyframes diagram-sheet-in (translateX 28px
+   + fade, 220ms ease-out) di globals.css + class .diagram-sheet-in pada
+   aside source — tidak lagi muncul mendadak. Playwright actionability
+   (stability check) otomatis menunggu animasi selesai sebelum klik,
+   jadi e2e Copy/Download aman tanpa sleep. Assert e2e baru: panel
+   punya class diagram-sheet-in.
+
+Verifikasi: e2e diagram 3/3 (probe gap baru + class sheet); web build
+rm .next; turbo typecheck+test (4 fresh + cached); boundary 9 exception;
+npm run lint full root EXIT=0.

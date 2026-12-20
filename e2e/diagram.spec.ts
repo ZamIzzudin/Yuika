@@ -85,6 +85,57 @@ test("D172: tab Diagram - tab muncul dari file, canvas render, export PNG, Files
   });
   expect(blue).toBeGreaterThan(400);
 
+  // D177: metric stack — urutan label(gray)→value(white)→delta(blue)
+  // + GAP value→delta cukup lega (delta tidak menempel value).
+  const metric = await page.evaluate(() => {
+    const cvs = document.querySelectorAll("canvas");
+    const c = cvs[cvs.length - 1] as HTMLCanvasElement | undefined;
+    if (!c) return { err: -1 };
+    const ctx = c.getContext("2d")!;
+    const vw = c.clientWidth;
+    const vh = c.clientHeight;
+    const s = Math.min((vw - 56) / 1200, (vh - 56) / 700, 1);
+    const ox = (vw - 1200 * s) / 2;
+    const oy = (vh - 700 * s) / 2;
+    const sx = Math.round(ox + 40 * s);
+    const sy = Math.round(oy + 40 * s);
+    const sw = Math.round(220 * s);
+    const sh = Math.round(120 * s);
+    const d = ctx.getImageData(sx, sy, sw, sh).data;
+    let firstGray = -1;
+    let firstWhite = -1;
+    let lastWhite = -1;
+    let firstBlue = -1;
+    for (let y = 0; y < sh; y++) {
+      let gray = 0;
+      let white = 0;
+      let blue = 0;
+      for (let x = 0; x < sw; x++) {
+        const i = (y * sw + x) * 4;
+        const r = d[i]!;
+        const g = d[i + 1]!;
+        const b = d[i + 2]!;
+        if (r > 240 && g > 240 && b > 240) white++;
+        else if (Math.abs(r - 106) < 30 && Math.abs(g - 106) < 30 && Math.abs(b - 106) < 30) gray++;
+        else if (Math.abs(r - 91) < 70 && Math.abs(g - 164) < 90 && b > g && g > r) blue++;
+      }
+      if (gray >= 8 && firstGray < 0) firstGray = y;
+      if (white >= 25) {
+        if (firstWhite < 0) firstWhite = y;
+        lastWhite = y;
+      }
+      if (blue >= 4 && firstBlue < 0) firstBlue = y;
+    }
+    return { firstGray, firstWhite, lastWhite, firstBlue, s };
+  });
+  expect(metric).toHaveProperty("firstWhite");
+  const mt = metric as { firstGray: number; firstWhite: number; lastWhite: number; firstBlue: number };
+  expect(mt.firstGray).toBeGreaterThan(0);
+  expect(mt.firstGray).toBeLessThan(mt.firstWhite);
+  expect(mt.firstBlue).toBeGreaterThan(mt.lastWhite);
+  // gap lega: >= 8 baris (≈ 8 world px) antara bawah value dan atas delta.
+  expect(mt.firstBlue - mt.lastWhite).toBeGreaterThanOrEqual(8);
+
   // Export PNG → unduhan + toast (nama = slug judul).
   const dlPromise = page.waitForEvent("download", { timeout: 20_000 });
   await page.getByRole("button", { name: "Export PNG" }).click();
@@ -265,6 +316,8 @@ test("D174: v2 flow-lr + waterfall/timeline/legend + lint bar overlap", async ({
   await page.getByRole("button", { name: "JSON" }).click();
   const srcPanel = page.getByTestId("diagram-source");
   await expect(srcPanel).toBeVisible();
+  // D177: sheet punya kelas reveal (slide + fade), bukan muncul mendadak.
+  await expect(srcPanel).toHaveClass(/diagram-sheet-in/);
   // pretty-printed: properti ter-indent, bukan JSON compact sebaris.
   await expect(srcPanel).toContainText('\n  "title": "Revenue quality 2026"'.trim());
   await expect(srcPanel).toContainText('"chartKind": "waterfall"');
