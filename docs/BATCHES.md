@@ -1776,3 +1776,9 @@ tombol Attach to chat → chip composer → blok source part ditanam ke
 pesan (persist, persona iterasi). ChatView dipecah (ComposerAttachChips)
 agar tetap < 800 baris. Trap: Playwright mouse.down modifiers tidak
 kirim shiftKey ke pointerdown.
+### Batch D181 - Docs: peta kemampuan 3D Angelo (2026-12-21)
+
+docs/ANGELO-3D-SKILLS.md baru (inventaris skill + menu enhance 3
+jalur: port bank 52, kernel TIER 2, integrasi). Tanpa perubahan
+kode; ritual verifikasi tetap dijalankan (turbo hijau, e2e
+chat-slash + sculpt).

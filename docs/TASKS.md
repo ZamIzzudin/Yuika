@@ -3224,3 +3224,16 @@ Verifikasi: turbo --force 21/21 (web 52 test termasuk ref 8); e2e 18/18
 (sculpt 4, chat-slash, smoke, diagram, files-tree, artifact-card,
 persona-studio, design-canvas); web build rm .next; lint root +
 boundary (ChatView kembali < 800).
+
+## D181 - Dokumen peta kemampuan 3D Angelo (inventaris skill + menu enhance)
+
+Permintaan user: file MD berisi pengetahuan/skill 3D yang ter-embed di
+Angelo sebagai 3D maker, untuk dasar enhance. Deliverable baru:
+docs/ANGELO-3D-SKILLS.md - inventaris lengkap (kernel grammar + kata
+cadang; 8 skill craft bundled + 4 recommended; 2 jalur pengetahuan
+kernel vs handoff; kesenjangan terukur) + menu enhance 3 jalur:
+(A) port skill dari bank 52 item (12 terpasang; 5 kandidat kuat
+belum dijawab user), (B) kernel TIER 2 (light, tex/uv, rig ladder,
+fillet), (C) integrasi workflow (diff part di chat, viewer isolate/
+wireframe/ukur). Dokumen murni - tanpa perubahan kode; verifikasi
+klaim via file sumber yang dicantumkan.
