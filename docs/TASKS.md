@@ -3957,3 +3957,62 @@ pakai bg dekat warna objek).
 
 Ritual: core 124 file / 772 test hijau; sculpt 57 hijau; turbo
 typecheck 7/7; biome 0; boundary export core=7. ref:bench PASSED.
+## D193 - Upgrade v1.2: library resep deterministik lengkap (spec 7.3, 11 resep) + kalibrasi ulang anchoring
+
+Lanjutan antrean D192+ (sanction: lanjutkan; commit lokal, tanpa
+push). Item yang bisa dieksekusi tanpa keputusan design: recipe
+library C0/C1 (spec section 7.3 + Batch 4 + Batch 6 "reuse
+deterministic recipes"). 11 resep persis daftar spec + metadata
+lengkap: requiredParams, primitiveTypes, materialAssignments,
+coordinateConvention, cameraPreset, complexityClass,
+expectedBudget {parts, minTris}, validationRules, knownLimitations,
+recipeVersion 1.0.
+
+1. patterns.ts: 8 fungsi resep BARU (sphereWithMouth,
+   sphereWithFace, cubeWithButtons, stylizedHead, lowPolyTree,
+   table, chair, bottle, container = 9 fungsi; cylinder_with_cap
+   reuse simplePropPattern; sphere_with_eyes reuse mascotPattern) +
+   interface RecipeSpec + RECIPES (11, urutan = daftar spec 7.3).
+   GEOMETRY_PATTERNS kini 20 (8 struktural + 12 baru/lama C0/C1) -
+   test loop lama otomatis memvalidasi parse+eval semuanya.
+2. Test BARU reference-recipes.test.ts (19 test): daftar id =
+   daftar spec PERSIS; tiap resep parse+eval, budget parts/tris
+   terukur, volume > 0, determinisme 2x; kontrak per resep: mulut
+   di bawah mata & fitur +Z (sphere family), tombol tertanam muka
+   depan, 4 kaki simetris x & z berdiri di lantai, tutup container
+   TERPISAH + footprint > shell + rongga (vol < 0.2), tutup botol
+   menyentuh leher + radius > leher, tajuk menyentuh batang,
+   kamera front az=0 untuk sphere family.
+3. Skill 3d-image-reconstruction: section 4 += "Recipe reuse
+   first" (mulai dari resep bila bentuk cocok; bukti referensi
+   menimpa parameter; resep = starting point, bukan output kaku).
+
+Kalibrasi ulang anchoring (bukti probe, bukan asumsi):
+- cyl BOTTOM-anchored (y 0..h) - catatan lama "cyl centered" pada
+  known issue D191 BERLAKU untuk kasus fixture kettle tertentu,
+  bukan semantik umum; resep tree/table/chair/bottle dikoreksi
+  (batang tanpa move berdiri di 0; kaki tanpa offset-y; tutup
+  botol move(0, 0.78, 0)).
+- .repeat arg posisional kedua = r (RADIAL), bukan dx: pola
+  `.repeat(2, 1.04, 0, 0)` diametapi radial (kaki terlempar radius
+  1.04 + terangkat). Resep memakai NAMED args `.repeat(n=2,
+  dx=1.04)` - eksplisit dan kebal trap.
+- revolve profil = poligon AUTO-CLOSED: profil flask awal (lip
+  melebar di atas) membuat closing edge MEMOTONG edge leher tepat
+  di y=0.622 -> loop atas lenyap oleh fill rule (bbox terpotong
+  0.78 -> 0.622). Profil baru monotone mengecil di atas; klausul
+  validasi "simple polygon" masuk validationRules resep bottle.
+- telinga kepala stylized melayang DI DALAM sphere (posisi lama
+  sepenuhnya di bawah permukaan; invisible) - dipindah keluar.
+
+Trap D193: (dk) arg kedua .repeat posisional = r radial - gunakan
+named dx; (dl) profil revolve self-intersecting gagal SENYAP
+(loop atas hilang, volume/tris turun, tanpa error) - validasi
+bbox profil vs ekspektasi; (dm) chain operator di baris baru
+(`  .repeat(...)`) bukan statement sah parser - satu baris atau
+named args; (dn) PartResult pakai bboxMin/bboxMax (bukan
+bounds.min/max) - 6 test sempat TypeError undefined.
+
+Ritual: core 125 file / 803 test PASS (+19); turbo typecheck 7/7;
+biome 0; boundary 9/web=91/core=7. Probe terukur: 11 resep
+parse+eval sehat (tris 36-1548, volume > 0 semua).

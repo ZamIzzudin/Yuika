@@ -59,6 +59,17 @@ into DSL source; a validated builder translates them (that is a later
 step, not this one). When no supported hypothesis exists, plan a
 conservative box blockout and say so.
 
+Recipe reuse first (D193): the reference module ships 11 tested
+deterministic recipes for the common C0/C1 shapes of the spec
+(sphere with eyes / mouth / full face, cube with buttons, cylinder
+with cap, stylized head, low-poly tree, table, chair, bottle,
+container). Each carries metadata: parameters, primitives,
+materials, coordinate convention, camera preset, complexity class,
+geometry budget, validation rules, known limitations, and a recipe
+version. When the reference matches one of these shapes, start from
+the recipe and let reference evidence override its parameters
+ever a rewrite. Recipes are starting points, never rigid outputs.
+
 ## 5. Materials
 
 Map manifest materials to flat PBR factors the kernel supports:

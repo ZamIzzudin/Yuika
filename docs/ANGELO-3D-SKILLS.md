@@ -151,6 +151,8 @@ junction bbox-level, checklist delivery.
   referensi dengan background kontras; kanvas polos = masalah
   kamera dulu; tidak pernah klaim pixel-level ke foto) + info cache
   reuse di output tool.
+  D193: + reuse-first resep deterministik 7.3 (11 resep C0/C1,
+  metadata lengkap + versi) - mulai dari resep saat bentuk cocok.
 - `3d-geometry-unity` (GUIT, BARU D185, self-authored dari plan v1.1
   section 25, bukan port bank): disiplin menyatukan vs memisahkan
   geometri sebelum menulis source - bagian semantik != mesh final;

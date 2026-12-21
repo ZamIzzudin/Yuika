@@ -1938,3 +1938,15 @@ regression net kelas bug kanvas polos (D177). Keputusan segmentasi
 dibukukan: piksel pada render (bg kontras), referensi tetap level
 fitur. Inti deterministik sub-milidetik; bottleneck nyata =
 panggilan model vision (dilaporkan terpisah).
+
+### Batch D193 - Library resep deterministik 7.3 (11 resep + metadata + versi) + kalibrasi anchoring (2026-12-23)
+
+Scope: recipe library C0/C1 spec 7.3 penuh. patterns.ts +RecipeSpec
+(metadata 8 field spec + recipeVersion) + 9 fungsi resep baru +
+RECIPES 11 (urutan = daftar spec); test reference-recipes 19
+(budget terukur + kontrak per resep + determinisme); skill 3d-
+image-reconstruction reuse-first; docs TASKS/BATCHES/FEATURES/
+PLAN-DIAGRAM-3D/ANGELO-3D-SKILLS. Kalibrasi berbasis probe:
+cyl bottom-anchored, .repeat named args (trap radial), profil
+revolve wajib simple polygon (lip melebar = loop atas lenyap
+senyap), telinga kepala keluar dari permukaan sphere.
