@@ -53,8 +53,14 @@ export function SculptTab({
   const [warnings, setWarnings] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [showSrc, setShowSrc] = useState(false);
-  const cvRef = useRef<HTMLCanvasElement | null>(null);
   const viewerRef = useRef<SculptViewer | null>(null);
+  // D177: canvas di-mount LAMBAT — render pertama masih "Loading…"
+  // (EmptyState) sehingga <canvas> belum ada di DOM saat efek mount [];
+  // efek lama batal permanen (cvRef.current null → return) dan viewer
+  // TIDAK PERNAH dibuat → kanvas polos. Fix: callback ref + state, efek
+  // pembuat viewer berjalan saat elemen canvas benar-benar lahir.
+  const [canvasEl, setCanvasEl] = useState<HTMLCanvasElement | null>(null);
+  const viewerPRef = useRef<Promise<SculptViewer> | null>(null);
 
   const current = rows?.find((r) => r.relPath === sel) ?? null;
 
@@ -83,24 +89,40 @@ export function SculptTab({
     return () => clearInterval(t);
   }, [refreshList, rev]);
 
-  // mount viewer three.js sekali per tab (lazy: three + WASM kernel).
+  // mount viewer three.js saat canvas ADA (D177: callback ref; lazy three
+  // + WASM kernel). Promise disimpan agar setGlb bisa await (race kernel
+  // eval vs chunk three).
   useEffect(() => {
-    const cv = cvRef.current;
-    if (!cv) return;
+    if (!canvasEl) {
+      viewerRef.current = null;
+      viewerPRef.current = null;
+      return;
+    }
     let alive = true;
-    void createSculptViewer(cv).then((v) => {
-      if (!alive) {
-        v.dispose();
-        return;
-      }
-      viewerRef.current = v;
-    });
+    const p = createSculptViewer(canvasEl);
+    viewerPRef.current = p;
+    void p.then(
+      (v) => {
+        if (!alive) {
+          v.dispose();
+          return;
+        }
+        viewerRef.current = v;
+      },
+      () => {
+        /* gagal dibuat → error muncul saat setGlb await promise ini */
+      },
+    );
     return () => {
       alive = false;
-      viewerRef.current?.dispose();
       viewerRef.current = null;
+      viewerPRef.current = null;
+      void p.then(
+        (v) => v.dispose(),
+        () => {},
+      );
     };
-  }, []);
+  }, [canvasEl]);
 
   // baca file terpilih → evaluasi kernel browser → GLB ke viewer.
   useEffect(() => {
@@ -131,7 +153,13 @@ export function SculptTab({
           setIssues(null);
           setWarnings(prev.warnings);
           setFacts(prev.facts);
-          await viewerRef.current?.setGlb(prev.glb, prev.facts);
+          // D177: await viewer via promise (viewer mungkin masih loading
+          // chunk three saat kernel sudah selesai; tolak dengan error eksplisit).
+          if (viewerPRef.current) {
+            const v = await viewerPRef.current;
+            if (!alive) return;
+            await v.setGlb(prev.glb, prev.facts);
+          }
         } else {
           setIssues(prev.issues);
           setFacts(null);
@@ -229,9 +257,9 @@ export function SculptTab({
 
       <div className="flex min-h-0 flex-1">
         {/* viewer three.js (drag = orbit, wheel = zoom) */}
-        <div className="relative min-w-0 flex-1 bg-[#f4f6f8]">
+        <div className="relative min-w-0 flex-1 bg-canvas">
           <canvas
-            ref={cvRef}
+            ref={setCanvasEl}
             aria-label="Sculpt 3D preview"
             className="absolute inset-0 h-full w-full touch-none"
           />

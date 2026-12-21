@@ -4,6 +4,13 @@
 // @yuika/sculpt/web) dan menampilkan facts. Klik file .sculpt di tab Files
 // membuka tab Sculpt (bukan viewer teks). Kernel = sama dengan tools
 // server → invariant "preview = export".
+//
+// D177: probe piksel WAJIB memilih canvas[aria-label="Sculpt 3D preview"]
+// — querySelector("canvas") lama menotret canvas PERTAMA di DOM (bukan
+// canvas Sculpt) sehingga viewer yang tak pernah render pun lolos (bug
+// mount D177 tersembunyi sejak D174). Threshold bg = token gelap
+// --color-canvas #1a1a1a (26,26,26) + asersi model terlihat (cluster
+// piksel terang di kotak tengah), bukan sekadar grid.
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
@@ -77,36 +84,51 @@ test("D174: tab Sculpt - tab muncul dari file, viewer WebGL render, facts kernel
   await expect(page.getByLabel("Sculpt facts").getByText("column", { exact: true })).toBeVisible();
   await expect(page.getByText(/Triangles/)).toBeVisible();
 
-  // WebGL context hidup (swiftshader headless) + tidak ada error kernel.
+  // WebGL context hidup (swiftshader headless) — DI CANVAS YANG BENAR
+  // (D177: probe lama querySelector("canvas") menotret canvas lain).
   const webgl = await page.evaluate(() => {
-    const cv = document.querySelector("canvas");
+    const cv = document.querySelector('canvas[aria-label="Sculpt 3D preview"]');
     if (!cv) return false;
     return Boolean(cv.getContext("webgl2") || cv.getContext("webgl"));
   });
   expect(webgl).toBe(true);
 
   // viewer menempatkan scene (bukan kanvas kosong): tunggu evaluasi +
-  // beberapa frame render, lalu readback (preserveDrawingBuffer aktif) →
-  // hitung piksel yang jauh dari warna background #f4f6f8 (grid/aset).
+  // beberapa frame render, lalu readback buffer WebGL (preserveDrawingBuffer)
+  // → D177: canvas Sculpt + bg gelap #1a1a1a; model = piksel terang.
   await page.waitForTimeout(2500);
-  const nonbg = await page.evaluate(() => {
-    const cv = document.querySelector("canvas") as HTMLCanvasElement | null;
-    if (!cv) return -1;
-    const t = document.createElement("canvas");
-    t.width = cv.width;
-    t.height = cv.height;
-    const ctx = t.getContext("2d");
-    if (!ctx) return -1;
-    ctx.drawImage(cv, 0, 0);
-    const d = ctx.getImageData(0, 0, t.width, t.height).data;
-    let n = 0;
-    for (let i = 0; i < d.length; i += 4) {
-      // bg #f4f6f8 = (244, 246, 248); grid + material aset jauh lebih gelap.
-      if (Math.abs(d[i]! - 244) > 24 || Math.abs(d[i + 1]! - 246) > 24 || Math.abs(d[i + 2]! - 248) > 24) n++;
+  const probe = await page.evaluate(() => {
+    const cv = document.querySelector('canvas[aria-label="Sculpt 3D preview"]') as HTMLCanvasElement | null;
+    if (!cv) return { total: -1, center: -1 };
+    const gl = (cv.getContext("webgl2") || cv.getContext("webgl")) as WebGLRenderingContext | null;
+    if (!gl) return { total: -1, center: -1 };
+    const px = new Uint8Array(4);
+    let total = 0;
+    const w = cv.width;
+    const h = cv.height;
+    for (let y = 4; y < h; y += 8) {
+      for (let x = 4; x < w; x += 8) {
+        gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        if (px[0]! - 26 > 14 || px[1]! - 26 > 14 || px[2]! - 26 > 14) total++;
+      }
     }
-    return n;
+    // cluster model: kotak tengah 30% (model auto-frame selalu di tengah;
+    // grid 1px jarang lewat sampel 8px langkah).
+    let center = 0;
+    const x0 = Math.floor(w * 0.35);
+    const x1 = Math.floor(w * 0.65);
+    const y0 = Math.floor(h * 0.35);
+    const y1 = Math.floor(h * 0.65);
+    for (let y = y0; y < y1; y += 4) {
+      for (let x = x0; x < x1; x += 4) {
+        gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        if (px[0]! - 26 > 14 || px[1]! - 26 > 14 || px[2]! - 26 > 14) center++;
+      }
+    }
+    return { total, center };
   });
-  expect(nonbg).toBeGreaterThan(400);
+  expect(probe.total, "grid/model harus terlihat di buffer").toBeGreaterThan(100);
+  expect(probe.center, "model harus terlihat di tengah kanvas").toBeGreaterThan(150);
 
   // Recenter bekerja (tombol enabled setelah facts).
   await page.getByRole("button", { name: "Recenter view" }).click();
@@ -122,6 +144,128 @@ test("D174: tab Sculpt - tab muncul dari file, viewer WebGL render, facts kernel
   await expect(page.getByLabel("Sculpt 3D preview")).toBeVisible({ timeout: 15_000 });
 
   // error page (wasm gagal load, three error) → fail dengan detail.
+  const fatal = errors.filter(
+    (e) => !/favicon|net::ERR|Failed to load resource.*(png|woff|ico)/i.test(e),
+  );
+  expect(fatal, fatal.join("\n")).toEqual([]);
+});
+
+// E2E D177: regresi scene nyata user "Courier Bot" — bug D177: viewer
+// tidak pernah dibuat (efek mount batal permanen karena canvas belum ada
+// saat render pertama) → kanvas polos padahal facts terisi. Scene ini
+// memakai fitur nyata persona: part-ref mirror, boolean inline,
+// mat name=, parent/pivot, render directive. Viewer harus MENGGAMBAR
+// (model terlihat di tengah), bukan sekadar kernel jalan.
+const COURIER = `scene "Courier Bot"
+part foot_l = box(0.16, 0.10, 0.26).move(x=-0.10, z=-0.03)
+  mat color=#f6ad55 metal=0.1 rough=0.45 name="boot"
+  parent none
+
+part foot_r = foot_l.mirror(x=1)
+  mat color=#f6ad55 metal=0.1 rough=0.45 name="boot"
+
+part body = sphere(r=0.20, seg=48).on(foot_l, top, gap=0.02, dx=0.10, dz=0.03) + cyl(r=0.20, h=0.46, seg=48).move(y=0.32) + sphere(r=0.20, seg=48).move(y=0.58)
+  mat color=#2b6cb0 metal=0.3 rough=0.5 name="shell"
+  pivot 0 0.55 0
+
+part dome = sphere(r=0.13, seg=48).on(body, top, gap=-0.04)
+  mat color=#2b6cb0 metal=0.3 rough=0.5
+  parent body
+
+part arm_l = sphere(r=0.06, seg=24).on(body, left, gap=-0.06) + cyl(r=0.06, h=0.16, seg=24).move(x=-0.20, y=0.55) + sphere(r=0.06, seg=24).move(x=-0.20, y=0.65)
+  mat color=#2b6cb0 metal=0.3 rough=0.5
+  parent body
+
+part arm_r = arm_l.mirror(x=1)
+  mat color=#2b6cb0 metal=0.3 rough=0.5
+  parent body
+
+part hand_l = sphere(r=0.075, seg=24).on(arm_l, bottom, gap=-0.03)
+  mat color=#f6ad55 metal=0.1 rough=0.45
+  parent arm_l
+
+part hand_r = hand_l.mirror(x=1)
+  mat color=#f6ad55 metal=0.1 rough=0.45
+  parent arm_r
+
+part eye_l = sphere(r=0.04, seg=24).on(dome, front, gap=-0.065, dx=-0.075)
+  mat color=#141a24 metal=0.2 rough=0.25
+  parent dome
+
+part eye_r = eye_l.mirror(x=1)
+  mat color=#141a24 metal=0.2 rough=0.25
+  parent dome
+
+part badge = box(0.10, 0.10, 0.04).on(body, front, gap=-0.03).move(y=-0.06)
+  mat color=#f6ad55 metal=0.1 rough=0.45
+  parent body
+
+render w=1024 h=768 bg=#eef1f5 az=32 el=16
+`;
+
+test("D177: scene nyata user - viewer MENGGAMBAR model (regresi kanvas polos)", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).click();
+  const nm = `Courier D177 ${Date.now()}`;
+  await page.getByPlaceholder("Project Name").fill(nm);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+
+  const API = "http://127.0.0.1:3291";
+  const list = (await (await page.request.get(`${API}/api/projects`)).json()) as {
+    projects: { id: string; name: string }[];
+  };
+  const pid = (list.projects.find((p) => p.name === nm) ?? {}).id ?? "";
+  const dir = path.join(WS, "projects", pid, "assets");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "courier-bot.sculpt"), COURIER);
+
+  await page.getByRole("button", { name: "Picasso Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByRole("tab", { name: "Sculpt" })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("tab", { name: "Sculpt" }).click();
+  await expect(page.getByLabel("Sculpt 3D preview")).toBeVisible({ timeout: 15_000 });
+
+  // facts = kernel browser jalan (11 part, tinggi 1.20 m — angka user).
+  await expect(page.getByText("Courier Bot")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByLabel("Sculpt facts")).toContainText("foot_l");
+  await expect(page.getByLabel("Sculpt facts")).toContainText("badge");
+
+  // INTI regresi: model benar-benar tergambar (bukan kanvas polos).
+  await page.waitForTimeout(2500);
+  const probe = await page.evaluate(() => {
+    const cv = document.querySelector('canvas[aria-label="Sculpt 3D preview"]') as HTMLCanvasElement | null;
+    if (!cv) return { center: -1, blue: 0, w: 0 };
+    const gl = (cv.getContext("webgl2") || cv.getContext("webgl")) as WebGLRenderingContext | null;
+    if (!gl) return { center: -1, blue: 0, w: 0 };
+    const px = new Uint8Array(4);
+    let center = 0;
+    let blue = 0;
+    const w = cv.width;
+    const h = cv.height;
+    const x0 = Math.floor(w * 0.35);
+    const x1 = Math.floor(w * 0.65);
+    const y0 = Math.floor(h * 0.3);
+    const y1 = Math.floor(h * 0.7);
+    for (let y = y0; y < y1; y += 4) {
+      for (let x = x0; x < x1; x += 4) {
+        gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        const bright = px[0]! - 26 > 14 || px[1]! - 26 > 14 || px[2]! - 26 > 14;
+        if (bright) center++;
+        // shell biru #2b6cb0 → B > R+40 dan B > 90 (pencahayaan studio).
+        if (px[2]! > 90 && px[2]! - px[0]! > 40) blue++;
+      }
+    }
+    return { center, blue, w };
+  });
+  expect(probe.w, "buffer kanvas ter-resize").toBeGreaterThan(300);
+  expect(probe.center, "model terlihat di tengah").toBeGreaterThan(150);
+  expect(probe.blue, "body biru shell terlihat").toBeGreaterThan(40);
+
   const fatal = errors.filter(
     (e) => !/favicon|net::ERR|Failed to load resource.*(png|woff|ico)/i.test(e),
   );

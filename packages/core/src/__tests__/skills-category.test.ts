@@ -10,7 +10,6 @@ const VOCAB = new Set([
   "design",
   "3d", // D176: bank 3D port (material PBR, lens, light, sky)
   "planning",
-  "planning",
   "software-development",
   "research",
   "data",

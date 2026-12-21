@@ -43,7 +43,14 @@ export async function createSculptViewer(canvas: HTMLCanvasElement): Promise<Scu
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#f4f6f8");
+  // D177: background senada canvas design/diagram (token --color-canvas,
+  // gelap #1a1a1a) — sebelumnya putih #f4f6f8, tidak seirama dengan app.
+  const cssVar =
+    canvas.ownerDocument?.defaultView
+      ?.getComputedStyle(canvas.ownerDocument.documentElement)
+      .getPropertyValue("--color-canvas")
+      .trim() ?? "";
+  scene.background = new THREE.Color(cssVar || "#1a1a1a");
 
   // Studio environment (logam/roughness butuh refleksi env; tanpa ini
   // material metal= tinggi tampak hitam pekat).
@@ -60,8 +67,9 @@ export async function createSculptViewer(canvas: HTMLCanvasElement): Promise<Scu
   fill.position.set(-3, 2, -2);
   scene.add(fill);
 
-  // Ground grid halus (konteks skala meter; bukan bagian ekspor).
-  const grid = new THREE.GridHelper(8, 16, 0xc3c9d1, 0xdde2e8);
+  // Ground grid halus (konteks skala meter; bukan bagian ekspor). Warna
+  // disesuaikan ke bg gelap D177 (garis abu gelap, bukan terang).
+  const grid = new THREE.GridHelper(8, 16, 0x3a3f47, 0x282c31);
   grid.position.y = 0;
   scene.add(grid);
 

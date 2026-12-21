@@ -427,6 +427,11 @@ Sisa (tangga lengkap di PLAN-DIAGRAM-3D):
       camera lenses, workspace light, sky) + 4 recommended
       (modular buildings, retro consoles, water, character rig).
       Kategori skill "3D" baru di galeri + kosakata test.
+- [x] **D177**: viewer Sculpt FIX — model benar-benar tergambar
+      (bug mount canvas sejak D174: viewer tidak pernah dibuat,
+      probe e2e salah canvas) + background gelap --color-canvas
+      senada canvas design/diagram + e2e asersi model terlihat
+      (regresi scene nyata user).
 - [ ] Lapis 2 rig ladder: keyframe anim function-of-t → glTF
       animation (feeder Nolan).
 - [ ] Lapis 2 texture: projection UV + tekstur prosedural canvas.
