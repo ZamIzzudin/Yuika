@@ -1827,4 +1827,20 @@ BATCHES, FEATURES. Test BARU: unity-classify 9 + unity-planner 9
 (fixture Rathalos + determinisme). Regression: turbo --force,
 biome, boundary (export core=7 tetap, unity internal), e2e chat-slash
 (popup diagram-maker pertama) + smoke + sculpt.
+### Batch D186 - Angelo Batch 2: reference manifest (2026-12-23)
+
+Scope: plan v1.1 Batch 2 - modul reference core (kontrak manifest +
+validator error-able + planner deterministik profil/skala/strategi),
+2 skill self-authored (3d-reference-analysis, 3d-image-reconstruction),
+wiring Angelo (bundled 12), fixture single-image (desk lamp) +
+multi-view (inspection robot: mirrored wheels, part inferred
+low-confidence, konflik view, skala estimated). File set: core
+src/reference/{types,validate,planner,index}.ts BARU; skill
+packages/skills/3d-reference-analysis + 3d-image-reconstruction BARU;
+personas/yui-angelo/{skills.yaml, PERSONA.md}; core
+pretrain-roster.test; docs ANGELO-3D-SKILLS, LICENSE-AUDIT,
+PLAN-DIAGRAM-3D, TASKS, BATCHES, FEATURES. Test BARU:
+reference-validate 9 + reference-planner 9. Regression: turbo
+--force, biome, boundary (export core=7 tetap), e2e chat-slash +
+smoke + sculpt.
 

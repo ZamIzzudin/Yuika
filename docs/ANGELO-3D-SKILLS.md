@@ -105,6 +105,17 @@ misinya memang butuh.
 
 ## 5. Skill pendukung non-craft dalam bundle
 
+- `3d-reference-analysis` (BARU D186, self-authored dari plan v1.1
+  section 12.1, Batch 2): analisis gambar referensi -> manifest
+  ber-bukti - inventaris input, klasifikasi view, dekomposisi part,
+  disiplin skala (unknown tidak pernah diklaim terukur), material
+  ber-limitasi, hipotesis bentuk, register uncertainty, validasi.
+- `3d-image-reconstruction` (BARU D186, self-authored dari plan v1.1
+  section 12.2, Batch 2): manifest tervalidasi -> modeling plan
+  part-based - korrespondensi view, kebijakan skala Y-up/meter,
+  strategi geometri per part (primitive/boolean/revolve/extrude/
+  mirrored/repeated/layered), render views, asumsi + kebutuhan
+  unsupported tercatat, budget kompleksitas.
 - `3d-geometry-unity` (GUIT, BARU D185, self-authored dari plan v1.1
   section 25, bukan port bank): disiplin menyatukan vs memisahkan
   geometri sebelum menulis source - bagian semantik != mesh final;

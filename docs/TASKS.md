@@ -3469,4 +3469,77 @@ vitest reporter default.
 Verifikasi: unity 18/18; pretrain-roster 2/2 (bundled 10 termasuk
 skill baru, no em dash test lolos); turbo/biome/boundary/e2e lihat
 BATCHES.
+## D186 - Angelo Batch 2: manifest referensi + rencana rekonstruksi
+
+Batch 2 plan v1.1 section 14 (urutan section 27): gambar -> rencana
+terstruktur ber-uncertainty. Fondasi D184 (vision attach) + D185 (GUIT)
+jadi jalurnya.
+
+1. Core BARU packages/core/src/reference/ (internal, boundary export
+   core=7 tetap):
+   - types.ts: kontrak section 4 penuh - ReferenceManifest (schema 1.0,
+     mode single_image/multi_view, requested/selected profile),
+     ReferenceView (8 viewType, visible/occluded part lists),
+     DimensionEstimate (scaleBasis user/known/estimated/unknown),
+     ReferencePart (shapeHypotheses 8 primitive + relativeBounds +
+     importance + evidence + confidence), ReferenceMaterial (hex,
+     metal/rough 0..1, limitations), ReconstructionUncertainty (7
+     reason), ReconstructionConstraint (adapted), ModelingPlan +
+     PlannedPart (7 geometryStrategy, primitivePlan kernel primitive
+     + purpose + estimatedBounds, refinementPriority) +
+     PlannedMaterial (supportedFields flat PBR) + PlannedRenderView
+     (reference_comparison/coverage_check/presentation).
+   - validate.ts: manifest validator - error actionable ber-path
+     (English), id duplikat, enum, hex #rrggbb, metal/rough 0..1,
+     dimensi positif, bounds terbalik, cycle parent chain, referensi
+     tak dikenal (parent/material/uncertainty/view<->part dua arah),
+     part visible+occluded di satu view DITOLAK, skala unknown +
+     dimensi konkret DITOLAK ("never presented as measured"), mode vs
+     jumlah view konsisten.
+   - planner.ts: planModeling deterministik - selectProfile (instruksi
+     user menang; sinyal stylized/realistic styleNotes; seri ->
+     heuristik bukti multi-view, default stylized konservatif dicatat
+     sebagai asumsi); resolveScalePolicy (user/known terukur,
+     estimated approximate, unknown -> ternormalisasi 1 m + "NOT
+     measured"); strategyFor (mirrored_pair dari pasangan nama _l/_r
+     atau _left/_right, boolean_composite 2+ primitif, revolve/extrude
+     profile, composite/unknown -> layered_approximation + fallback
+     blockout box, repeated_detail); primitivePlanFor (hipotesis
+     kernel di-rank confidence; parameter hipotesis TIDAK diteruskan -
+     planning metadata, builder Batch 3); refinementPriority =
+     importance rank + step confidence; renderViews (per view
+     referensi + hero 3/4 + coverage sisi paling tak terlihat);
+     asumsi (skala, profil, uncertainty, rekonsiliasi view tanpa
+     conflicting_views); unsupportedRequirements (primitif non-kernel,
+     material tanpa warna dasar, limitasi material); estimated
+     complexity 4 tingkat dari bobot importance x jumlah primitif.
+2. Test BARU 18: reference-validate 9 (fixture valid, mode vs view,
+   skala unknown, konsistensi dua arah, visible+occluded, cycle,
+   referensi unknown, enum/hex/range, bounds+duplikat) +
+   reference-planner 9 (profil, skala, single-image plan, multi-view
+   mirrored + inferred + konflik, material jujur, fallback blockout,
+   parameter tidak bocor ke parser, determinisme JSON).
+3. Skill BARU 2 (self-authored, MIT, plan section 12.1/12.2):
+   - 3d-reference-analysis: analisis gambar -> manifest ber-bukti
+     (inventaris, klasifikasi view, dekomposisi part, disiplin skala,
+     material ber-limitasi, hipotesis bentuk, evidence observed/
+     inferred/user_specified, register uncertainty, kontrak output +
+     validasi).
+   - 3d-image-reconstruction: manifest tervalidasi -> modeling plan
+     (korrespondensi view, frame Y-up/meter/anchor bottom, strategi
+     per part, material flat PBR, render views, asumsi + unsupported,
+     budget kompleksitas, determinisme).
+4. Wiring: skills.yaml bundled 10 -> 12 (diagram-maker tetap PERTAMA);
+   pretrain-roster BIND angelo += 2; PERSONA reference-reading
+   diperkuat alur manifest -> plan; ANGELO-3D-SKILLS 2 baris;
+   LICENSE-AUDIT catatan; PLAN-DIAGRAM-3D D186 row.
+
+Trap D186: (co) assert head lamp fixture salah file (test bug) +
+fallback primitivePlan kosong saat composite tanpa bounds -> planner
+selalu emit blockout box konservatif; (cp) escape quote ganda dalam
+string test -> PARSE_ERROR vitest (pakai includes tanpa escape);
+trap ci (mangle output test-failure) tetap: baca file log via read.
+
+Verifikasi: reference 18/18 + roster 2/2 (bundled 12); turbo/biome/
+boundary/e2e lihat BATCHES.
 

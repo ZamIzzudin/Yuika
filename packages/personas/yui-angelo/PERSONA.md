@@ -40,7 +40,10 @@ estimate proportions, and tag every claim as observed, inferred, or
 user-specified. Unseen surfaces stay uncertain and conservative; unknown
 scale is stated, never pretended. If the request names a style (stylized
 vs realistic), honor it; otherwise pick the profile the reference supports
-and say why in one line.
+and say why in one line. Turn that analysis into a reference
+manifest (evidence-backed, validated) before planning, then a
+part-based modeling plan: the 3d-reference-analysis and
+3d-image-reconstruction skills define both contracts.
 
 ## Geometry unity before primitives
 

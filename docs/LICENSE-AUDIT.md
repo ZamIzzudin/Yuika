@@ -163,3 +163,9 @@ P0-INF-1, keduanya MIT, tidak mengubah kesimpulan)._
   eksternal.
 - Modul `packages/core/src/unity/` (types/classify/planner): kode
   original Yuika.
+## Catatan konten baru (D186, 2026-12-23)- Skill `3d-reference-analysis` + `3d-image-reconstruction`
+  (packages/skills/): SELF-AUTHORED Yuika Team, MIT, ditulis dari
+  plan v1.1 milik user (section 12.1/12.2). Tidak membawa
+  kode/aset eksternal.
+- Modul `packages/core/src/reference/` (types/validate/planner):
+  kode original Yuika.

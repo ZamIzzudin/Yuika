@@ -190,6 +190,12 @@ kernel jujur: voxel remesh/surface bridge UNSUPPORTED) + fixture
 perencanaan Rathalos; persona Angelo kini baca referensi gambar
 (vision turn) dan dilarang default primitive-per-part (bagian
 semantik != mesh final) - plan v1.1 section 25-27 diimpor.
+D186: Batch 2 pipeline manifest - modul reference core (validator
+ber-error actionable + planner skala/profil/strategi deterministik)
++ skill 3d-reference-analysis + 3d-image-reconstruction: gambar
+referensi -> manifest ber-bukti (observed/inferred/user_specified;
+skala tak diketahui tidak pernah diklaim terukur) -> modeling plan
+part-based dengan asumsi + kebutuhan unsupported tercatat.
 D93: klik kanan shape → "Attach to chat" — komponen desain jadi
 context chat (chip + snapshot JSON, bisa dirujuk/diubah persona).
 D94: delete project bersih total (design files, browser_visits,

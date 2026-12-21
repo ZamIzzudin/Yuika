@@ -1,0 +1,109 @@
+---
+name: 3d-image-reconstruction
+description: "Convert a validated reference manifest into a plausible, part-based modeling plan: resolve view correspondences, apply an honest scale policy, assign geometry strategies the Sculpt kernel actually supports, plan render views for comparison, and surface every assumption and unsupported requirement instead of promising exact recovery."
+version: 1.0.0
+author: Yuika Team
+license: MIT
+metadata:
+  yui:
+    category: design
+    status: ready
+    personas: [yui-angelo]
+    tags: [3d, reconstruction, planning, modeling-plan, kernel]
+---
+
+# 3D Image Reconstruction
+
+Input: a validated reference manifest (from reference analysis).
+Output: a modeling plan, not source code. This skill is the bridge
+between what was observed and what the kernel can build, and it stays
+honest about the gap between the two.
+
+## 1. Resolve mode and correspondences
+
+Single-image or multi-view, per the manifest. In multi-view, match the
+same semantic part across views (same part id, consistent naming), and
+cross-check symmetry claims. Surfaces unseen in every view stay
+uncertain; propose conservative geometry for them, flagged as inferred.
+
+## 2. Frame and scale policy
+
+Coordinate system Y-up, units meters, anchor bottom. Scale, in order:
+user-provided or known-reference dimensions are used as measured;
+image-estimated scale is used as approximate with the manifest's
+confidence; unknown scale means normalized proportions with a
+convenient model height (about 1 m), explicitly recorded as NOT
+measured. Never present unknown scale as real dimensions.
+
+## 3. Part hierarchy and priority
+
+Keep the manifest's parent structure. Assign refinement priority from
+importance (critical first) adjusted by confidence. The build order is:
+primary mass, then secondary forms, then detail. Micro detail is last,
+after primary forms pass validation.
+
+## 4. Geometry strategy per part
+
+Choose the strategy the kernel can actually execute:
+
+- primitive: one supported primitive covers the part.
+- boolean_composite: two or more supported primitives fuse.
+- revolve_profile / extruded_profile: profile-driven construction.
+- mirrored_pair: left/right counterparts built once and mirrored.
+- repeated_detail: repeated structures built once and instanced.
+- layered_approximation: composite or unknown shape approximated by
+  stacked supported primitives.
+
+Shape hypothesis parameters are planning metadata. Do not paste them
+into DSL source; a validated builder translates them (that is a later
+step, not this one). When no supported hypothesis exists, plan a
+conservative box blockout and say so.
+
+## 5. Materials
+
+Map manifest materials to flat PBR factors the kernel supports:
+color, metal, rough, alpha, name. State the limitation: kernel
+materials are flat factors without textures, and image-derived values
+are approximate. Emission and texture looks are approximations at
+best; list them under unsupported requirements when they matter.
+
+## 6. Plan render views
+
+Plan renders that answer questions: one per reference view for
+comparison, a three-quarter hero for presentation, and a coverage
+render of the least-seen side (typically rear) so unseen geometry is
+exposed to review instead of hiding.
+
+## 7. Assumptions and unsupported requirements
+
+Record every assumption (scale basis, profile choice, inferred parts,
+view conflicts) in the plan. Record every requirement the kernel
+cannot satisfy (composite shapes, texture-dependent looks, exact
+recovery from a single image). Do not promise exact recovery from
+ambiguous input; deliver a plausible reconstruction with its
+uncertainties visible.
+
+## 8. Complexity budget
+
+Estimate complexity from part count, strategies, and importance
+weighting: low / medium / high / very_high. If very_high, propose
+simplification (merge parts, defer micro detail) before building.
+Excessive part count slows evaluation and refinement; complexity is a
+budget, not a badge.
+
+## 9. Output contract
+
+The modeling plan carries: schemaVersion, referenceId, profile,
+modelingUnits (meters), coordinateSystem (Y_UP), anchor (bottom),
+parts (with geometryStrategy, primitivePlan, refinementPriority,
+materialId, notes), materials (with supportedFields and limitations),
+renderViews, assumptions, unsupportedRequirements, and
+estimatedComplexity. Determinism: the same validated manifest and
+planner version produce the same plan.
+
+## Must not
+
+- Promise exact recovery from ambiguous input.
+- Use unsupported kernel features or invent directives.
+- Omit uncertainty annotations.
+- Bypass the manifest and reconstruct from memory of the image alone.
