@@ -31,7 +31,7 @@
 # remesh/surface bridge = capability gap, di laporkan jujur).
 # design-taste + unsplash tetap: penilaian visual + sumber citra referensi
 # (jalur reference-aware, plan Appendix A).
-bundled: [diagram-maker, sculpt-studio, 3d-geometry-unity, 3d-reference-analysis, 3d-image-reconstruction, 3d-geometry-planning, 3d-advanced-modeling, 3d-metal-material, 3d-wood-material, 3d-cloth-material, 3d-paper-material, control-camera-lenses, design-taste, unsplash-asset-images]
+bundled: [diagram-maker, sculpt-studio, 3d-geometry-unity, 3d-reference-analysis, 3d-image-reconstruction, 3d-geometry-planning, 3d-advanced-modeling, 3d-quality-control, 3d-metal-material, 3d-wood-material, 3d-cloth-material, 3d-paper-material, control-camera-lenses, design-taste, unsplash-asset-images]
 # TIER 2/3 craft (equip manual): scene building blocks dari primitif +
 # prop modeling - keduanya murni primitif/Boolean, selaras kernel.
 recommended: [3d-modular-buildings, model-retro-consoles]

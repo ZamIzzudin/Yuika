@@ -60,6 +60,55 @@ describe("reference reconstruction end-to-end (D187, sprint exit)", () => {
     expect(text).toContain("comparison unavailable:");
   });
 
+  it("D190 (Batch 4): kernel quality gate blokir PASS: report turun ke manual_review", async () => {
+    // fixture dirusak: dua part terputus (union jauh) → gate FAIL.
+    const badManifest = lampManifest();
+    const broken = "scene \"q\"\npart body = box(1, 1, 1) + box(1, 1, 1).move(5, 0, 0)\n";
+    const plan = planModeling(badManifest);
+    const build = { source: broken, warnings: [], partNames: { body: "body" } } as never;
+    const parsed = parseSculpt(broken);
+    expect(parsed.issues).toEqual([]);
+    const evaluation = await evalSculpt(parsed.doc!);
+    const comparison: import("../reference/compare.js").ComparisonLite = {
+      referenceId: "ref_lamp",
+      recommendation: "pass",
+      compared: [],
+      unavailable: [],
+      issues: [],
+    };
+    const report = buildReport(plan, build, evaluation, comparison);
+    expect(report.kernelGate).toBe("fail");
+    expect(report.recommendation).toBe("manual_review");
+    const text = report.lines.join("\n");
+    expect(text).toContain("kernel quality: fail");
+    expect(text).toContain("disconnected solid");
+    expect(text).toContain("comparison suggested pass, but kernel quality gate FAILED");
+  });
+
+  it("D190 (Batch 4): gate review (warning) menurunkan pass ke refine", async () => {
+    const cleanManifest = lampManifest();
+    const plan = planModeling(cleanManifest);
+    const build = buildSculptSource(plan, { scale: resolveScalePolicy(cleanManifest) });
+    const parsed = parseSculpt(build.source);
+    const evaluation = await evalSculpt(parsed.doc!);
+    const comparison: import("../reference/compare.js").ComparisonLite = {
+      referenceId: "ref_lamp",
+      recommendation: "pass",
+      compared: [],
+      unavailable: [],
+      issues: [],
+    };
+    const report = buildReport(plan, build, evaluation, comparison);
+    // fixture sehat → gate pass → pass tetap pass
+    if (report.kernelGate === "pass") {
+      expect(report.recommendation).toBe("pass");
+      expect(report.lines.join("\n")).toContain("kernel quality: pass");
+    } else {
+      // gate review (mis. junction bbox) → pass turun ke refine, TIDAK pernah lebih tinggi
+      expect(report.recommendation).not.toBe("pass");
+    }
+  });
+
   it("pipeline deterministik end-to-end (source + PNG byte-identical)", async () => {
     const a = await runPipeline(lampManifest());
     const b = await runPipeline(lampManifest());

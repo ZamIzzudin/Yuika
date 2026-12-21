@@ -18,6 +18,18 @@ export interface SceneFacts {
     bboxMin: Vec3;
     bboxMax: Vec3;
     status: string;
+    /** D190 (Batch 4A): diagnostik topologi per part — jujur: metrik yang
+     * tidak dihitung bernilai null / "NOT_AVAILABLE", TIDAK difabrikasi. */
+    topology: {
+      components: number | null;
+      /** true = closed 2-manifold (dijamin kernel by construction saat status
+       * NoError, BUKAN hasil scan eksplisit); null = part kosong/error. */
+      watertight: boolean | null;
+      genus: number | null;
+      degenerateTris: number | null;
+      selfIntersections: "NOT_AVAILABLE";
+      seams: "NOT_AVAILABLE";
+    };
   }[];
   totalTris: number;
   boundsMin: Vec3 | null;
@@ -27,6 +39,32 @@ export interface SceneFacts {
 }
 
 const r4 = (v: number): number => Math.round(v * 1e4) / 1e4;
+
+/** D190 (Batch 4A): hitung segitiga degenerate (area nol / NaN) dari mesh
+ * mentah. Murni dan deterministik — dipakai facts + diuji langsung. */
+export function countDegenerateTris(
+  positions: ArrayLike<number>,
+  indices: ArrayLike<number>,
+): number {
+  let n = 0;
+  for (let t = 0; t + 2 < indices.length; t += 3) {
+    const a = indices[t]! * 3;
+    const b = indices[t + 1]! * 3;
+    const c = indices[t + 2]! * 3;
+    const ux = positions[b]! - positions[a]!;
+    const uy = positions[b + 1]! - positions[a + 1]!;
+    const uz = positions[b + 2]! - positions[a + 2]!;
+    const vx = positions[c]! - positions[a]!;
+    const vy = positions[c + 1]! - positions[a + 1]!;
+    const vz = positions[c + 2]! - positions[a + 2]!;
+    const cx = uy * vz - uz * vy;
+    const cy = uz * vx - ux * vz;
+    const cz = ux * vy - uy * vx;
+    const area2 = Math.sqrt(cx * cx + cy * cy + cz * cz);
+    if (!Number.isFinite(area2) || area2 === 0) n += 1;
+  }
+  return n;
+}
 
 export function sceneFacts(res: EvalResult): SceneFacts {
   const boundsMin: Vec3 | null = res.parts.length
@@ -56,6 +94,15 @@ export function sceneFacts(res: EvalResult): SceneFacts {
       bboxMin: p.bboxMin.map(r4) as Vec3,
       bboxMax: p.bboxMax.map(r4) as Vec3,
       status: p.status,
+      topology: {
+        components: p.components,
+        watertight:
+          p.status === "NoError" && p.tris > 0 && p.volume > 0 ? true : p.tris > 0 ? false : null,
+        genus: p.genus,
+        degenerateTris: countDegenerateTris(p.positions, p.indices),
+        selfIntersections: "NOT_AVAILABLE",
+        seams: "NOT_AVAILABLE",
+      },
     })),
     totalTris: res.parts.reduce((a, p) => a + p.tris, 0),
     boundsMin: boundsMin?.map(r4) as Vec3 | null,

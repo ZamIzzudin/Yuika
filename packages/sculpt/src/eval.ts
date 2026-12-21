@@ -82,6 +82,12 @@ export interface PartResult {
   bboxMin: Vec3;
   bboxMax: Vec3;
   status: string;
+  /** D190 (Batch 4A): jumlah solid terpisah dalam part ini (decompose);
+   * null bila part kosong/error (metrik tidak tersedia). */
+  components: number | null;
+  /** D190 (Batch 4A): genus total (manifold, hanya bermakna bila watertight);
+   * null bila part kosong/error. */
+  genus: number | null;
 }
 
 export interface EvalResult {
@@ -211,7 +217,12 @@ function buildPrim(raw: RawModule, term: Extract<TermNode["head"], { kind: "prim
       const seg = numArg(args, "seg", 2, 48, { min: 3, max: 256 });
       const tseg = numArg(args, "tseg", 3, 16, { min: 3, max: 128 });
       const prof = CrossSection.circle(r, tseg).translate([R, r]);
-      return toYUp(Manifold.revolve(prof, 360, seg));
+      // D190 (Batch 4): manifold-4 revolve(polygons, quality, revolveDegrees)
+      // — quality (arg 2) = jumlah segmen; derajat menyapu = arg 3. Panggilan
+      // lama (prof, 360, seg) menukar dua argumen → torus tersapu `seg`
+      // derajat saja (bukan 360). Fix: quality=seg, sweep=360 (torus penuh,
+      // genus 1).
+      return toYUp(Manifold.revolve(prof, seg, 360));
     }
     case "revolve": {
       const pts = ptsArg(args, "pts", 0);
@@ -221,7 +232,10 @@ function buildPrim(raw: RawModule, term: Extract<TermNode["head"], { kind: "prim
         if (x < 0) throw new SculptError("revolve: profile points must have x >= 0 (profile revolves around the y axis)");
       }
       const cs = new CrossSection([pts.map((p) => [p[0], p[1]])]);
-      return toYUp(Manifold.revolve(cs, deg, seg));
+      // D190 (Batch 4): idem torus — arg 2 = quality (segmen), arg 3 = derajat
+      // sweep; panggilan lama (cs, deg, seg) menukar → revolve pts deg=48
+      // tersapu hanya `seg` derajat. Fix: quality=seg, sweep=deg sesuai kontrak DSL.
+      return toYUp(Manifold.revolve(cs, seg, deg));
     }
     case "extrude": {
       const pts = ptsArg(args, "pts", 0);
@@ -450,15 +464,29 @@ export async function evalSculpt(doc: SculptDoc): Promise<EvalResult> {
       const box = bboxOf(solid);
       const volume = solid.volume();
       const status = String(solid.status());
+      // D190 (Batch 4A): diagnostik topologi dari manifold — hanya untuk part
+      // valid non-kosong; selain itu null (metrik tidak dihitung, BUKAN 0).
+      const usable = status === "NoError" && volume > 0 && mesh.indices.length > 0;
+      let components: number | null = null;
+      let genus: number | null = null;
+      if (usable) {
+        try {
+          components = solid.decompose().length;
+          genus = solid.genus();
+        } catch {
+          components = null;
+          genus = null;
+        }
+      }
       if (status !== "NoError") {
-        warnings.push(`part "${def.name}": geometry status "${status}" — the result may not be watertight`);
+        warnings.push(`part "${def.name}": geometry status "${status}" - the result may not be watertight`);
       }
       if (volume <= 0 || mesh.indices.length === 0) {
-        warnings.push(`part "${def.name}" evaluates to an empty solid — check your boolean cuts`);
+        warnings.push(`part "${def.name}" evaluates to an empty solid - check your boolean cuts`);
       }
       const sizeMax = Math.max(box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]);
       if (sizeMax > 100) {
-        warnings.push(`part "${def.name}" spans ${sizeMax.toFixed(1)} m — sculpt units are meters, check your scale`);
+        warnings.push(`part "${def.name}" spans ${sizeMax.toFixed(1)} m - sculpt units are meters, check your scale`);
       }
       parts.push({
         name: def.name,
@@ -475,6 +503,8 @@ export async function evalSculpt(doc: SculptDoc): Promise<EvalResult> {
         bboxMin: box.min,
         bboxMax: box.max,
         status,
+        components,
+        genus,
       });
     } catch (err) {
       if (err instanceof SculptError) throw new SculptError(`line ${def.line} (part "${def.name}"): ${err.message}`);

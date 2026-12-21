@@ -408,8 +408,10 @@ test("D182: direktif light — facts slot override + viewer tetap render", async
   await expect(page.getByLabel("Sculpt 3D preview")).toBeVisible({ timeout: 15_000 });
 
   // facts: kernel browser parse light tanpa issue; slot tampil.
-  await expect(page.getByText("Light Lab")).toBeVisible({ timeout: 30_000 });
+  // (D190: di-scope ke panel facts — substring bebas bisa nabrak nama project
+  // lama di sidebar yang termuat async setelah session; race strict-mode.)
   const facts = page.getByLabel("Sculpt facts");
+  await expect(facts.getByText("Light Lab", { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(facts).toContainText("dome");
   await expect(facts).toContainText("Lights");
   await expect(facts).toContainText("key, ambient");

@@ -7,7 +7,7 @@
 // viewer 3D interaktif = D174; persona Angelo = D175.
 import { z } from "zod";
 import { registry } from "../registry.js";
-import { buildSculpt, parseSculpt, evalSculpt, renderScene, type SculptDoc } from "@yuika/sculpt";
+import { buildSculpt, parseSculpt, evalSculpt, qualityReport, renderScene, type SculptDoc } from "@yuika/sculpt";
 import { safeProjectPath } from "../project/files.js";
 import { moduleLogger } from "../logger.js";
 import * as fs from "node:fs";
@@ -66,6 +66,9 @@ export function registerSculptTools(): void {
       await fs.promises.writeFile(safeProjectPath(ctx.workspacePath, glb), res.glb);
       await fs.promises.writeFile(safeProjectPath(ctx.workspacePath, png), res.png);
       log.info({ path: rel, parts: res.facts.parts.length, tris: res.facts.totalTris }, "sculpt built");
+      // D190 (Batch 4): quality gate kernel - severity jujur (critical blokir PASS).
+      const q = qualityReport(res.eval);
+      const critical = q.issues.filter((i) => i.severity === "critical");
       return {
         result: {
           path: rel,
@@ -73,6 +76,7 @@ export function registerSculptTools(): void {
           png,
           parts: res.facts.parts.length,
           totalTris: res.facts.totalTris,
+          quality: q.gate,
           bounds: res.facts.boundsMin && res.facts.boundsMax ? [res.facts.boundsMin, res.facts.boundsMax] : null,
           heightM: res.facts.heightM,
           footprintM: res.facts.footprintM,
@@ -83,9 +87,18 @@ export function registerSculptTools(): void {
             bbox: [p.bboxMin, p.bboxMax],
           })),
           warnings: res.eval.warnings.length ? res.eval.warnings : undefined,
-          note: res.eval.warnings.length
-            ? "aset 3D tersimpan (tab Files: .glb/.png/.sculpt), TAPI ada warning di atas — perbaiki lalu eval ulang"
-            : "aset 3D siap: .glb untuk kode, .png preview render, .sculpt source; attach_artifact bila ingin kartu di chat",
+          criticalIssues: critical.length ? critical.map((i) => `${i.part}: ${i.message}`) : undefined,
+          junctions: q.junctions.length
+            ? q.junctions.slice(0, 8).map((j) =>
+                j.bboxOverlap ? `${j.parts[0]} + ${j.parts[1]}: bboxes overlap` : `${j.parts[0]} + ${j.parts[1]}: gap ${j.gapM} m`,
+              )
+            : undefined,
+          note:
+            q.gate === "fail"
+              ? `aset tersimpan (tab Files: .glb/.png/.sculpt) TAPI quality gate FAIL (${q.critical} critical): perbaiki dulu sebelum dipakai`
+              : res.eval.warnings.length
+                ? "aset 3D tersimpan (tab Files: .glb/.png/.sculpt), TAPI ada warning di atas - perbaiki lalu eval ulang"
+                : "aset 3D siap: .glb untuk kode, .png preview render, .sculpt source; attach_artifact bila ingin kartu di chat",
         },
       };
     },

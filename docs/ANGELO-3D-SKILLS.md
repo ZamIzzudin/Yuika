@@ -109,6 +109,10 @@ misinya memang butuh.
 source .sculpt deterministik + warning jujur - jembatan eksekusi
 skill 3d-reference-analysis/3d-image-reconstruction (validasi
 manifest -> modeling plan -> builder D187).
+- `3d-quality-control` (BARU D190, plan v1.1 section 12.5): disiplin
+quality gate kernel - pass/review/fail, severity (critical blokir
+PASS), topology facts jujur (NOT_AVAILABLE tak difabrikasi),
+junction bbox-level, checklist delivery.
 - `3d-geometry-planning` (BARU D187, self-authored dari plan v1.1
   section 12.3, Batch 3): modeling plan -> urutan build .sculpt -
   prioritas part critical-first, vocabulary kernel lengkap, dimensi

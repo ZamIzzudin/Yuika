@@ -203,7 +203,8 @@ Belum batch sekarang; catat arsitektur supaya tidak salah pijak:
 | D186 | Batch 2 plan v1.1: modul reference core (manifest types + validator + planner skala/profil/strategi) + skill 3d-reference-analysis + 3d-image-reconstruction | Selesai |
 | D187 | Batch 3 plan v1.1: builder source deterministik (plan -> .sculpt) + 8 pola geometri teruji + comparison lite + report ber-uncertainty + e2e fixture stylized+mechanical (GLB/PNG byte-identical) + 2 skill (3d-geometry-planning, 3d-advanced-modeling) | Selesai |
 | D188 | Tool asset3d_reconstruct (manifest -> blockout .sculpt, jembatan pipeline D184-D187) + skill DoD loop (inspect->eval->multi-angle->gate); Angelo toolset += | Selesai |
-| D189+ | Kernel TIER 2: rig ladder (anim keyframe), tex/uv, bevel; Batch 4 fixtures keandalan boolean; Batch 5 comparison visual penuh | - |
+| D190 | Batch 4A+4: diagnostik topologi + quality gate + FIX kernel revolve/torus (torus penuh genus 1); skill 3d-quality-control (bundled 15); critical blokir PASS di report | Selesai |
+| D191+ | Batch 5 (comparison visual penuh multi-sudut); 6E organic surface (feasibility review dulu); 6A bevel design; rig ladder/TIER 2 anim-tex-uv (design section 8.3/8.6 dulu) | - |
 
 Urutan D172 dulu: mandiri, tanpa dep baru, langsung menjawab kebutuhan
 riset->pitching; 3D menyusul karena butuh keputusan dep three + engine

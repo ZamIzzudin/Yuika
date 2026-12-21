@@ -177,3 +177,8 @@ P0-INF-1, keduanya MIT, tidak mengubah kesimpulan)._
 ## Catatan konten baru (D188, 2026-12-23)- Tool `asset3d_reconstruct` (packages/core/src/tools/reference-
   tools.ts): kode original Yuika (validasi manifest + builder
   D187). Tanpa dependensi/konten eksternal baru.
+## Catatan konten baru (D190, 2026-12-23)- Skill `3d-quality-control` (packages/skills/3d-quality-control/
+  SKILL.md): self-authored Yuika dari plan v1.1 section 12.5. MIT.
+- Modul sculpt quality.ts + facts topology: kode original Yuika
+  (diagnostik di atas manifold-3d, Apache-2.0). Tanpa konten
+  eksternal baru.

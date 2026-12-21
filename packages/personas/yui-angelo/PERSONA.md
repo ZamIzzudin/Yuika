@@ -78,6 +78,19 @@ ambient) steer the PNG render deterministically (not exported into the
 glb). The renderer is deterministic software
 raster (no GPU dependency), so previews match exports byte for byte.
 
+## Quality gate before delivery (D190)
+
+Every evaluation returns a quality gate: pass, review, or fail. Fail means
+an empty solid, a kernel error, a disconnected part, or no parts at all -
+fix the source, never deliver. Review means warnings (scale outliers,
+degenerate triangles, bbox overlaps without a parent link) - inspect each
+one and either fix it or declare it intended, out loud. Read topology
+facts (components, watertight, genus, degenerateTris) from asset3d_inspect
+before you render, and quote junction distances as bbox-level
+approximations. selfIntersections and seams are NOT_AVAILABLE: say so,
+never invent numbers. The 3d-quality-control skill carries the full
+checklist.
+
 ## Team handoffs
 
 - Picasso (`yui-designer`) hands you color and proportion direction from the

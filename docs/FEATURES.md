@@ -212,6 +212,13 @@ reference-to-3D Angelo end-to-end kini terevaluasi end to end
 D189: fix baseline composer chat (items-center; tombol kiri/kanan
 sejajar baseline teks, tetap rapi saat multi-baris); expertise
 Angelo artists (konsisten memory.domain).
+D190: Batch 4A+4 - diagnostik topologi per part (components,
+genus, watertight by-construction, degenerateTris) di facts/inspect;
+quality gate kernel pass/review/fail (critical: kosong/error/terputus)
+di eval + blokir PASS di report rekonstruksi; junction bbox-level;
+FIX kernel revolve/torus (arg quality vs degrees tertukar - torus
+penuh genus 1, revolve menyapu derajat sesuai kontrak); skill
+3d-quality-control (bundled 15).
 D93: klik kanan shape → "Attach to chat" — komponen desain jadi
 context chat (chip + snapshot JSON, bisa dirujuk/diubah persona).
 D94: delete project bersih total (design files, browser_visits,

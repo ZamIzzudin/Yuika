@@ -7,10 +7,13 @@ import type { ModelingPlan } from "./types.js";
 import type { BuildSculptResult } from "./builder.js";
 import type { ComparisonLite } from "./compare.js";
 import type { EvalResult } from "@yuika/sculpt";
+import { qualityReport } from "@yuika/sculpt";
 
 export interface ReconstructionReport {
   lines: string[];
   recommendation: ComparisonLite["recommendation"];
+  /** D190 (Batch 4): gate kernel terakhir yang dipakai (null = tak dievaluasi). */
+  kernelGate: "pass" | "review" | "fail" | null;
 }
 
 /** Susun laporan rekonstruksi dari plan + build + eval + comparison. */
@@ -21,7 +24,8 @@ export function buildReport(
   comparison: ComparisonLite | undefined,
 ): ReconstructionReport {
   const lines: string[] = [];
-  const rec: ComparisonLite["recommendation"] = comparison?.recommendation ?? "manual_review";
+  let rec: ComparisonLite["recommendation"] = comparison?.recommendation ?? "manual_review";
+  let kernelGate: "pass" | "review" | "fail" | null = null;
 
   lines.push(`RECONSTRUCTION REPORT - ${plan.referenceId}`);
   lines.push(`profile: ${plan.profile}; units: ${plan.modelingUnits} (Y-up, bottom anchor); complexity: ${plan.estimatedComplexity}`);
@@ -31,6 +35,16 @@ export function buildReport(
     const tris = evaluation.parts.reduce((s, p) => s + p.tris, 0);
     const volume = evaluation.parts.reduce((s, p) => s + p.volume, 0);
     lines.push(`evaluation: ${evaluation.parts.length} mesh part(s), ${tris} triangles, volume ${volume.toFixed(4)} m3, ${evaluation.warnings.length} kernel warning(s)`);
+    // D190 (Batch 4): gate kernel — critical BLOKIR PASS (plan section 11):
+    // part kosong/status error/terputus/skala ekstrem dihitung di qualityReport.
+    const q = qualityReport(evaluation);
+    kernelGate = q.gate;
+    lines.push(`kernel quality: ${q.gate} (${q.critical} critical, ${q.warnings} warning)`);
+    for (const i of q.issues.filter((x) => x.severity === "critical")) {
+      lines.push(`kernel critical: ${i.part}: ${i.message}`);
+    }
+    if (q.gate === "fail" && rec === "pass") rec = "manual_review";
+    if (q.gate === "review" && rec === "pass") rec = "refine";
   } else {
     lines.push("evaluation: NOT PERFORMED (evaluation results were not supplied)");
   }
@@ -60,6 +74,9 @@ export function buildReport(
   if (rec === "refine") lines.push("next: refine low-scoring parts in Sculpt Studio, then re-evaluate and re-compare");
   if (rec === "manual_review") lines.push("next: review the plan and reference manually before spending refinement budget");
   if (rec === "pass") lines.push("next: deliver source, GLB, and renders; keep the report alongside the asset");
+  if (kernelGate === "fail" && comparison?.recommendation === "pass") {
+    lines.push("note: comparison suggested pass, but kernel quality gate FAILED - critical geometry issues block delivery");
+  }
 
-  return { lines, recommendation: rec };
+  return { lines, recommendation: rec, kernelGate };
 }

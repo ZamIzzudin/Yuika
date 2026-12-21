@@ -34,7 +34,9 @@ export { writeGlb } from "./glb.js";
 export { renderScene, type RenderResult } from "./render.js";
 // D174: facts dipindah ke modul murni (facts.ts) supaya subpath "./web"
 // (browser-safe) bisa mengekspornya tanpa menarik render/png (node:zlib).
-export { sceneFacts, type SceneFacts } from "./facts.js";
+export { sceneFacts, countDegenerateTris, type SceneFacts } from "./facts.js";
+// D190 (Batch 4A + 4): quality gate — severity + junction bbox + pass/review/fail.
+export { qualityReport, type JunctionInfo, type QualityGate, type QualityIssue, type QualityReport, type Severity } from "./quality.js";
 
 /** Pipeline lengkap: source → parse → eval → GLB + PNG + facts. */
 export async function buildSculpt(

@@ -1873,4 +1873,19 @@ comparison visual penuh). File set: core tools/reference-tools.ts BARU
 reconstruction; core persona-roster.test + reference-tools.test BARU;
 docs ANGELO-3D-SKILLS, LICENSE-AUDIT, PLAN-DIAGRAM-3D, TASKS, BATCHES,
 FEATURES.
+### Batch D190 - Batch 4A + 4: topology diagnostics + quality gate + kernel revolve fix (2026-12-23)
+
+Scope: Batch 4A (components/genus/watertight/degenerateTris per part,
+NOT_AVAILABLE discipline, junction bbox-level) + Batch 4 (severity
+model pass/review/fail, critical blokir PASS via reference report,
+fixture boolean section 8.2, determinisme mesh+GLB). BONUS: bug kernel
+revolve/torus ditemukan + difix (arg quality vs degrees tertukar; torus
+hanya tersapu seg derajat). Skill 3d-quality-control (bundled 15). File
+set: sculpt eval.ts (fix + components/genus), facts.ts (topology +
+countDegenerateTris), quality.ts BARU, index.ts export; core sculpt-
+tools.ts (quality field), reference/report.ts (kernelGate + blokir
+PASS); skills 3d-quality-control BARU; personas skills.yaml + PERSONA;
+test quality.test.ts BARU + reference-e2e + sculpt-tools + pretrain-
+roster; docs ANGELO-3D-SKILLS, LICENSE-AUDIT, PLAN-DIAGRAM-3D, TASKS,
+BATCHES, FEATURES.
 

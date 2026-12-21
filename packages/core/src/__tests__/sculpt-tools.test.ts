@@ -178,4 +178,23 @@ describe("asset3d_render (D173)", () => {
     const r = await registry.dispatch("asset3d_render", { path: "assets/bot.sculpt", az: 999 }, ctx());
     expect(r.isError).toBe(true);
   });
+
+  it("D190 (Batch 4): quality gate FAIL untuk part terputus, critical tercantum", async () => {
+    const BAD = 'scene "Bad"\npart two = box(1, 1, 1) + box(1, 1, 1).move(5, 0, 0)\n';
+    const r = await registry.dispatch("asset3d_eval", { path: "assets/bad.sculpt", source: BAD }, ctx());
+    expect(r.isError).toBeFalsy();
+    const res = r.result as Record<string, unknown>;
+    expect(res["quality"]).toBe("fail");
+    const crit = res["criticalIssues"] as string[];
+    expect(crit.some((c) => c.includes("disconnected"))).toBe(true);
+    expect(String(res["note"])).toContain("FAIL");
+  });
+
+  it("D190 (Batch 4): scene bersih → quality pass + junctions tercatat", async () => {
+    const r = await registry.dispatch("asset3d_eval", { path: "assets/bot.sculpt", source: BOT }, ctx());
+    expect(r.isError).toBeFalsy();
+    const res = r.result as Record<string, unknown>;
+    expect(res["quality"]).toBe("pass");
+    expect(res["criticalIssues"]).toBeUndefined();
+  });
 });

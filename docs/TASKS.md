@@ -3691,4 +3691,62 @@ Trap D189: (cv) dbg spec e2e: project harus dibuat via API POST dulu
 (nama unik), nama tombol persona = nama display "Angelo Yui" (bukan
 "Angelo"), proyek playwright default tanpa nama project filter
 (jangan --project=chromium).
+## D190 - Batch 4A + 4 (plan v1.1): diagnostik topologi + quality gate + FIX kernel revolve/torus
+
+Batch 4A + Batch 4 sesuai urutan section 27 (setelah Batch 3 D187).
+BONUS BESAR: Batch 4A menemukan BUG KERNEL NYATA (revolve).
+
+1. FIX KERNEL (BUG NYATA, ditemukan fixture genus torus): manifold-3d v4
+   signature revolve(polygons, quality, revolveDegrees) - arg 2 =
+   CircularQuality (number = jumlah segmen), arg 3 = derajat sweep.
+   Kernel lama memanggil revolve(prof, 360, seg): quality=360, sweep=seg
+   derajat. AKIBAT: torus(R, r) hanya tersapu `seg` derajat (bukan
+   torus penuh; wedge dengan cap datar, genus 0, volume jauh salah),
+   revolve(pts, deg, seg) menyapu `seg` derajat (bukan `deg`). Fix:
+   torus -> revolve(prof, seg, 360); revolve -> revolve(cs, seg, deg).
+   Torus kini genus 1, volume 2*pi^2*R*r^2 benar. Semua source torus/
+   revolve lama kini menghasilkan geometri BENAR sesuai kontrak DSL
+   (output lama salah - output berubah, ini bug fix; determinisme
+   dipertahankan).
+2. Batch 4A (topologi): eval.ts PartResult += components (decompose),
+   genus (manifold), guarded untuk part kosong/error (null = tidak
+   dihitung, BUKAN 0). facts.ts per part += topology {components,
+   watertight (by-construction saat status NoError, diungkap jujur),
+   genus, degenerateTris (countDegenerateTris murni: area nol/NaN),
+   selfIntersections: NOT_AVAILABLE, seams: NOT_AVAILABLE} - inspect
+   tool otomatis dapat diagnostik ini.
+3. Batch 4 (severity + gate): quality.ts BARU - qualityReport(res):
+   gate pass/review/fail. CRITICAL (blokir PASS): part kosong, status
+   error, components > 1 (terputus), scene tanpa part. WARNING: span
+   > 100 m, degenerate tris, bbox overlap tanpa parent link, metrik
+   topologi tak tersedia. Junction bbox-level: overlap / gap <= 0.25 m
+   (deterministik, diurut nama; gap = approx bbox, BUKAN jarak
+   permukaan - dinyatakan di notes). notes kejujuran eksplisit.
+4. Integrasi: asset3d_eval += quality/criticalIssues/junctions + note
+   FAIL; report.ts (reference) += kernel quality gate: comparison pass
+   + kernel fail -> manual_review (BLOKIR, plan section 11), review ->
+   refine; ReconstructionReport += kernelGate. Skill BARU 3d-quality-
+   control (section 12.5, bundled 15, self-authored MIT). pretrain
+   roster BIND +=. PERSONA.md += section gate.
+5. Test: quality.test.ts BARU 14 (Batch 4A: primitif genus/ watertight,
+   union fuse vs terputus, nested cavity, part kosong; section 8.2:
+   coplanar, near-zero thickness, tangential, scale 1000:1, repeated
+   boolean, determinisme mesh+topologi+GLB byte-identical; junction
+   gap/overlap/parent-link; countDegenerateTris murni; parse error
+   English). reference-e2e += 2 (gate blokir PASS; pass tetap pass bila
+   gate pass). sculpt-tools += 2 (quality FAIL terputus; bersih =
+   pass). Normalisasi em dash di string runtime lama+baru (warning
+   eval, note eval; komentar kode dibiarkan sesuai konvensi repo).
+
+Trap D190: (cw) vitest assert string em dash - string runtime kernel
+memakai em dash sejak D173 (lolos karena test tak pernah assert persis;
+roster hanya cek SKILL.md); (cx) edit multi-lokasi di test file yang
+menutup test di tengah - selalu tampilkan section pasca-edit; (cy)
+grep unicode via bash ter-mangle (0 palsu) - pakai node -e untuk cek
+em dash; (cz) manfaat: assert deterministik TIDAK sama dengan assert
+benar - fixture genus adalah yang membuka bug revolve 48 derajat.
+
+Verifikasi: sculpt 42+15 (quality + sculpt/lights); reference-e2e 5;
+sculpt-tools 12; pretrain roster 2; turbo/biome/boundary/build/e2e
+lihat BATCHES.
 
