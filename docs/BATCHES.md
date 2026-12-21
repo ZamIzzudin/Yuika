@@ -1917,3 +1917,24 @@ reparasi terarah (ubah hanya yang salah, material swap tanpa
 regenerasi). Benchmark A e2e: mata z > body z+20%, top mata <=
 top body, mirror simetris, pipih, genus 0, warna benar, az=0,
 budget 2, deterministik.
+
+### Batch D192 - Upgrade v1.2 lanjutan: siluet camera-matched + cache + benchmark + Benchmark C + design review TIER 2 (2026-12-23)
+
+Scope: 4 item urutan rekomendasi. File set: core reference cache.ts
+BARU (LRU keyed hash konten manifest kanonik), compare.ts (siluet
+piksel + proyeksi ekspektasi + simetri), report.ts (reparasi
+siluet/simetri), tools reference-tools.ts (cache), sculpt index
+(export decodePngRgb), fixture kettleManifest (Benchmark C), test
+cache 8 + siluet 7 + tools +1 + e2e +2; scripts/reference-
+benchmark.mts BARU + npm run ref:bench; skills 3d-image-
+reconstruction; docs DESIGN-KERNEL-TIER2 BARU + TASKS/BATCHES/
+FEATURES/PLAN-DIAGRAM-3D/ANGELO-3D-SKILLS.
+
+Hasil terukur (20 run, warmup 2, dev machine, PROVISIONAL):
+mascot C1 cold p95 0.79 ms / warm 0.31 ms / cache hit 95.5% /
+siluet 100/100 / determinisme PASS; kettle C2 cold p95 0.35 ms /
+siluet 100/100 / 5 part mekanis tetap terpisah. Siluet check =
+regression net kelas bug kanvas polos (D177). Keputusan segmentasi
+dibukukan: piksel pada render (bg kontras), referensi tetap level
+fitur. Inti deterministik sub-milidetik; bottleneck nyata =
+panggilan model vision (dilaporkan terpisah).

@@ -205,7 +205,8 @@ Belum batch sekarang; catat arsitektur supaya tidak salah pijak:
 | D188 | Tool asset3d_reconstruct (manifest -> blockout .sculpt, jembatan pipeline D184-D187) + skill DoD loop (inspect->eval->multi-angle->gate); Angelo toolset += | Selesai |
 | D190 | Batch 4A+4: diagnostik topologi + quality gate + FIX kernel revolve/torus (torus penuh genus 1); skill 3d-quality-control (bundled 15); critical blokir PASS di report | Selesai |
 | D191 | Upgrade v1.2 reference accuracy + performance: klasifikasi C0-C4 + rute fast/structured/advanced + placement permukaan imageRegion (mata di muka depan, bukan puncak) + peran warna dominantColorHex (inversi mascot terdeteksi) + kamera render = view referensi + budget iterasi + timings per-stage + reparasi terarah; spec v1.2 diimpor docs | Selesai |
-| D191+ | Batch 5 (comparison visual pixel penuh - keputusan segmentasi); p50/p90/p95 agregat benchmark; library resep pattern C0/C1 lengkap; 6E organic surface (feasibility review dulu); 6A bevel design; rig ladder/TIER 2 anim-tex-uv (design section 8.3/8.6 dulu) | - |
+| D192 | Upgrade v1.2 lanjutan: siluet camera-matched (piksel render bg kontras vs proyeksi kamera identik + simetri mirror; regression net kanvas polos) + cache rekonstruksi (hash konten manifest, LRU, hit 95.5%) + benchmark p50/p95 agregat via npm run ref:bench + Benchmark C kettle mekanis 5 part terpisah + design review TIER 2 (docs/DESIGN-KERNEL-TIER2.md: keputusan bevel/UV/rig menunggu product owner) | Selesai |
+| D192+ | Comparison foto nyata (butuh mask/region dari vision model di manifest); loop reparasi otomatis; library resep pattern C0/C1 lengkap; 6E organic surface (feasibility review); implementasi bevel/UV/rig MENUNGGU keputusan design review; benchmark model vision end-to-end (modelLatencyMs terukur live) | - |
 
 Urutan D172 dulu: mandiri, tanpa dep baru, langsung menjawab kebutuhan
 riset->pitching; 3D menyusul karena butuh keputusan dep three + engine

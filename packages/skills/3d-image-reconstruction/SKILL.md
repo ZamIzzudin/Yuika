@@ -130,15 +130,28 @@ artifacts.
 
 The pipeline has a tool: submit the validated manifest JSON to
 asset3d_reconstruct and get a deterministic blockout source plus
-honest warnings, plus route info, findings, and stage timings.
-Then: refine the source by hand (planning and advanced-modeling
-discipline), run asset3d_inspect BEFORE asset3d_eval to verify
-proportions and sizes, evaluate to produce GLB and PNG, render
-additional angles for the views you planned (asset3d_render or
-render lines in source), and treat the report recommendation
-(pass / refine / manual_review) as the quality gate: do not deliver
-on refine without one more iteration, and never deliver on
-manual_review without human input.
+honest warnings, plus route info, findings, stage timings, and cache
+info (the tool reuses a plan and source it already computed for the
+same manifest content; validation still runs on every call, so the
+contract is always enforced). Then: refine the source by hand
+(planning and advanced-modeling discipline), run asset3d_inspect
+BEFORE asset3d_eval to verify proportions and sizes, evaluate to
+produce GLB and PNG, render additional angles for the views you
+planned (asset3d_render or render lines in source), and treat the
+report recommendation (pass / refine / manual_review) as the quality
+gate: do not deliver on refine without one more iteration, and never
+deliver on manual_review without human input.
+
+Camera-matched silhouette check (D192): after evaluating, render one
+validation image from the reference camera (the plan primaryCamera)
+with a CONTRAST background color (for example #ff00ff) and compare
+the render silhouette against the projected mesh bounds and the
+planned mirror symmetry. A blank render or a mis-framed render is a
+camera/renderer problem, not a geometry problem: fix the camera
+first. Do not compare raw pixels against the reference photo; photos
+carry different lighting, projection, and antialiasing, and the
+honest reference-side comparison stays at the annotated feature
+level.
 
 Targeted repair (D191): when something is wrong, change ONLY the
 thing that is wrong. Wrong material color means a material swap,
@@ -159,3 +172,6 @@ was already correct.
   transform.
 - Exceed the refinement budget, or bury a critical failure that
   happened after the budget ran out.
+- Claim pixel-level similarity to the reference photo, or trust a
+  validation render whose background is too close to the object
+  color.

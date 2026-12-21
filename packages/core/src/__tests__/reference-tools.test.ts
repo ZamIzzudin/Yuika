@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { registerReferenceTools } from "../tools/reference-tools.js";
+import { resetSharedReferenceCache } from "../reference/index.js";
 import { registry, resetRegistryForTests } from "../registry.js";
 import { lampManifest, robotManifest } from "./fixtures/reference.js";
 
@@ -23,6 +24,7 @@ const ctx = () =>
 describe("asset3d_reconstruct (D188)", () => {
   beforeEach(() => {
     resetRegistryForTests();
+    resetSharedReferenceCache();
     registerReferenceTools();
     ws = fs.mkdtempSync(path.join(os.tmpdir(), "yui-ref-"));
   });
@@ -86,14 +88,18 @@ describe("asset3d_reconstruct (D188)", () => {
     expect((r.result as { error: string }).error).toContain(".sculpt");
   });
 
-  it("deterministik: output tool identik untuk manifest sama (timing dikecualikan)", async () => {
+  it("deterministik: output tool identik untuk manifest sama (timing/cache dikecualikan)", async () => {
     const a = await registry.dispatch("asset3d_reconstruct", { manifest: JSON.stringify(lampManifest()) }, ctx());
     const b = await registry.dispatch("asset3d_reconstruct", { manifest: JSON.stringify(lampManifest()) }, ctx());
     // D191: timingsMs sengaja NON-deterministik (durasi nyata per run,
     // upgrade v1.2 section 8.1) - determinisme artefak = sisanya.
+    // D192: stat cache (hits/misses kumulatif) juga non-deterministik
+    // terhadap URUTAN panggilan; byte artefak tetap diuji terpisah.
     const strip = (r: unknown) => {
-      const o = JSON.parse(JSON.stringify(r)) as { result: { timingsMs?: unknown } };
+      const o = JSON.parse(JSON.stringify(r)) as { result: { timingsMs?: unknown; cache?: unknown; cacheNote?: unknown } };
       delete o.result.timingsMs;
+      delete o.result.cache;
+      delete o.result.cacheNote;
       return o;
     };
     expect(JSON.stringify(strip(b))).toBe(JSON.stringify(strip(a)));
@@ -101,5 +107,37 @@ describe("asset3d_reconstruct (D188)", () => {
     const sa = (a.result as { source: string }).source;
     const sb = (b.result as { source: string }).source;
     expect(sb).toBe(sa);
+  });
+
+  it("D192 (Batch 6): panggilan kedua = cache HIT, artefak identik, validasi tetap jalan", async () => {
+    const m1 = lampManifest();
+    const a = await registry.dispatch("asset3d_reconstruct", { manifest: JSON.stringify(m1) }, ctx());
+    const b = await registry.dispatch("asset3d_reconstruct", { manifest: JSON.stringify(m1) }, ctx());
+    expect((a.result as { cache: { hit: boolean } }).cache.hit).toBe(false);
+    const cacheB = (b.result as { cache: { hit: boolean; hits: number; misses: number; entries: number } }).cache;
+    expect(cacheB.hit).toBe(true);
+    expect(cacheB.hits).toBe(1);
+    expect(cacheB.misses).toBe(1);
+    expect(cacheB.entries).toBe(1);
+    // artefak identik (plan/source dari cache = fresh compute).
+    expect((b.result as { source: string }).source).toBe((a.result as { source: string }).source);
+    expect((b.result as { partNames: unknown }).partNames).toEqual((a.result as { partNames: unknown }).partNames);
+    // manifest invalid tetap DITOLAK meski konten valid pernah di-cache
+    // (cache hanya menyimpan manifest valid; validasi tiap panggilan).
+    const broken = lampManifest();
+    broken.views[0]!.visiblePartIds = ["base", "ghost"];
+    const bad = await registry.dispatch("asset3d_reconstruct", { manifest: JSON.stringify(broken) }, ctx());
+    expect(bad.isError).toBe(true);
+    // satu field beda -> key beda -> MISS (invalidasi by content).
+    const tweaked = lampManifest();
+    tweaked.estimatedDimensions!.heightM = 0.5;
+    const c = await registry.dispatch("asset3d_reconstruct", { manifest: JSON.stringify(tweaked) }, ctx());
+    expect((c.result as { cache: { hit: boolean } }).cache.hit).toBe(false);
+    // urutan properti JSON beda tetap key sama (kanonik) -> HIT.
+    const shuffled: Record<string, unknown> = {};
+    const entries = Object.entries(m1 as unknown as Record<string, unknown>).reverse();
+    for (const [k, v] of entries) shuffled[k] = v;
+    const d = await registry.dispatch("asset3d_reconstruct", { manifest: JSON.stringify(shuffled) }, ctx());
+    expect((d.result as { cache: { hit: boolean } }).cache.hit).toBe(true);
   });
 });

@@ -24,6 +24,7 @@
     "data:clean": "node scripts/clean-data.mjs",
     "data:status": "node scripts/clean-data.mjs --dry",
     "design:demo": "tsx scripts/design-demo.mts",
+    "ref:bench": "tsx scripts/reference-benchmark.mts",
     "e2e": "playwright test",
     "e2e:headed": "playwright test --headed"
   },

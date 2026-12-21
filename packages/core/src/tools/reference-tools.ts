@@ -14,6 +14,7 @@ import {
   buildSculptSource,
   type StageTimings,
 } from "../reference/index.js";
+import { manifestCacheKey, sharedReferenceCache } from "../reference/cache.js";
 import type { ReferenceManifest } from "../reference/index.js";
 import { safeProjectPath } from "../project/files.js";
 import { moduleLogger } from "../logger.js";
@@ -66,13 +67,26 @@ export function registerReferenceTools(): void {
           isError: true,
         };
       }
+      // D192 (upgrade v1.2 Batch 6): reuse plan+source dari cache keyed
+      // hash konten manifest (satu field beda = key beda = invalidasi
+      // otomatis). Validasi kontrak tetap dijalankan TIAP panggilan.
+      const cacheKey = manifestCacheKey(manifest);
+      const cached = sharedReferenceCache.get(cacheKey);
+      let plan = cached?.plan;
+      let scale = cached?.scale;
+      let build = cached?.build;
+      let tBuild = 0;
       const tPlan0 = performance.now();
-      const plan = planModeling(manifest);
-      const scale = resolveScalePolicy(manifest);
+      if (plan === undefined || scale === undefined || build === undefined) {
+        plan = planModeling(manifest);
+        scale = resolveScalePolicy(manifest);
+        const tBuild0 = performance.now();
+        build = buildSculptSource(plan, { scale });
+        const tBuild1 = performance.now();
+        tBuild = tBuild1 - tBuild0;
+        sharedReferenceCache.set(cacheKey, { plan, scale, build });
+      }
       const tPlan1 = performance.now();
-      const tBuild0 = performance.now();
-      const build = buildSculptSource(plan, { scale });
-      const tBuild1 = performance.now();
 
       let savedPath: string | undefined;
       const tWrite0 = performance.now();
@@ -93,9 +107,10 @@ export function registerReferenceTools(): void {
       const timings: StageTimings = {
         validateMs: tValidate1 - tValidate0,
         planMs: tPlan1 - tPlan0,
-        buildMs: tBuild1 - tBuild0,
+        buildMs: tBuild,
         writeMs: savedPath !== undefined ? tWrite1 - tWrite0 : undefined,
       };
+      const cacheStats = sharedReferenceCache.stats();
 
       return {
         result: {
@@ -120,11 +135,22 @@ export function registerReferenceTools(): void {
             build: Math.round((timings.buildMs ?? 0) * 10) / 10,
             write: timings.writeMs !== undefined ? Math.round(timings.writeMs * 10) / 10 : 0,
           },
+          cache: {
+            hit: cached !== undefined,
+            hits: cacheStats.hits,
+            misses: cacheStats.misses,
+            evictions: cacheStats.evictions,
+            entries: cacheStats.entries,
+          },
           source: build.source,
           savedPath,
           note: savedPath
             ? `blockout tersimpan di ${savedPath}; refine source lalu asset3d_eval untuk GLB/PNG, atau asset3d_inspect dulu untuk facts`
             : "source dikembalikan tanpa menulis file; refine lalu asset3d_eval; sertakan path bila ingin blockout disimpan",
+          cacheNote:
+            cached !== undefined
+              ? "plan and source reused from the in-process cache (manifest content hash unchanged; validation still ran)"
+              : "computed fresh and stored in the in-process cache (keyed by manifest content hash)",
         },
       };
     },

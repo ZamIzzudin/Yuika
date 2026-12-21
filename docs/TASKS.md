@@ -3855,3 +3855,105 @@ render: lamp 3 render -> 1.
 Verifikasi penuh: core 765 PASS, sculpt 57 PASS, turbo 7/7, biome 0,
 boundary 7. e2e browser tidak disentuh (pipeline headless; sculpt
 spec 5/5 dari D182 tetap).
+## D192 - Upgrade v1.2 lanjutan: siluet camera-matched + cache rekonstruksi + benchmark agregat + Benchmark C + design review TIER 2
+
+Eksekusi 4 item urutan rekomendasi pasca-D191 (sanction user: eksekusi,
+commit lokal). Keputusan segmentasi pixel DIBUKUKAN: analisis piksel
+dilakukan pada RENDER model dengan background kontras (pemanggil
+mengendalikan background; render validasi wajib warna kontras seperti
+#ff00ff); pembanding sisi referensi tetap level fitur ter-annotasi
+manifest. Alasan: foto nyata membawa lighting/proyeksi/antialiasing
+beda (spec 10.1 melarang pura-pura pixel-perfect) - pipeline tidak
+menyimpan citra referensi, hanya manifest. Ekspektasi siluet =
+proyeksi PERSPEKTIF vertex mesh dengan matematika kamera IDENTIK
+renderScene (auto-framing bbox, fovY 32 deg, gap 0.1) lalu di-clamp
+ke frame (rasterizer memotong segitiga di tepi; sudut kubus bisa
+keluar fov walau bounding-sphere masuk). Ini regression net rantai
+visual (kelas bug kanvas polos D177, framing salah, kamera tak
+cocok) + validasi simetri visual pasangan mirror.
+
+1. cache.ts BARU (Batch 6): key = sha256 JSON KANONIK manifest
+   (kunci terurut rekursif, field undefined dibuang; urutan properti
+   JSON beda = key sama; satu field beda = key beda = invalidasi by
+   content). LRU sederhana (default 64) + statistik hits/misses/
+   evictions. Menyimpan plan + skala + hasil build; validasi kontrak
+   TETAP dijalankan tiap panggilan (manifest invalid ditolak walau
+   manifest valid pernah di-cache). Per-proses, tidak pernah ke disk.
+2. reference-tools.ts: cache dipasang di tool (hit = plan+source
+   reuse; output += cache {hit, hits, misses, evictions, entries} +
+   cacheNote English). Test determinisme kini strip timingsMs +
+   cache + cacheNote (stat kumulatif memang non-deterministik
+   terhadap urutan panggilan; artefak tetap diuji byte-per-byte).
+   Test baru: panggilan kedua = HIT (hits=1 misses=1), manifest
+   invalid tetap DITOLAK, satu field beda = MISS, urutan properti
+   dibalik = HIT.
+3. compare.ts (Batch 7): analyzeSilhouette(png, backgroundColorHex)
+   - decode PNG (export BARU decodePngRgb dari @yuika/sculpt;
+   jalur ./web tetap bebas zlib), mask = selisih jumlah kanal > 60,
+   metrik coverage/aspect/bbox/center/mirrorSymmetry (IoU terhadap
+   axis tengah bbox). projectedSilhouetteBBox(parts, az, el, w, h)
+   = proyeksi vertex + clamp frame. compareAgainstPlan += param
+   opsional render {png, backgroundColor, camera} -> metrik
+   "silhouette" (skor aspek log-space, toleransi 1.6x) + metrik
+   "symmetry" bila ada pasangan mirror (< 0.9 -> issue). Kanvas
+   polos = skor 0 + issue (bukan unavailable). Tanpa render ->
+   unavailable jujur.
+4. report.ts: saran reparasi siluet (render ulang kamera referensi
+   background kontras; kanvas polos = masalah kamera/renderer BUKAN
+   geometri) + simetri (fix offset pasangan mirror saja).
+5. Fixture kettleManifest BARU (Benchmark C spec 11.3: ketel mekanis,
+   5 part body/lid/hinge/handle/spout, 4 material, tanpa organic
+   hint - hati-hati substring: hindari kata scale/fin/finish di
+   semanticType/notes) -> C2 structured, budget 3, constraint
+   c_separate jangan fuse.
+6. e2e: test Benchmark A + siluet (skor >= 80, simetri >= 90, az=0,
+   unavailable tanpa silhouette, PNG kontras byte-identical) + test
+   Benchmark C (C2 structured, 5 part terpisah di mesh + source
+   per-statement, material region benar per part, tanpa finding
+   peran warna, renderViews >= 3 dengan presentation, siluet >= 60,
+   deterministik).
+7. scripts/reference-benchmark.mts BARU + npm run ref:bench (Batch 5,
+   section 13.3): 2 skenario x N run (default 20, warmup 2), jalur
+   DINGIN (komputasi penuh) vs HANGAT (cache hit), agregat p50/p90/
+   p95/mean per stage, hit rate, determinisme, 1 pass kualitas
+   (eval + render kontras + siluet + gate). Gerbang opsional
+   --target-warm-p95 (default off = informational; target PROVISIONAL,
+   mesin berbeda tidak dibandingkan).
+8. docs/DESIGN-KERNEL-TIER2.md BARU: design review bevel (Opsi B
+   chamfer terbatas via shell boolean, box/cyl axis-aligned dulu),
+   UV/texture (fase 1 UV planar + TEXCOORD_0 di GLB, fase 2 tekstur
+   prosedural), rig ladder (Opsi A joint graph metadata + ekspor
+   node GLB; skinning kernel DITUNDA). Daftar keputusan eksplisit
+   untuk product owner. TIER 3 tetap ditolak.
+9. Skill 3d-image-reconstruction: loop += cache info + langkah
+   silhouette check (render kamera referensi background kontras;
+   kanvas polos = masalah kamera dulu; JANGAN banding piksel mentah
+   ke foto) + must-not claim pixel-level similarity ke foto.
+
+Bukti benchmark (mesin dev, node v24.13.0, 20 run, 2 warmup,
+PROVISIONAL):
+- Benchmark A mascot (C1 fast): cold p95 TOTAL 0.79 ms (validate
+  0.19 / plan 0.46 / build 0.16); warm p95 TOTAL 0.31 ms; cache hit
+  rate 95.5%; determinisme PASS; siluet 100/100; gate pass.
+- Benchmark C kettle (C2 structured): cold p95 TOTAL 0.35 ms; warm
+  p95 0.65 ms; siluet 100/100; gate pass; 5 part terpisah.
+- Kesimpulan jujur: inti deterministik pipeline SUB-MILIDETIK;
+  latensi nyata end-to-end didominasi panggilan model vision
+  (Stage A-D, dilaporkan terpisah sebagai modelLatencyMs) - angka
+  ini menempatkan optimasi lanjutan pada jalur model, bukan kernel.
+
+Trap D192: (df) stat cache kumulatif membuat determinisme tool
+gagal bila tidak di-strip (hits naik antar panggilan) - strip
+cache + cacheNote + resetSharedReferenceCache di beforeEach;
+(dg) reconstructionConstraint butuh id/description/appliesToPartIds/
+source (string polos ditolak validator); (dh) proyeksi ekspektasi
+HARUS di-clamp ke frame (sudut kubus keluar fov walau bounding-
+sphere masuk; rasterizer memotong di tepi); (di) auto-framing
+menaruh mata di luar jangkauan 'vertex di belakang kamera' - kasus
+itu jalur defensif, jangan dipaksakan di test; (dj) fixture
+dominan-tidak-cocok perlu warna TERANG berjarak jauh dari bg DAN
+objek (bg magenta #ff00ff: putih & gelap dua-duanya kontras; jangan
+pakai bg dekat warna objek).
+
+Ritual: core 124 file / 772 test hijau; sculpt 57 hijau; turbo
+typecheck 7/7; biome 0; boundary export core=7. ref:bench PASSED.

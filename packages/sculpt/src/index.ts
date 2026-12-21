@@ -32,6 +32,9 @@ export {
 } from "./model.js";
 export { writeGlb } from "./glb.js";
 export { renderScene, type RenderResult } from "./render.js";
+// D192: decode PNG (RGB filter-0) dipakai validasi siluet referensi
+// (camera-matched check di @yuika/core). Jalur "./web" tetap bebas zlib.
+export { decodePngRgb } from "./png.js";
 // D174: facts dipindah ke modul murni (facts.ts) supaya subpath "./web"
 // (browser-safe) bisa mengekspornya tanpa menarik render/png (node:zlib).
 export { sceneFacts, countDegenerateTris, type SceneFacts } from "./facts.js";

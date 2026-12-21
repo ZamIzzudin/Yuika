@@ -158,3 +158,76 @@ export function robotManifest(): ReferenceManifest {
     sourceNotes: ["three photos: front, side, sensor detail"],
   };
 }
+
+/**
+ * D192 (Benchmark C, spec v1.2 section 11.3): benda mekanis sederhana -
+ * ketel dengan badan + tutup + engsel + pegangan + cerat. 5 part, 4
+ * material, tanpa organic hint -> C2 structured. Tujuan benchmark:
+ * batas mekanis SAH tetap terpisah (tidak difuse), tanpa remesh,
+ * region material benar. Catatan kata: hindari substring organic hints
+ * (scale, fin, dsb) di semanticType/notes.
+ */
+export function kettleManifest(): ReferenceManifest {
+  return {
+    schemaVersion: "1.0",
+    referenceId: "ref_kettle",
+    mode: "multi_view",
+    requestedProfile: "auto",
+    selectedProfile: "realistic",
+    object: {
+      label: "stovetop kettle",
+      category: "hard-surface",
+      description: "stovetop kettle with body, lid, hinge, handle, and spout",
+      styleNotes: ["mechanical", "brushed metal"],
+      dominantColorHex: "#b8bcc0",
+    },
+    views: [
+      { id: "v_front", imageAssetId: "k1.png", viewType: "front", visiblePartIds: ["body", "lid", "hinge", "handle", "spout"], occludedPartIds: [], confidence: "high" },
+      { id: "v_side", imageAssetId: "k2.png", viewType: "side", visiblePartIds: ["body", "lid", "handle"], occludedPartIds: ["hinge", "spout"], confidence: "medium" },
+    ],
+    estimatedDimensions: { heightM: 0.24, widthM: 0.18, depthM: 0.16, scaleBasis: "known_reference_object", confidence: "medium", notes: ["matches a 24 cm stovetop kettle"] },
+    parts: [
+      {
+        id: "body", name: "body", semanticType: "primary_mass", visibleInViews: ["v_front", "v_side"],
+        shapeHypotheses: [{ primitive: "cylinder", confidence: "high", rationale: "cylindrical kettle body" }],
+        relativeBounds: { min: [0.25, 0.05, 0.25], max: [0.75, 0.55, 0.75] },
+        importance: "critical", evidence: "observed", confidence: "high", notes: ["cylindrical wall, flat bottom"],
+      },
+      {
+        id: "lid", name: "lid", semanticType: "cover", parentId: "body", visibleInViews: ["v_front", "v_side"],
+        shapeHypotheses: [{ primitive: "cylinder", confidence: "high", rationale: "domed lid approximated by a short cylinder" }],
+        relativeBounds: { min: [0.32, 0.55, 0.32], max: [0.68, 0.68, 0.68] },
+        importance: "high", evidence: "observed", confidence: "high", notes: ["separate removable lid, never fused into the body"],
+      },
+      {
+        id: "hinge", name: "hinge", semanticType: "mechanism", parentId: "lid", visibleInViews: ["v_front"],
+        shapeHypotheses: [{ primitive: "box", confidence: "high", rationale: "small rectangular hinge block at the rear rim" }],
+        relativeBounds: { min: [0.44, 0.5, 0.24], max: [0.56, 0.62, 0.34] },
+        importance: "medium", evidence: "observed", confidence: "medium", notes: ["keeps lid attached; separate mechanical boundary"],
+      },
+      {
+        id: "handle", name: "handle", semanticType: "grip", parentId: "body", visibleInViews: ["v_front", "v_side"],
+        shapeHypotheses: [{ primitive: "torus", confidence: "high", rationale: "looped metal handle above the lid" }],
+        relativeBounds: { min: [0.38, 0.66, 0.08], max: [0.62, 0.98, 0.28] },
+        importance: "medium", evidence: "observed", confidence: "high", notes: ["looped grip, stays a separate part"],
+      },
+      {
+        id: "spout", name: "spout", semanticType: "outlet", parentId: "body", visibleInViews: ["v_front"],
+        shapeHypotheses: [{ primitive: "cylinder", confidence: "medium", rationale: "pour spout raised on the front side" }],
+        relativeBounds: { min: [0.58, 0.3, 0.62], max: [0.9, 0.55, 0.92] },
+        importance: "medium", evidence: "observed", confidence: "medium", notes: ["pour outlet; separate from the body wall"],
+      },
+    ],
+    materials: [
+      { id: "mat_body", partIds: ["body", "spout"], appearance: "brushed steel", baseColorHex: "#b8bcc0", metallicEstimate: 0.8, roughnessEstimate: 0.3, confidence: "high", evidence: "observed", limitations: ["flat color estimate"] },
+      { id: "mat_lid", partIds: ["lid"], appearance: "darker steel", baseColorHex: "#8a8f94", metallicEstimate: 0.8, roughnessEstimate: 0.35, confidence: "high", evidence: "observed", limitations: [] },
+      { id: "mat_hinge", partIds: ["hinge"], appearance: "brass", baseColorHex: "#c9a227", metallicEstimate: 0.9, roughnessEstimate: 0.4, confidence: "medium", evidence: "observed", limitations: [] },
+      { id: "mat_handle", partIds: ["handle"], appearance: "bakelite black", baseColorHex: "#1f1f22", metallicEstimate: 0.1, roughnessEstimate: 0.6, confidence: "high", evidence: "observed", limitations: [] },
+    ],
+    constraints: [{ id: "c_separate", description: "lid stays a separate part joined by the hinge; do not fuse lid, hinge, or handle into the body", appliesToPartIds: ["lid", "hinge", "handle"], source: "user_specified" }],
+    uncertainties: [
+      { id: "u_rear_kettle", subjectId: "ref_kettle", description: "rear hinge detail never shown", reason: "not_visible", impact: "low" },
+    ],
+    sourceNotes: ["two photos: front, side"],
+  };
+}

@@ -147,6 +147,10 @@ junction bbox-level, checklist delivery.
   bukan world-Y), reparasi TERARAH (ubah hanya yang salah; material
   swap tanpa regenerasi; critical failure tidak dikubur saat budget
   habis).
+  D192: + langkah silhouette check camera-matched (render kamera
+  referensi dengan background kontras; kanvas polos = masalah
+  kamera dulu; tidak pernah klaim pixel-level ke foto) + info cache
+  reuse di output tool.
 - `3d-geometry-unity` (GUIT, BARU D185, self-authored dari plan v1.1
   section 25, bukan port bank): disiplin menyatukan vs memisahkan
   geometri sebelum menulis source - bagian semantik != mesh final;

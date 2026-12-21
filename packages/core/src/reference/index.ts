@@ -17,5 +17,6 @@ export {
 } from "./placement.js";
 export { buildSculptSource, type BuildSculptResult, type BuildOptions } from "./builder.js";
 export { GEOMETRY_PATTERNS, stackPattern, radialRepeatPattern, linearRepeatPattern, mirroredPairPattern, booleanFusePattern, revolveProfilePattern, extrudePattern, layeredApproxPattern, mascotPattern, simplePropPattern, type PatternInfo } from "./patterns.js";
-export { compareAgainstPlan, plannedPartSize, type ComparisonLite, type ViewComparisonLite } from "./compare.js";
+export { compareAgainstPlan, analyzeSilhouette, projectedSilhouetteBBox, plannedPartSize, type ComparisonLite, type ViewComparisonLite, type SilhouetteMetrics, type SilhouetteRender } from "./compare.js";
+export { ReferenceCache, sharedReferenceCache, resetSharedReferenceCache, manifestCacheKey, canonicalJson, type CachedReconstruction, type CacheStats } from "./cache.js";
 export { buildReport, type ReconstructionReport, type StageTimings } from "./report.js";

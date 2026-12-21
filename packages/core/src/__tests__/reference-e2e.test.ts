@@ -9,7 +9,7 @@ import { buildSculptSource } from "../reference/builder.js";
 import { compareAgainstPlan } from "../reference/compare.js";
 import { buildReport } from "../reference/report.js";
 import { parseSculpt, evalSculpt, writeGlb, renderScene } from "@yuika/sculpt";
-import { lampManifest, robotManifest, mascotManifest } from "./fixtures/reference.js";
+import { lampManifest, robotManifest, mascotManifest, kettleManifest } from "./fixtures/reference.js";
 import type { ReferenceManifest } from "../reference/types.js";
 
 async function runPipeline(manifest: ReferenceManifest) {
@@ -25,6 +25,23 @@ async function runPipeline(manifest: ReferenceManifest) {
   const comparison = compareAgainstPlan(plan, evaluation.parts, build.partNames);
   const report = buildReport(plan, build, evaluation, comparison);
   return { plan, build, evaluation, glb, render, comparison, report };
+}
+
+/** D192: render validasi background kontras + comparison siluet. */
+async function compareWithSilhouette(manifest: ReferenceManifest, bg: string) {
+  const plan = planModeling(manifest);
+  const build = buildSculptSource(plan, { scale: resolveScalePolicy(manifest) });
+  const parsed = parseSculpt(build.source);
+  expect(parsed.issues, JSON.stringify(parsed.issues)).toEqual([]);
+  const evaluation = await evalSculpt(parsed.doc!);
+  const camera = { az: evaluation.render.az ?? plan.primaryCamera.az, el: evaluation.render.el ?? plan.primaryCamera.el };
+  const render = await renderScene(evaluation.parts, { ...evaluation.render, bg });
+  const comparison = compareAgainstPlan(plan, evaluation.parts, build.partNames, {
+    png: render.png,
+    backgroundColor: bg,
+    camera,
+  });
+  return { plan, build, evaluation, render, comparison };
 }
 
 describe("reference reconstruction end-to-end (D187, sprint exit)", () => {
@@ -162,6 +179,70 @@ describe("reference reconstruction end-to-end (D187, sprint exit)", () => {
     // deterministik di dalam batch D191 juga (sumber identik).
     const again = await runPipeline(mascotManifest());
     expect(again.build.source).toBe(out.build.source);
+  });
+
+  it("D192 (Benchmark A + Batch 7): siluet camera-matched - render cocok proyeksi mesh, simetri mirror", async () => {
+    const out = await compareWithSilhouette(mascotManifest(), "#ff00ff");
+    // siluet hadir + skor sehat (bukan kanvas polos - regresi D177).
+    const silhouette = out.comparison.compared.find((c) => c.metric === "silhouette");
+    expect(silhouette).toBeDefined();
+    expect(silhouette!.score).toBeGreaterThanOrEqual(80);
+    // pasangan mirror direncanakan -> metrik simetri hadir dan tinggi.
+    const symmetry = out.comparison.compared.find((c) => c.metric === "symmetry");
+    expect(symmetry).toBeDefined();
+    expect(symmetry!.score).toBeGreaterThanOrEqual(90);
+    // kamera yang dipakai = kamera referensi (front), bukan hero default.
+    expect(out.evaluation.render.az).toBe(0);
+    // unavailable tidak lagi menyembunyikan siluet.
+    expect(out.comparison.unavailable.some((u) => u.startsWith("silhouette"))).toBe(false);
+    // render validasi background kontras tetap deterministik byte-per-byte.
+    const again = await compareWithSilhouette(mascotManifest(), "#ff00ff");
+    expect(Array.from(again.render.png)).toEqual(Array.from(out.render.png));
+  });
+
+  it("D192 (Benchmark C, spec 11.3): benda mekanis - batas sah TETAP TERPISAH, tanpa fuse", async () => {
+    const out = await runPipeline(kettleManifest());
+    // routing: 5 part / 4 material / tanpa organic -> C2 structured.
+    expect(out.plan.complexityClass).toBe("C2");
+    expect(out.plan.route).toBe("structured");
+    expect(out.plan.maxRefinements).toBe(3);
+    expect(out.plan.renderViews.length).toBeGreaterThanOrEqual(3);
+    expect(out.plan.renderViews.some((v) => v.purpose === "presentation")).toBe(true);
+    // 5 part terpisah di mesh: TIDAK ada fuse menjadi satu solid.
+    expect(out.evaluation.parts.length).toBe(5);
+    expect(out.evaluation.parts.every((p) => p.tris > 0 && p.volume > 0)).toBe(true);
+    for (const name of ["body", "lid", "hinge", "handle", "spout"]) {
+      expect(out.evaluation.parts.some((p) => p.name === name), name).toBe(true);
+    }
+    // masing-masing part = statement terpisah di source (bukan boolean union lintas part).
+    const source = out.build.source;
+    for (const name of ["body", "lid", "hinge", "handle", "spout"]) {
+      expect(source).toContain(`part ${name} =`);
+    }
+    // region material benar per part (mapping id -> mat).
+    const body = out.evaluation.parts.find((p) => p.name === "body")!;
+    const lid = out.evaluation.parts.find((p) => p.name === "lid")!;
+    const hinge = out.evaluation.parts.find((p) => p.name === "hinge")!;
+    const handle = out.evaluation.parts.find((p) => p.name === "handle")!;
+    expect(body.mat.name).toBe("mat_body");
+    expect(body.mat.metal).toBeCloseTo(0.8, 5);
+    expect(lid.mat.name).toBe("mat_lid");
+    expect(hinge.mat.name).toBe("mat_hinge");
+    expect(handle.mat.name).toBe("mat_handle");
+    // peran warna: badan (part terbesar) = warna dominan -> tanpa finding.
+    expect(out.plan.findings.some((f) => f.startsWith("color roles"))).toBe(false);
+    // report membawa route structured.
+    const text = out.report.lines.join("\n");
+    expect(text).toContain("route: structured (class C2");
+    // siluet camera-matched sehat untuk aset mekanis juga.
+    const sil = await compareWithSilhouette(kettleManifest(), "#ff00ff");
+    const silhouette = sil.comparison.compared.find((c) => c.metric === "silhouette");
+    expect(silhouette).toBeDefined();
+    expect(silhouette!.score).toBeGreaterThanOrEqual(60);
+    // deterministik.
+    const again = await runPipeline(kettleManifest());
+    expect(again.build.source).toBe(out.build.source);
+    expect(Array.from(again.render.png)).toEqual(Array.from(out.render.png));
   });
 
   it("pipeline deterministik end-to-end (source + PNG byte-identical)", async () => {

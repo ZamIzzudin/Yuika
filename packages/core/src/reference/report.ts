@@ -44,6 +44,18 @@ function repairSuggestions(
   if (proportions !== undefined && proportions.score < 50) {
     out.push("proportions are low: verify the body scale and lateral ratios against the reference before adding any geometry detail");
   }
+  const silhouette = comparison?.compared.find((c) => c.metric === "silhouette");
+  if (silhouette !== undefined && silhouette.score < 50) {
+    out.push(
+      "silhouette check failed: re-render once from the reference camera with a contrast background and compare against the projected mesh bounds before touching geometry (a blank or mis-framed render is a camera/renderer problem, not a geometry problem)",
+    );
+  }
+  const symmetry = comparison?.compared.find((c) => c.metric === "symmetry");
+  if (symmetry !== undefined && symmetry.score < 90) {
+    out.push(
+      "mirror symmetry is low: fix the mirrored pair offsets/axis only (the counterpart must stay a mirror, not a re-planned part)",
+    );
+  }
   if (kernelGate === "fail") {
     out.push("kernel gate failed: fix the critical geometry issues (empty or disconnected parts, kernel errors) before any visual refinement");
   } else if (kernelGate === "review") {
