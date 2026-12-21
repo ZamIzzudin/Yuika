@@ -9,10 +9,12 @@ import { useState } from "react";
 import { apiUrl, authFetch } from "@/lib/api";
 import { toastErr } from "../ui/toast";
 import { parseDesignAttachment } from "@/lib/designRef";
+import { parseSculptAttachment } from "@/lib/sculpt/ref";
 import {
   Brain,
   CaretDown,
   ChatTeardropText,
+  Cube,
   DownloadSimple,
   FrameCorners,
   ArrowsInLineVertical,
@@ -95,8 +97,27 @@ export function ChatBubbles({
                       // D93: blok [design component attached] dirender sebagai chip
                       // + data collapsed — bukan JSON polos di bubble.
                       const att = parseDesignAttachment(it.text ?? "");
+                      // D180: blok [sculpt parts attached] dirender sebagai chip
+                      // + source collapsed (paritas design D93).
+                      const satt = parseSculptAttachment(it.text ?? "");
                       return (
                         <>
+                          {satt?.labels.map((l, k) => (
+                            <span
+                              key={`s${k}`}
+                              className="mb-1 flex items-center gap-1.5 rounded-md2 bg-black/10 px-2 py-1 text-caption text-onlight"
+                              title={l}
+                            >
+                              <Cube size={11} className="shrink-0" aria-hidden />
+                              <span className="max-w-[280px] truncate">{l}</span>
+                            </span>
+                          ))}
+                          {satt?.source ? (
+                            <details className="mb-1">
+                              <summary className="cursor-pointer text-caption text-onlight/70">Part source</summary>
+                              <pre className="mt-1 max-h-48 overflow-auto rounded-md2 bg-black/10 p-2 text-caption whitespace-pre-wrap">{satt.source}</pre>
+                            </details>
+                          ) : null}
                           {att?.labels.map((l, k) => (
                             <span
                               key={k}
@@ -116,7 +137,11 @@ export function ChatBubbles({
                           {att ? (
                             att.text ? <span className="whitespace-pre-wrap break-words">{att.text}</span> : null
                           ) : (
-                            <span className="whitespace-pre-wrap break-words">{it.text}</span>
+                            satt ? (
+                              satt.text ? <span className="whitespace-pre-wrap break-words">{satt.text}</span> : null
+                            ) : (
+                              <span className="whitespace-pre-wrap break-words">{it.text}</span>
+                            )
                           )}
                         </>
                       );

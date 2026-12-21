@@ -1762,3 +1762,17 @@ jalan di sandbox/CI). Skill sculpt-studio + wiring designer.
 Test kernel nyata: 26 package + 10 core; e2e chat-slash fix order
 (diagram-maker tetap bundled pertama). Rencana lama npx-sculta di
 PLAN-DIAGRAM-3D.md di-rewrite (lisensi permissive, tangga TIER).
+### Batch D177 - FIX Sculpt viewer putih (docs debt; commit 18feca4)
+
+Viewer three.js tidak pernah dibuat sejak D174 (efek mount batal saat
+canvas belum lahir; probe e2e salah canvas). Fix callback ref +
+promise viewer + bg gelap --color-canvas. Entri TASKS/BATCHS terlewat
+saat commit (guard marker duplikat D177 diagram) — dilunasi di D180.
+### Batch D180 - Sculpt multi-select part + Attach to chat (2026-12-21)
+
+Paritas konsep D93/D139 di viewer 3D: click / Ctrl+click / Shift+drag
+marquee (proyeksi layar bbox part), highlight emissive, chip "N parts",
+tombol Attach to chat → chip composer → blok source part ditanam ke
+pesan (persist, persona iterasi). ChatView dipecah (ComposerAttachChips)
+agar tetap < 800 baris. Trap: Playwright mouse.down modifiers tidak
+kirim shiftKey ke pointerdown.

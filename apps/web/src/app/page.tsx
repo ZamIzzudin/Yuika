@@ -40,6 +40,7 @@ import {
   type WorkspaceTab,
 } from "@/components/TaskDrawer";
 import { MAX_DESIGN_REFS, type DesignRefPayload } from "@/lib/designRef";
+import { MAX_SCULPT_REFS, type SculptRefPayload } from "@/lib/sculpt/ref";
 import { ScreenPip } from "@/components/ScreenPip";
 import { EmulatorPip } from "@/components/EmulatorPip";
 import { DeviceMobile } from "@phosphor-icons/react";
@@ -131,6 +132,14 @@ export default function Home() {
         ? `Component "${refs[0]!.shapeName}" attached to chat`
         : `${refs.length} components attached to chat`,
     );
+  }, []);
+  // D180: part .sculpt terpilih di viewer → chip composer (paritas D93).
+  const [sculptRefs, setSculptRefs] = useState<SculptRefPayload[]>([]);
+  const attachSculptToChat = useCallback((refs: SculptRefPayload[]) => {
+    setSculptRefs((prev) => [...prev, ...refs].slice(-MAX_SCULPT_REFS));
+    setMainTab("chat");
+    const n = refs[0]?.partNames.length ?? 0;
+    toastOk(n === 1 ? "1 part attached to chat" : `${n} parts attached to chat`);
   }, []);
   const [mainTab, setMainTab] = useState<WorkspaceTab>("chat");
   // D172: tab Diagram muncul saat file .diagram.json ada di project (poll
@@ -1239,6 +1248,11 @@ export default function Home() {
                             setDesignRefs((prev) => prev.filter((_, j) => j !== i))
                           }
                           onClearDesignRefs={() => setDesignRefs([])}
+                          sculptRefs={sculptRefs}
+                          onRemoveSculptRef={(i) =>
+                            setSculptRefs((prev) => prev.filter((_, j) => j !== i))
+                          }
+                          onClearSculptRefs={() => setSculptRefs([])}
                           onSend={send}
                           onCancel={cancelTurn}
                           onApprove={approve}
@@ -1321,6 +1335,11 @@ export default function Home() {
                             setDesignRefs((prev) => prev.filter((_, j) => j !== i))
                           }
                           onClearDesignRefs={() => setDesignRefs([])}
+                          sculptRefs={sculptRefs}
+                          onRemoveSculptRef={(i) =>
+                            setSculptRefs((prev) => prev.filter((_, j) => j !== i))
+                          }
+                          onClearSculptRefs={() => setSculptRefs([])}
                           onSend={send}
                           onCancel={cancelTurn}
                           onApprove={approve}
@@ -1353,6 +1372,7 @@ export default function Home() {
                             activeTab={mainTab}
                             rev={taskRev}
                             onDesignAttach={attachDesignToChat}
+                            onSculptAttach={attachSculptToChat}
                             diagramPath={diagramPath}
                             diagramRev={diagramRev}
                             onOpenDiagram={(path) => {

@@ -7,11 +7,12 @@
 // angka deterministik kernel. TIDAK ada editing by design (persona =
 // sumber kebenaran; iterasi lewat chat asset3d_render).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BracketsCurly, Cube, FrameCorners } from "@phosphor-icons/react";
+import { BracketsCurly, ChatText, Cube, FrameCorners, X } from "@phosphor-icons/react";
 import type { FileNode } from "@yuika/contracts";
 import type { SceneFacts } from "@yuika/sculpt/web";
 import { apiUrl, authFetch } from "@/lib/api";
 import { previewSculpt } from "@/lib/sculpt/bridge";
+import { makeSculptRefs, type SculptRefPayload } from "@/lib/sculpt/ref";
 import { createSculptViewer, type SculptViewer } from "@/lib/sculpt/viewer";
 import { Button, EmptyState, Select } from "./ui";
 
@@ -38,12 +39,15 @@ export function SculptTab({
   projectId,
   initialPath,
   rev,
+  onAttachToChat,
 }: {
   projectId: string;
   /** dari klik file .sculpt/.glb di tab Files. */
   initialPath?: string | null;
   /** naik saat tree berubah (poll page.tsx) → refresh daftar. */
   rev?: number;
+  /** D180: part terpilih di-attach ke composer chat (chip; paritas D93). */
+  onAttachToChat?: (refs: SculptRefPayload[]) => void;
 }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [sel, setSel] = useState<string>("");
@@ -53,6 +57,8 @@ export function SculptTab({
   const [warnings, setWarnings] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [showSrc, setShowSrc] = useState(false);
+  // D180: part terpilih di viewer (click / Ctrl+click / Shift+drag marquee).
+  const [selParts, setSelParts] = useState<string[]>([]);
   const viewerRef = useRef<SculptViewer | null>(null);
   // D177: canvas di-mount LAMBAT — render pertama masih "Loading…"
   // (EmptyState) sehingga <canvas> belum ada di DOM saat efek mount [];
@@ -99,7 +105,7 @@ export function SculptTab({
       return;
     }
     let alive = true;
-    const p = createSculptViewer(canvasEl);
+    const p = createSculptViewer(canvasEl, { onSelectionChange: setSelParts });
     viewerPRef.current = p;
     void p.then(
       (v) => {
@@ -214,10 +220,35 @@ export function SculptTab({
             ))}
           </Select>
         </div>
+        {/* D180: chip part terpilih (multiselect viewer) */}
+        {selParts.length > 0 && (
+          <span
+            aria-label="Selected parts"
+            className="hidden max-w-64 items-center gap-1 truncate rounded-md2 border border-accent/40 bg-accent/5 px-2 py-0.5 text-caption text-primary sm:inline-flex"
+            title={selParts.join(", ")}
+          >
+            {selParts.length} part{selParts.length > 1 ? "s" : ""}: {selParts.slice(0, 4).join(", ")}
+            {selParts.length > 4 ? " +" + (selParts.length - 4) : ""}
+          </span>
+        )}
         <div className="ml-auto flex items-center gap-1">
           <span className="mr-1 hidden text-caption text-dim sm:inline">
             {busy ? "Evaluating…" : "Read only"}
           </span>
+          {selParts.length > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="Clear selection"
+              title="Clear part selection"
+              onClick={() => {
+                setSelParts([]);
+                viewerRef.current?.setSelection([]);
+              }}
+            >
+              <X size={14} />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="sm"
@@ -237,6 +268,27 @@ export function SculptTab({
           >
             <BracketsCurly size={14} /> Source
           </Button>
+          {onAttachToChat && (
+            <Button
+              variant={selParts.length > 0 ? "primary" : "ghost"}
+              size="sm"
+              aria-label="Attach to chat"
+              title="Attach selected parts to the chat composer"
+              disabled={selParts.length === 0 || !source || !facts}
+              onClick={() => {
+                const refs = makeSculptRefs(
+                  sel,
+                  source ?? "",
+                  facts?.title ?? "",
+                  facts?.parts.length ?? 0,
+                  selParts,
+                );
+                if (refs.length > 0) onAttachToChat(refs);
+              }}
+            >
+              <ChatText size={14} /> Attach to chat
+            </Button>
+          )}
         </div>
       </div>
 
@@ -256,13 +308,17 @@ export function SculptTab({
       ) : null}
 
       <div className="flex min-h-0 flex-1">
-        {/* viewer three.js (drag = orbit, wheel = zoom) */}
+        {/* viewer three.js (drag = orbit, wheel = zoom; D180: click = pilih
+            part, Ctrl+click = tambah/kurangi, Shift+drag = marquee area) */}
         <div className="relative min-w-0 flex-1 bg-canvas">
           <canvas
             ref={setCanvasEl}
             aria-label="Sculpt 3D preview"
             className="absolute inset-0 h-full w-full touch-none"
           />
+          <div className="pointer-events-none absolute bottom-2 left-3 rounded-md2 bg-inset/90 px-2 py-1 text-caption text-dim">
+            Click a part to select · Ctrl+click adds · Shift+drag box-selects
+          </div>
           {busy ? (
             <div className="absolute left-3 top-3 rounded-md2 bg-inset px-2 py-1 text-caption text-muted">
               Evaluating asset…

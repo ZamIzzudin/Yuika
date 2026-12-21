@@ -3173,4 +3173,54 @@ engine) DIHAPUS; lihat PLAN-DIAGRAM-3D.md Bagian 2 (rewrite).
 Verifikasi: turbo typecheck+test+lint 21/21; core 663 unit (+10) 16
 skip; sculpt 26; boundary 9 file; web build rm .next OK; e2e smoke +
 chat-slash 3/3 (fix order skill bundled designer: diagram-maker
-tetap pertama).
+tetap pertama).## D177 - FIX Sculpt viewer putih (docs debt: terlewat saat commit 18feca4)
+
+Guard docs lama `t.includes("## D177")` mencocok entry D177 Diagram Maker
+historis → insert TASKS/BATCHES ter-skip senyap. Entri ini melunasi:
+akar bug = efek mount SculptTab (deps []) berjalan saat render pertama
+rows=null (EmptyState tanpa canvas) → cvRef null → viewer batal PERMANEN
+→ kanvas polos padahal facts terisi; e2e D174 probe querySelector("canvas")
+menotret canvas pertama DOM (bukan canvas Sculpt) → asersi visual palsu
+sejak rilis. Fix: callback ref canvasEl + viewerPRef (Promise) + error
+eksplisit; background viewer gelap --color-canvas senada design/diagram;
+e2e probe canvas yang benar + regresi scene Courier Bot user; bersih
+duplikat "planning" VOCAB (regresi kecil D176).
+## D180 - Sculpt: multi-select part + Attach to chat (paritas D93/D139)
+
+Permintaan user: "attach component to chat — misal ada perubahan saya
+bisa attach ke chat" + "multi select (ctrl+click atau drag area)".
+Design canvas sudah punya keduanya (D93 klik kanan Attach + D139 marquee
+shift-drag); konsep yang sama dibawa ke Sculpt viewer 3D:
+
+1. Pemilihan part di viewer (viewer.ts): click = raycast pilih 1 part;
+   Ctrl/Meta+click = tambah/kurangi; Shift+drag = MARQUEE area (8 sudut
+   bbox + pusat tiap part diproyeksikan ke layar; satu masuk rect =
+   terpilih; Shift+Ctrl+drag = aditif). Saat marquee aktif OrbitControls
+   dimatikan sementara (drag biasa tetap orbit). Highlight = emissive
+   #007cf7 (asli disimpan/dipulihkan per mesh). API baru getSelection /
+   setSelection + onSelectionChange (chip toolbar "N parts" + Clear).
+   Seleksi bertahan saat file sama di-eval ulang (rev poll); berganti
+   file → otomatis kosong.
+2. Attach to chat (lib/sculpt/ref.ts): payload part (file, judul, total
+   part, nama, BLOK SOURCE VERBATIM — ekstraksi baris: blok dari
+   "part name =" sampai direktif top-level berikutnya). Chip di
+   composer (Cube icon, paritas D93), kap 2 file × 8 part. Saat kirim:
+   blok [sculpt parts attached] + fence ```sculpt ditanam ke pesan user
+   (persist di riwayat; persona Angelo baca definisi part langsung,
+   iterasi via asset3d_eval). Riwayat bubble me-render chip + Part
+   source collapsed (parseSculptAttachment; paritas parseDesignAttachment).
+3. Pemecahan modul: chip lampiran composer (design D93 + sculpt D180 +
+   dokumen D87) diekstrak ke chat/ComposerAttachChips.tsx — ChatView
+   832 → 755 baris (rule boundary 800: daftar pengecualian harus
+   MENYUSUT, P2-QUA-1; tidak menambah entry).
+
+Test: unit ref.test 8/8 (ekstraksi blok, kap, roundtrip build/parse,
+CRLF, label tanpa em dash); e2e D180 sculpt.spec test-4: click pilih 1
+part → Shift+drag marquee ≥2 part → Attach to chat → chip composer →
+kirim → bubble riwayat chip + Part source + jawaban mock. Trap baru:
+mouse.down({modifiers:["Shift"]}) TIDAK menghasilkan shiftKey pada
+pointerdown (Chromium/Playwright) — tekan Shift via keyboard.down.
+Verifikasi: turbo --force 21/21 (web 52 test termasuk ref 8); e2e 18/18
+(sculpt 4, chat-slash, smoke, diagram, files-tree, artifact-card,
+persona-studio, design-canvas); web build rm .next; lint root +
+boundary (ChatView kembali < 800).

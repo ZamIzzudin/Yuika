@@ -432,6 +432,11 @@ Sisa (tangga lengkap di PLAN-DIAGRAM-3D):
       probe e2e salah canvas) + background gelap --color-canvas
       senada canvas design/diagram + e2e asersi model terlihat
       (regresi scene nyata user).
+- [x] **D180**: Sculpt multi-select part (click / Ctrl+click / Shift+drag
+      marquee + highlight emissive) + **Attach to chat**: part terpilih
+      jadi chip composer, blok source verbatim ditanam ke pesan user
+      (persist di riwayat, persona iterasi via chat) — paritas konsep
+      D93 design attach + D139 marquee.
 - [ ] Lapis 2 rig ladder: keyframe anim function-of-t → glTF
       animation (feeder Nolan).
 - [ ] Lapis 2 texture: projection UV + tekstur prosedural canvas.

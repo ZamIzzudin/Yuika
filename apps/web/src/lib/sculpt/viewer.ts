@@ -11,7 +11,17 @@ export interface SculptViewer {
   setGlb(glb: Uint8Array, facts: SceneFacts): Promise<void>;
   /** Kembalikan kamera ke framing default (tombol Recenter). */
   resetView(): void;
+  /** Part terpilih saat ini (D180: multi-select viewer). */
+  getSelection(): string[];
+  /** Set seleksi dari luar (mis. tombol Clear; memicu onSelectionChange). */
+  setSelection(names: string[]): void;
   dispose(): void;
+}
+
+/** Opsi D180: pemilihan part (raycast click + marquee) di viewer. */
+export interface SculptViewerOpts {
+  /** Dipanggil setiap seleksi berubah (klik, ctrl+click, marquee, setSelection). */
+  onSelectionChange?: (names: string[]) => void;
 }
 
 interface ViewerCtx {
@@ -23,9 +33,16 @@ interface ViewerCtx {
   root: import("three").Group | null;
   raf: number;
   ro: ResizeObserver;
+  /** D180: part terpilih (nama = nama node GLB kernel). */
+  sel: Set<string>;
+  /** D180: mesh per part (kernel: satu mesh per part; nama node = part). */
+  meshesByPart: Map<string, import("three").Mesh>;
 }
 
-export async function createSculptViewer(canvas: HTMLCanvasElement): Promise<SculptViewer> {
+export async function createSculptViewer(
+  canvas: HTMLCanvasElement,
+  opts: SculptViewerOpts = {},
+): Promise<SculptViewer> {
   const THREE = await import("three");
   const { OrbitControls } = await import("three/examples/jsm/controls/OrbitControls.js");
   const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
@@ -81,6 +98,193 @@ export async function createSculptViewer(canvas: HTMLCanvasElement): Promise<Scu
   controls.dampingFactor = 0.08;
   controls.maxPolarAngle = Math.PI * 0.95;
 
+  // ---- D180: pemilihan part (konsep paritas marquee design D139) ----
+  // Click part = pilih; Ctrl/Meta+click = tambah/kurangi; Shift+drag =
+  // marquee area (proyeksi layar bbox part; Shift+Ctrl+drag = aditif).
+  // Drag biasa tetap orbit (OrbitControls); saat marquee aktif controls
+  // dimatikan sementara agar gesture tidak memutar kamera.
+  const emitSel = (): void => {
+    opts.onSelectionChange?.([...ctx.sel].sort());
+  };
+
+  function applyHighlight(): void {
+    for (const [name, mesh] of ctx.meshesByPart) {
+      const mat = mesh.material as import("three").MeshStandardMaterial | undefined;
+      if (!mat || Array.isArray(mat)) continue;
+      if (ctx.sel.has(name)) {
+        if (mesh.userData.origEmissive === undefined) {
+          mesh.userData.origEmissive = mat.emissive.getHex();
+          mesh.userData.origEmissiveIntensity = mat.emissiveIntensity;
+        }
+        mat.emissive.setHex(0x007cf7);
+        mat.emissiveIntensity = 0.35;
+      } else if (mesh.userData.origEmissive !== undefined) {
+        mat.emissive.setHex(mesh.userData.origEmissive);
+        mat.emissiveIntensity = mesh.userData.origEmissiveIntensity;
+      }
+    }
+  }
+
+  function rebuildPartMap(): void {
+    ctx.meshesByPart.clear();
+    if (!ctx.root) return;
+    ctx.root.traverse((o) => {
+      const mesh = o as import("three").Mesh;
+      if (mesh.geometry && mesh.name && !ctx.meshesByPart.has(mesh.name)) {
+        ctx.meshesByPart.set(mesh.name, mesh);
+      }
+    });
+    // seleksi hanya berisi part yang masih ada (file berganti/eval ulang)
+    const keep = [...ctx.sel].filter((n) => ctx.meshesByPart.has(n));
+    ctx.sel.clear();
+    for (const n of keep) ctx.sel.add(n);
+  }
+
+  function clickSelect(e: PointerEvent, additive: boolean): void {
+    const rect = canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((e.clientX - rect.left) / rect.width) * 2 - 1,
+      -((e.clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, camera);
+    const hits = ctx.root ? ray.intersectObject(ctx.root, true) : [];
+    const hit = hits.find((h) => ctx.meshesByPart.has(h.object.name));
+    const name = hit ? hit.object.name : null;
+    if (!name) {
+      if (!additive && ctx.sel.size > 0) {
+        ctx.sel.clear();
+        applyHighlight();
+        emitSel();
+      }
+      return;
+    }
+    if (additive) {
+      if (ctx.sel.has(name)) ctx.sel.delete(name);
+      else ctx.sel.add(name);
+    } else {
+      ctx.sel.clear();
+      ctx.sel.add(name);
+    }
+    applyHighlight();
+    emitSel();
+  }
+
+  function marqueeSelect(
+    a: { x: number; y: number },
+    b: PointerEvent,
+    additive: boolean,
+  ): void {
+    const rect = canvas.getBoundingClientRect();
+    const x0 = Math.min(a.x, b.clientX) - rect.left;
+    const x1 = Math.max(a.x, b.clientX) - rect.left;
+    const y0 = Math.min(a.y, b.clientY) - rect.top;
+    const y1 = Math.max(a.y, b.clientY) - rect.top;
+    const v = new THREE.Vector3();
+    const hit: string[] = [];
+    for (const [name, mesh] of ctx.meshesByPart) {
+      const box = new THREE.Box3().setFromObject(mesh);
+      let inside = false;
+      // 8 sudut bbox + pusat → proyeksi layar; satu saja masuk = terpilih.
+      for (let ci = 0; ci <= 8 && !inside; ci++) {
+        v.set(
+          ci === 8 ? (box.min.x + box.max.x) / 2 : ci & 1 ? box.max.x : box.min.x,
+          ci === 8 ? (box.min.y + box.max.y) / 2 : ci & 2 ? box.max.y : box.min.y,
+          ci === 8 ? (box.min.z + box.max.z) / 2 : ci & 4 ? box.max.z : box.min.z,
+        );
+        v.project(camera);
+        if (v.z < -1 || v.z > 1) continue;
+        const sx = (v.x * 0.5 + 0.5) * rect.width;
+        const sy = (-v.y * 0.5 + 0.5) * rect.height;
+        if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) inside = true;
+      }
+      if (inside) hit.push(name);
+    }
+    if (!additive) ctx.sel.clear();
+    for (const n of hit) ctx.sel.add(n);
+    applyHighlight();
+    emitSel();
+  }
+
+  let down: { x: number; y: number; marquee: boolean; moved: boolean } | null = null;
+  let overlay: HTMLDivElement | null = null;
+
+  function overlayStyle(x0: number, y0: number, w: number, h: number): void {
+    if (!overlay) return;
+    overlay.style.left = `${x0}px`;
+    overlay.style.top = `${y0}px`;
+    overlay.style.width = `${w}px`;
+    overlay.style.height = `${h}px`;
+  }
+
+  const onDown = (e: PointerEvent): void => {
+    if (e.button !== 0) return;
+    if (e.shiftKey && ctx.meshesByPart.size > 0) {
+      down = { x: e.clientX, y: e.clientY, marquee: true, moved: false };
+      controls.enabled = false;
+      overlay = canvas.ownerDocument.createElement("div");
+      Object.assign(overlay.style, {
+        position: "absolute",
+        border: "1px solid #007cf7",
+        background: "rgba(0, 124, 247, 0.08)",
+        pointerEvents: "none",
+        zIndex: "30",
+        left: "0px",
+        top: "0px",
+      });
+      canvas.parentElement?.appendChild(overlay);
+      const rect = canvas.getBoundingClientRect();
+      overlayStyle(e.clientX - rect.left, e.clientY - rect.top, 0, 0);
+    } else {
+      down = { x: e.clientX, y: e.clientY, marquee: false, moved: false };
+    }
+  };
+
+  const onMove = (e: PointerEvent): void => {
+    if (!down) return;
+    if (Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 6) down.moved = true;
+    if (down.marquee && overlay) {
+      const rect = canvas.getBoundingClientRect();
+      overlayStyle(
+        Math.min(down.x, e.clientX) - rect.left,
+        Math.min(down.y, e.clientY) - rect.top,
+        Math.abs(e.clientX - down.x),
+        Math.abs(e.clientY - down.y),
+      );
+    }
+  };
+
+  const onUp = (e: PointerEvent): void => {
+    if (!down) return;
+    const start = down;
+    const wasClick = !down.moved;
+    down = null;
+    if (start.marquee) {
+      controls.enabled = true;
+      overlay?.remove();
+      overlay = null;
+    }
+    if (wasClick) {
+      clickSelect(e, e.ctrlKey || e.metaKey || e.shiftKey);
+    } else if (start.marquee) {
+      marqueeSelect(start, e, e.ctrlKey || e.metaKey);
+    }
+  };
+
+  const onCancel = (): void => {
+    down = null;
+    if (overlay) {
+      overlay.remove();
+      overlay = null;
+    }
+    controls.enabled = true;
+  };
+
+  canvas.addEventListener("pointerdown", onDown);
+  canvas.addEventListener("pointermove", onMove);
+  canvas.addEventListener("pointerup", onUp);
+  canvas.addEventListener("pointercancel", onCancel);
+
   const ctx: ViewerCtx = {
     THREE,
     renderer,
@@ -90,6 +294,8 @@ export async function createSculptViewer(canvas: HTMLCanvasElement): Promise<Scu
     root: null,
     raf: 0,
     ro: new ResizeObserver(() => void resize()),
+    sel: new Set<string>(),
+    meshesByPart: new Map(),
   };
 
   function resize(): void {
@@ -166,6 +372,9 @@ export async function createSculptViewer(canvas: HTMLCanvasElement): Promise<Scu
         if (mat && !Array.isArray(mat)) mat.side = THREE.DoubleSide;
       });
       scene.add(gltf);
+      rebuildPartMap();
+      applyHighlight();
+      emitSel();
       frame(facts);
     },
     resetView() {
@@ -186,9 +395,25 @@ export async function createSculptViewer(canvas: HTMLCanvasElement): Promise<Scu
         controls.update();
       }
     },
+    getSelection(): string[] {
+      return [...ctx.sel].sort();
+    },
+    setSelection(names: string[]) {
+      ctx.sel.clear();
+      for (const n of names) {
+        if (ctx.meshesByPart.has(n)) ctx.sel.add(n);
+      }
+      applyHighlight();
+      emitSel();
+    },
     dispose() {
       cancelAnimationFrame(ctx.raf);
       ctx.ro.disconnect();
+      canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("pointermove", onMove);
+      canvas.removeEventListener("pointerup", onUp);
+      canvas.removeEventListener("pointercancel", onCancel);
+      onCancel();
       disposeRoot();
       controls.dispose();
       renderer.dispose();

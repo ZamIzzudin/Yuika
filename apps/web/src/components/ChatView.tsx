@@ -1,6 +1,7 @@
 "use client";
 import { apiUrl, authFetch } from "@/lib/api";
-import { buildDesignAttachmentText, designRefLabel, type DesignRefPayload } from "@/lib/designRef";
+import { buildDesignAttachmentText, type DesignRefPayload } from "@/lib/designRef";
+import { buildSculptAttachmentText, type SculptRefPayload } from "@/lib/sculpt/ref";
 /**
  * ChatView, pola visual OpenBot (D:\projects\openbot):
  * pesan agent = teks polos + gutter wajah + nama muted; user = bubble terang rata kanan;
@@ -12,7 +13,6 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import type { PersonaState } from "@yuika/contracts";
 import {
   Lightning,
-  FrameCorners,
   Paperclip,
   PaperPlaneTilt,
   CaretDown,
@@ -29,6 +29,7 @@ import { PersonaFace } from "./PersonaPicker";
 import { toastErr } from "./ui/toast";
 import { Markdown } from "./Markdown";
 import { ChatBubbles } from "./chat/ChatBubbles";
+import { ComposerAttachChips } from "./chat/ComposerAttachChips";
 import { Button, StateChip, STATE_LABEL } from "./ui";
 import { WorkflowRunBar } from "./WorkflowRunBar";
 import type { RunDetail, RunSummary } from "./useWorkflowRun";
@@ -156,6 +157,9 @@ export function ChatView({
   designRefs,
   onRemoveDesignRef,
   onClearDesignRefs,
+  sculptRefs,
+  onRemoveSculptRef,
+  onClearSculptRefs,
   projectId,
 }: {
   items: ChatItem[];
@@ -195,6 +199,12 @@ export function ChatView({
   designRefs?: DesignRefPayload[];
   onRemoveDesignRef?: (idx: number) => void;
   onClearDesignRefs?: () => void;
+  /** D180: part .sculpt terpilih di viewer 3D → chip composer; saat kirim
+   *  blok source verbatim part ditanam ke pesan user (persist, dirender
+   *  ulang di riwayat via parseSculptAttachment). Paritas D93. */
+  sculptRefs?: SculptRefPayload[];
+  onRemoveSculptRef?: (idx: number) => void;
+  onClearSculptRefs?: () => void;
   /** D125: project scope utk download artefact (kartu file dok/report).
    *  Tanpa ini kartu artifact tetap tampil, tombol download disembunyikan. */
   projectId?: string;
@@ -413,6 +423,11 @@ export function ChatView({
     const drefs = designRefs ?? [];
     if (drefs.length > 0)
       text = `${text}${text ? "\n\n" : ""}${buildDesignAttachmentText(drefs)}`;
+    // D180: blok source part .sculpt ditanam setelahnya (riwayat bubble
+    // merender ulang via parseSculptAttachment).
+    const srefs = sculptRefs ?? [];
+    if (srefs.length > 0)
+      text = `${text}${text ? "\n\n" : ""}${buildSculptAttachmentText(srefs)}`;
     // satu composer, makna menurut konteks: run hidup → steer; toggle
     // Workflow Mode nyala → brief; selain itu turn chat biasa.
     if (workflow) {
@@ -421,6 +436,7 @@ export function ChatView({
         setInput("");
         setAttachments([]);
         onClearDesignRefs?.();
+    onClearSculptRefs?.();
         return;
       }
       if (workflow.armed) {
@@ -428,6 +444,7 @@ export function ChatView({
         setInput("");
         setAttachments([]);
         onClearDesignRefs?.();
+    onClearSculptRefs?.();
         return;
       }
     }
@@ -435,6 +452,7 @@ export function ChatView({
     setInput("");
     setAttachments([]);
     onClearDesignRefs?.();
+        onClearSculptRefs?.();
   }
 
   return (
@@ -591,68 +609,16 @@ export function ChatView({
               onAction={workflow.onAction}
             />
           )}
-          {/* D93: chip komponen desain (attach dari canvas via klik kanan) */}
-          {(designRefs ?? []).length > 0 && (
-            <div className="flex flex-col gap-1.5">
-              {designRefs!.map((r, i) => (
-                <div
-                  key={`${r.shapeId}-${i}`}
-                  className="flex items-center gap-2 rounded-md2 border border-accent/40 bg-accent/5 px-2.5 py-1.5 text-caption"
-                >
-                  <FrameCorners size={12} className="shrink-0 text-accent" aria-hidden />
-                  <span className="min-w-0 flex-1 truncate text-primary" title={designRefLabel(r)}>
-                    {designRefLabel(r)}
-                  </span>
-                  <button
-                    type="button"
-                    className="cursor-pointer text-dim transition-colors hover:text-primary"
-                    aria-label={`Remove component ${r.shapeName}`}
-                    onClick={() => onRemoveDesignRef?.(i)}
-                  >
-                    <X size={12} weight="bold" aria-hidden />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Lampiran chat: chip dokumen terpilih (upload → uploads/ sesi) */}
-          {attachments.length > 0 && (
-            <div className="flex flex-col gap-1.5">
-              {attachments.map((a, i) => (
-                <div
-                  key={`${a.name}-${i}`}
-                  className="flex items-center gap-2 rounded-md2 border border-line bg-inset px-2.5 py-1.5 text-caption"
-                >
-                  {a.busy ? (
-                    <span className="size-3 shrink-0 animate-spin rounded-full border border-line-strong border-t-transparent" aria-hidden />
-                  ) : a.error ? (
-                    <span className="shrink-0 text-danger" title={a.error}>
-                      {a.error}
-                    </span>
-                  ) : (
-                    <Paperclip size={12} className="shrink-0 text-secondary" aria-hidden />
-                  )}
-                  <span className="min-w-0 flex-1 truncate text-primary">
-                    {a.name}
-                    {!a.busy && !a.error && (
-                      <span className="ml-1.5 text-dim">
-                        {(a.size / 1024).toFixed(0)} KB · {a.path}
-                      </span>
-                    )}
-                  </span>
-                  <button
-                    type="button"
-                    className="cursor-pointer text-dim transition-colors hover:text-primary"
-                    aria-label={`Remove ${a.name}`}
-                    onClick={() => setAttachments((prev) => prev.filter((_, j) => j !== i))}
-                  >
-                    <X size={12} weight="bold" aria-hidden />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
+          <ComposerAttachChips
+            designRefs={designRefs}
+            onRemoveDesignRef={onRemoveDesignRef}
+            sculptRefs={sculptRefs}
+            onRemoveSculptRef={onRemoveSculptRef}
+            attachments={attachments}
+            onRemoveAttachment={(i) =>
+              setAttachments((prev) => prev.filter((_, j) => j !== i))
+            }
+          />
           <form
             className="flex items-end gap-2 rounded-lg2 border border-line bg-surface p-2 transition-colors ease-[var(--ease-out-yui)] duration-[var(--yui-dur-normal)] focus-within:border-line-strong"
             onSubmit={submit}

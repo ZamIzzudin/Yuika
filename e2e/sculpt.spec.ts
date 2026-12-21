@@ -272,6 +272,89 @@ test("D177: scene nyata user - viewer MENGGAMBAR model (regresi kanvas polos)", 
   expect(fatal, fatal.join("\n")).toEqual([]);
 });
 
+test("D180: multi-select part (click / Shift+drag marquee) + Attach to chat", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  const r = await request.post("http://127.0.0.1:3299/__script", {
+    data: [{ text: "Parts updated." }],
+  });
+  expect(r.ok()).toBeTruthy();
+
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).click();
+  const nm = `Attach D180 ${Date.now()}`;
+  await page.getByPlaceholder("Project Name").fill(nm);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+
+  const API = "http://127.0.0.1:3291";
+  const list = (await (await page.request.get(`${API}/api/projects`)).json()) as {
+    projects: { id: string; name: string }[];
+  };
+  const pid = (list.projects.find((p) => p.name === nm) ?? {}).id ?? "";
+  const dir = path.join(WS, "projects", pid, "assets");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "courier-bot.sculpt"), COURIER);
+
+  await page.getByRole("button", { name: "Picasso Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByRole("tab", { name: "Sculpt" })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("tab", { name: "Sculpt" }).click();
+  await expect(page.getByText("Courier Bot")).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(1200);
+
+  // 1) click tengah kanvas = pilih satu part (raycast; model auto-frame
+  //    di tengah → shell biru body).
+  const cv = page.getByLabel("Sculpt 3D preview");
+  const box = (await cv.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.45);
+  const chip1 = page.getByLabel("Selected parts");
+  await expect(chip1).toBeVisible({ timeout: 5_000 });
+  await expect(chip1).toContainText("1 part:");
+
+  // 2) Shift+drag marquee meliputi model → multi-select (≥ 2 part).
+  //    Trap: mouse.down({modifiers:["Shift"]}) TIDAK menghasilkan shiftKey
+  //    pada pointerdown (Chromium/Playwright) — tekan Shift via keyboard.
+  await page.keyboard.down("Shift");
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.85, box.y + box.height * 0.85, {
+    steps: 10,
+  });
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  const chipTxt = await chip1.textContent();
+  const nSel = Number(/^(\d+) part/.exec(chipTxt ?? "")?.[1] ?? "0");
+  expect(nSel, `marquee memilih ≥2 part (got: ${chipTxt})`).toBeGreaterThanOrEqual(2);
+
+  // 3) Attach to chat → pindah tab chat + chip composer (paritas D93).
+  await page.getByRole("button", { name: "Attach to chat" }).click();
+  await expect(page.getByLabel(/Remove sculpt parts courier-bot/)).toBeVisible({
+    timeout: 5_000,
+  });
+
+  // 4) kirim pesan → blok [sculpt parts attached] ter-persist di riwayat;
+  //    bubble user merender chip (label) + source collapsed (bukan polos).
+  const ta = page.getByPlaceholder(/Describe a task|Reply to/);
+  await ta.fill("make the attached parts thicker");
+  await ta.press("Enter");
+  await expect(page.getByText("make the attached parts thicker")).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText("Parts updated.")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/assets\/courier-bot\.sculpt.*parts/).first()).toBeVisible();
+  await expect(page.getByText("Part source")).toBeVisible();
+
+  const fatal = errors.filter(
+    (e) => !/favicon|net::ERR|Failed to load resource.*(png|woff|ico)/i.test(e),
+  );
+  expect(fatal, fatal.join("\n")).toEqual([]);
+});
+
 // E2E D175: Angelo Yui — persona 3D ke-10. Picker memuatnya; Start Session
 // dengan Angelo aktif; composer "/" popup menunjukkan sculpt-studio (dan
 // diagram-maker tetap baris PERTAMA — konvensi D172, trap av).
