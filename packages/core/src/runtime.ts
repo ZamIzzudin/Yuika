@@ -98,6 +98,9 @@ import { setSkillStatus } from "./skills/manager.js";
 
 export interface YuiRuntimeConfig {
   provider: { baseUrl: string; apiKey: string; model: string; kind?: string };
+  /** D184: provider VISION terpisah (opsional). Turn ber-lampiran gambar
+   *  dirutekan ke sini; kosong/parsial -> pakai provider utama. */
+  vision?: { baseUrl?: string; apiKey?: string; model?: string; kind?: string };
   paths?: Partial<YuiPaths>;
 }
 
@@ -214,7 +217,7 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
   // sesi baru langsung pakai; loopCache dikosongkan; delegateDeps objek yang
   // sama dimutasi propertinya agar delegasi ikut provider baru.
   let providerKind: ProviderKind = (cfg.provider.kind as ProviderKind | undefined) ?? "openai-compat";
-  let provider = makeProvider(cfg.provider.baseUrl, cfg.provider.apiKey);
+  let provider = makeProviderFor(providerKind, cfg.provider.baseUrl, cfg.provider.apiKey);
   let providerBaseUrl = cfg.provider.baseUrl;
   // Lazy-config (D49): apiKey dilacak eksplisit — runtime boleh boot dengan
   // nilai kosong; providerConfigured() menutup celah trio-kosong vs swap panas.
@@ -223,7 +226,7 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
  /** satu titik pembuatan provider, adapter per kind. Lazy-config (D49):
    *  trio kosong -> stub yang melempar pesan jelas (SDK asli menolak
    *  konstruksi dengan apiKey kosong; runtime tetap boleh boot). */
-  function makeProvider(baseUrl: string, apiKey: string) {
+  function makeProviderFor(kind: ProviderKind, baseUrl: string, apiKey: string) {
     if (!baseUrl || !apiKey) {
       return {
         id: "unconfigured",
@@ -232,12 +235,25 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
         },
       } satisfies ProviderAdapter;
     }
-    return providerKind === "anthropic"
+    return kind === "anthropic"
       ? new AnthropicProvider({ baseUrl, apiKey })
-      : providerKind === "gemini"
+      : kind === "gemini"
         ? new GeminiProvider({ baseUrl, apiKey })
         : new OpenAICompatProvider({ baseUrl, apiKey });
   }
+
+  // D184: slot provider vision (kind/baseUrl/apiKey/model SENDIRI; swap
+  // panas via Settings, persist YUI_VISION_*). Parsial -> dianggap mati.
+  let visionKind: ProviderKind = (cfg.vision?.kind as ProviderKind | undefined) ?? "openai-compat";
+  let visionBaseUrl = cfg.vision?.baseUrl ?? "";
+  let visionApiKey = cfg.vision?.apiKey ?? "";
+  let visionModel = cfg.vision?.model ?? "";
+  let visionProvider: ProviderAdapter = makeProviderFor(visionKind, visionBaseUrl, visionApiKey);
+  /** null bila belum dikonfigurasi lengkap (trio + model). */
+  const getVisionFor = (): { provider: ProviderAdapter; model: string } | null =>
+    visionBaseUrl && visionApiKey && visionModel
+      ? { provider: visionProvider, model: visionModel }
+      : null;
   let model = cfg.provider.model;
  // override per persona (diedit di Settings), file JSON di samping DB.
   const modelOverridesFile = path.join(path.dirname(paths.dbPath), "model-overrides.json");
@@ -568,10 +584,12 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
  // + fallback dengan cooldown 5 mnt.
       routeModel: (personaId) => ({ ...modelRouter.route(personaId), markUnhealthy: modelRouter.markUnhealthy }),
       workspacePath: effectiveWorkspace(sessionId), // : scope per sesi
+      wsRoot: paths.workspacePath, // D184: lampiran chat path relatif-workspace
       approvals,
       emit,
       mcpAllowlistFor, // : binding MCP granular per project×persona
       auxModel: () => process.env.YUI_AUX_MODEL || process.env.YUI_LEARN_MODEL || model, // : kompresi pakai model murah (swap panas)
+      visionFor: () => getVisionFor(), // D184: routing turn ber-gambar (getter = swap panas)
       recordUsage: (u) => { usageLedger.record(u); admission.noteUsage(); }, // CRED-1 meter + CRED-2 saldo cache
     });
     loopCache.set(sessionId, loop);
@@ -1090,6 +1108,14 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
       auxModel: process.env.YUI_AUX_MODEL ?? process.env.YUI_LEARN_MODEL ?? "",
       hasApiKey: Boolean(providerApiKey),
       keyPreview: providerApiKey ? `…${providerApiKey.slice(-4)}` : "",
+      // D184: slot vision (basis keputusan routing turn ber-gambar).
+      vision: {
+        kind: visionKind,
+        baseUrl: visionBaseUrl,
+        model: visionModel,
+        hasApiKey: Boolean(visionApiKey),
+        keyPreview: visionApiKey ? `…${visionApiKey.slice(-4)}` : "",
+      },
     }),
     // P1-MDL: model per persona, override untuk UI Settings (sumber: file JSON).
  // price book, indikator biaya metering (per persona/model).
@@ -1185,18 +1211,27 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
     },
     /** Update provider/model: swap in-memory (sesi baru langsung pakai; loopCache
      *  dikosongkan) + persist ke .env agar bertahan restart. apiKey kosong = keep. */
-    updateProviderSettings: (input: { kind?: string; baseUrl?: string; apiKey?: string; model?: string; fallbackModel?: string | null; auxModel?: string | null }) => {
+    updateProviderSettings: (input: {
+      kind?: string;
+      baseUrl?: string;
+      apiKey?: string;
+      model?: string;
+      fallbackModel?: string | null;
+      auxModel?: string | null;
+      /** D184: slot vision (semua opsional; apiKey kosong/undefined = keep). */
+      vision?: { kind?: string; baseUrl?: string | null; apiKey?: string; model?: string | null };
+    }) => {
       const envFile = path.join(resolveRepoRoot(), ".env");
       const toWrite: Record<string, string | null> = {};
       if (input.kind && (input.kind === "openai-compat" || input.kind === "anthropic" || input.kind === "gemini") && input.kind !== providerKind) {
         providerKind = input.kind;
-        provider = makeProvider(providerBaseUrl, providerApiKey);
+        provider = makeProviderFor(providerKind, providerBaseUrl, providerApiKey);
         toWrite.YUI_PROVIDER_KIND = providerKind;
         process.env.YUI_PROVIDER_KIND = providerKind;
       }
       if (input.baseUrl?.trim()) {
         providerBaseUrl = input.baseUrl.trim();
-        provider = makeProvider(providerBaseUrl, providerApiKey);
+        provider = makeProviderFor(providerKind, providerBaseUrl, providerApiKey);
         // Nama var = persis var boot (bug lama: persist YUI_BASE_URL, boot
         // baca YUI_OPENAI_BASE_URL — swap hilang setelah restart).
         toWrite.YUI_OPENAI_BASE_URL = providerBaseUrl;
@@ -1204,13 +1239,51 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
       }
       if (input.apiKey?.trim()) {
         providerApiKey = input.apiKey.trim();
-        provider = makeProvider(providerBaseUrl, providerApiKey);
+        provider = makeProviderFor(providerKind, providerBaseUrl, providerApiKey);
         toWrite.YUI_OPENAI_API_KEY = providerApiKey;
         process.env.YUI_OPENAI_API_KEY = providerApiKey;
       }
       // Bersihkan entri legacy (YUI_BASE_URL/YUI_API_KEY) dari .env lama.
       toWrite.YUI_BASE_URL = null;
       toWrite.YUI_API_KEY = null;
+      // D184: slot vision - swap in-memory + persist YUI_VISION_*.
+      // baseUrl/model: null/kosong = HAPUS (vision mati). apiKey kosong = keep.
+      if (input.vision) {
+        const v = input.vision;
+        if (v.kind && (v.kind === "openai-compat" || v.kind === "anthropic" || v.kind === "gemini")) {
+          visionKind = v.kind;
+          visionProvider = makeProviderFor(visionKind, visionBaseUrl, visionApiKey);
+          toWrite.YUI_VISION_PROVIDER_KIND = visionKind;
+          process.env.YUI_VISION_PROVIDER_KIND = visionKind;
+        }
+        if (v.baseUrl !== undefined) {
+          visionBaseUrl = v.baseUrl?.trim() ?? "";
+          visionProvider = makeProviderFor(visionKind, visionBaseUrl, visionApiKey);
+          if (visionBaseUrl) {
+            toWrite.YUI_VISION_BASE_URL = visionBaseUrl;
+            process.env.YUI_VISION_BASE_URL = visionBaseUrl;
+          } else {
+            toWrite.YUI_VISION_BASE_URL = null;
+            delete process.env.YUI_VISION_BASE_URL;
+          }
+        }
+        if (v.apiKey?.trim()) {
+          visionApiKey = v.apiKey.trim();
+          visionProvider = makeProviderFor(visionKind, visionBaseUrl, visionApiKey);
+          toWrite.YUI_VISION_API_KEY = visionApiKey;
+          process.env.YUI_VISION_API_KEY = visionApiKey;
+        }
+        if (v.model !== undefined) {
+          visionModel = v.model?.trim() ?? "";
+          if (visionModel) {
+            toWrite.YUI_VISION_MODEL = visionModel;
+            process.env.YUI_VISION_MODEL = visionModel;
+          } else {
+            toWrite.YUI_VISION_MODEL = null;
+            delete process.env.YUI_VISION_MODEL;
+          }
+        }
+      }
       if (input.model?.trim()) {
         model = input.model.trim();
         toWrite.YUI_MODEL = model;

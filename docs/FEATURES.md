@@ -178,6 +178,12 @@ D183: upload progress — lampiran chat (chip "uploading N%" + bar,
 error format eksplisit + tooltip) dan tab Files (baris progres
 Upload) pakai XHR upload.onprogress; limit 64 MB; format 3D
 (glb/gltf/sculpt) first-class di upload - `e2e/upload-progress.spec.ts`.
+D184: vision attach + model vision terpisah - lampiran
+gambar chat (png/jpg/jpeg/webp/gif) jadi blok gambar NYATA ke
+provider (image_url / image / inline_data), turn ber-gambar
+dirutekan ke model vision dengan provider config sendiri
+(Settings > Provider, bagian "Vision model"; env YUI_VISION_*,
+swap panas) - `e2e/vision-attach.spec.ts`.
 D93: klik kanan shape → "Attach to chat" — komponen desain jadi
 context chat (chip + snapshot JSON, bisa dirujuk/diubah persona).
 D94: delete project bersih total (design files, browser_visits,
@@ -192,7 +198,6 @@ D91: file desain diikat per-project (dropdown hanya file project itu +
 > kontrak komponen design-to-code), eye toggle hidden, filter nama lintas
 > halaman (breadcrumb), crosshair zoom-ke-shape, klik = select sinkron
 > canvas.
-
 > **Putusan ulang (D81, arahan user):** jalur connector Penpot self-host
 > (instance + token + RPC) DIBERHENTIKAN — terlalu berat (requirement stack
 > eksternal, token per user, schema ketat). Yang dipertahankan dari Penpot

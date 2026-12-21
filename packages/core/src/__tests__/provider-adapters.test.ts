@@ -145,3 +145,33 @@ describe("P0-QUA-2: malformed tool-call args di adapter", () => {
     expect(() => JSON.stringify(withRaw)).not.toThrow();
   });
 });
+
+describe("D184: vision image blocks", () => {
+  const imgMsgs: InternalMessage[] = [
+    { role: "system", content: "sys" },
+    { role: "user", content: "lihat lampiran", images: [{ type: "image", mimeType: "image/png", data: "AAAA" }] },
+  ];
+
+  it("anthropic: user ber-gambar -> text part + image source base64", () => {
+    const { system, contents } = toAnthropicMessages(imgMsgs);
+    expect(system).toBe("sys");
+    expect(contents).toHaveLength(1);
+    const parts = contents[0]!.content;
+    expect(parts[0]).toEqual({ type: "text", text: "lihat lampiran" });
+    expect(parts[1]).toEqual({ type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } });
+  });
+
+  it("gemini: user ber-gambar -> text part + inline_data base64", () => {
+    const { systemInstruction, contents } = toGeminiRequest(imgMsgs);
+    expect(systemInstruction).toBe("sys");
+    const parts = contents[0]!.parts;
+    expect(parts[0]).toEqual({ text: "lihat lampiran" });
+    expect(parts[1]).toEqual({ inline_data: { mime_type: "image/png", data: "AAAA" } });
+  });
+
+  it("tanpa images: bentuk lama (string/1 part) tidak berubah", () => {
+    const plain: InternalMessage[] = [{ role: "user", content: "biasa" }];
+    expect(toAnthropicMessages(plain).contents[0]!.content).toEqual([{ type: "text", text: "biasa" }]);
+    expect(toGeminiRequest(plain).contents[0]!.parts).toEqual([{ text: "biasa" }]);
+  });
+});

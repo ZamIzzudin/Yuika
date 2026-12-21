@@ -13,10 +13,22 @@ export interface ToolCallRequest {
   argsParseError?: string;
 }
 
+/** Gambar ter-embed (base64, tanpa prefix data:) — menempel pada
+ *  pesan user (field opsional `images`, D184). Riwayat/store menyimpan
+ *  teks murni; blocks hanya hidup di request build (in-memory). */
+export interface ImageBlock {
+  type: "image";
+  mimeType: string;
+  data: string;
+}
+
 /** Format pesan internal, konvergen dari/ke format provider apa pun (pola Hermes §4.1). */
 export interface InternalMessage {
   role: "system" | "user" | "assistant" | "tool";
   content: string;
+  /** D184: lampiran gambar untuk turn user (vision). Adapters memetakan ke
+   *  image_url (OpenAI) / image source (Anthropic) / inline_data (Gemini). */
+  images?: ImageBlock[];
   toolCalls?: ToolCallRequest[];
   toolCallId?: string;
 }

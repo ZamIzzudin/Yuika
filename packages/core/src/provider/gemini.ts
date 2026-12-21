@@ -17,6 +17,8 @@ interface GeminiPart {
   text?: string;
   functionCall?: { name: string; args?: Record<string, unknown> };
   functionResponse?: { name: string; response: unknown };
+  /** D184: blok gambar (inline_data base64) utk lampiran chat. */
+  inline_data?: { mime_type: string; data: string };
 }
 
 export function toGeminiRequest(messages: InternalMessage[]): { systemInstruction: string | undefined; contents: { role: "user" | "model"; parts: GeminiPart[] }[] } {
@@ -50,7 +52,14 @@ export function toGeminiRequest(messages: InternalMessage[]): { systemInstructio
       }
       contents.push({ role: "model", parts: parts.length ? parts : [{ text: "" }] });
     } else {
-      contents.push({ role: "user", parts: [{ text: m.content }] });
+      // D184: user ber-gambar -> parts (text + inline_data base64).
+      const parts: GeminiPart[] = m.images?.length
+        ? [
+            { text: m.content },
+            ...m.images.map((b) => ({ inline_data: { mime_type: b.mimeType, data: b.data } })),
+          ]
+        : [{ text: m.content }];
+      contents.push({ role: "user", parts });
     }
   }
   flush();

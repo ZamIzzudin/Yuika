@@ -3343,3 +3343,64 @@ Verifikasi: tsc web+api clean; unit upload 6/6; e2e upload-progress
 2/2 (Files: progress row + toast + tree; Chat: chip progress + path
 tertanam + chip error format); turbo + regression + boundary lihat
 BATCHES.
+
+## D184 - Vision attach + routing model vision terpisah
+
+Permintaan user: lampiran gambar di chat jadi context NYATA (model
+vision), ditangani model vision terpisah dengan konfigurasi provider
+sendiri (base URL, API key, kind, nama model) - terpisah dari provider
+utama, bisa di-swap panas via Settings.
+
+1. Core blocks baru packages/core/src/provider/blocks.ts:
+   ATTACH_MARKER + parseAttachedPaths (ambil path dari blok
+   "[files attached via chat]" yang ditanam composer D87),
+   isImagePath (png/jpg/jpeg/webp/gif; svg = vector, di-skip),
+   applyImageBlocks (tempel blok ke pesan user TERAKHIR yang cocok
+   persis - string content tidak berubah), loadImageBlocks (baca file,
+   guard traversal/backslash/null, max 12 MB, base64 btoa; skip
+   dilaporkan, bukan error fatal). InternalMessage += images?
+   (field opsional - store/emit/trace/kompresi tetap teks murni).
+2. Adapter: openai-compat content jadi array part
+   {image_url:{url:"data:<mime>;base64,..."}}; anthropic
+   {image, source:{base64}}; gemini inline_data. String tetap string
+   saat tanpa gambar (jalur lama byte-identik).
+3. loop.ts: blok dimuat SETIAP ada marker (config vision hanya
+   mengatur ROUTING, bukan gate); ditempel setelah skills injection
+   (blok persist antar iterasi tool-loop). Routing: attempts =
+   visionActive ? [visionModel, model, fallback] : [model, fallback];
+   attempt pertama dirutekan ke provider vision (openai-compat/
+   anthropic/gemini per kind vision). visionFor? getter = swap panas.
+4. runtime.ts: makeProviderFor(kind, baseUrl, apiKey) digeneralisasi;
+   state vision (YUI_VISION_PROVIDER_KIND/BASE_URL/API_KEY/MODEL);
+   getVisionFor() null sampai lengkap; GET/PUT settings provider +=
+   blok vision (persist ke .env, null = hapus var, apiKey kosong =
+   pertahankan). LoopDeps += wsRoot (root workspace absolut).
+5. Uploads: sanitizeUploadName mode "any" (lampiran chat = dokumen
+   ATAU gambar ATAU 3D; kind=image canvas D92 tetap khusus gambar;
+   pesan allowed menyertakan format gambar). apps/api runtime boot
+   membaca YUI_VISION_*.
+6. Web: ChatView accept += image/png,jpeg,webp,gif; SettingsModal
+   bagian "Vision model (image attachments)" (base URL, API key,
+   model; kind ikut select provider utama) - PUT provider settings
+   membawa blok vision.
+7. E2E: mock-provider /__last (rekam 20 request terakhir: model,
+   jumlah blok gambar, mime); playwright.config API env
+   YUI_VISION_BASE_URL=model mock (mock-vision). Spec
+   e2e/vision-attach.spec.ts: attach PNG -> kirim -> assert request
+   terakhir ke mock = model mock-vision + 1 blok image/png.
+
+Trap D184: embed lampiran = path relatif WORKSPACE
+(projects/p_x/uploads/shot.png) tapi workspacePath sesi ber-project =
+PROJECT ROOT -> loadImageBlocks lama double-prefix -> file dianggap
+tak ada -> vision tidak aktif. Fix: kandidat resolusi ganda
+(wsRoot/rel utama, workspacePath/rel fallback), LoopDeps.wsRoot
+di-wire runtime. Trap sekunder: e2e gagal flaky saat file core
+berubah mid-run (tsx webServer hot-reload) - rerun hijau; log output
+bash kadang mangled - slice via node ke file lalu read.
+
+Verifikasi: tsc core/api/web/contracts clean; turbo --force
+7/7 (core 680|16 skip, api 84 incl upload-any 5 BARU, web 58,
+sculpt 41, contracts 38, crypto 45); e2e 45/45 (8.2m) incl
+vision-attach; build web fresh 44s; biome exit 0 (warning
+heuristic baseline); boundary 9 besar, web=91, core=7.
+

@@ -630,7 +630,7 @@ export function ChatView({
               type="file"
               multiple
               hidden
-              accept=".pdf,.xlsx,.xls,.csv,.md,.txt,.json,.html,.htm,.xml,.yaml,.yml,.glb,.gltf,.sculpt"
+              accept=".pdf,.xlsx,.xls,.csv,.md,.txt,.json,.html,.htm,.xml,.yaml,.yml,.glb,.gltf,.sculpt,image/png,image/jpeg,image/webp,image/gif"
               onChange={(e) => {
                 void pickFiles(e.target.files);
                 e.target.value = "";

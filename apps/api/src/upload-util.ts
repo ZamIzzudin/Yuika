@@ -16,17 +16,21 @@ export const IMAGE_EXT = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".sv
 
 export function sanitizeUploadName(
   raw: string | undefined,
-  opts?: { images?: boolean },
+  opts?: { images?: boolean; /** D184: dokumen ATAU gambar (lampiran chat). */ any?: boolean },
 ): { name: string } | { error: string } {
   const name = (raw ?? "").replace(/[\\/:*?"<>|]/g, "_").trim();
   if (!name || name.includes("..")) return { error: "invalid file name" };
   const ext = path.extname(name).toLowerCase();
-  const ok = opts?.images ? IMAGE_EXT.has(ext) : OK_EXT.has(ext);
+  const ok = opts?.any
+    ? IMAGE_EXT.has(ext) || OK_EXT.has(ext)
+    : opts?.images
+      ? IMAGE_EXT.has(ext)
+      : OK_EXT.has(ext);
   if (!ok)
     return {
       error: opts?.images
         ? `unsupported image format ${ext || "?"} (allowed: png, jpg, jpeg, webp, gif, svg)`
-        : `unsupported format ${ext || "?"} (allowed: pdf, xlsx, xls, csv, md, txt, json, html, yaml, glb, gltf, sculpt)`,
+        : `unsupported format ${ext || "?"} (allowed: pdf, xlsx, xls, csv, md, txt, json, html, yaml, glb, gltf, sculpt, png, jpg, jpeg, webp, gif, svg)`,
     };
   return { name };
 }

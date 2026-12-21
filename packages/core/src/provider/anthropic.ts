@@ -27,6 +27,8 @@ interface AnthropicContent {
   input?: unknown;
   tool_use_id?: string;
   content?: unknown;
+  /** D184: blok gambar (source base64) utk lampiran chat. */
+  source?: { type: "base64"; media_type: string; data: string };
 }
 
 /** Konversi internal → contents Anthropic. Tool result digabung ke user message
@@ -57,7 +59,19 @@ export function toAnthropicMessages(messages: InternalMessage[]): { system: stri
       for (const tc of m.toolCalls ?? []) blocks.push({ type: "tool_use", id: tc.id, name: tc.name, input: tc.args });
       contents.push({ role: "assistant", content: blocks.length ? blocks : [{ type: "text", text: "" }] });
     } else {
-      contents.push({ role: "user", content: [{ type: "text", text: m.content }] });
+      // D184: user ber-gambar -> parts (text + image source base64).
+      const parts: AnthropicContent[] = m.images?.length
+        ? [
+            { type: "text", text: m.content },
+            ...m.images.map(
+              (b): AnthropicContent => ({
+                type: "image",
+                source: { type: "base64", media_type: b.mimeType, data: b.data },
+              }),
+            ),
+          ]
+        : [{ type: "text", text: m.content }];
+      contents.push({ role: "user", content: parts });
     }
   }
   flushTools();

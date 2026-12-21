@@ -6,6 +6,8 @@
 // compression v0 , celebrating detection. Fallback model // repetition guard, iteration budget proper, compression, celebrating detection. guard repetisi: DONE dev 9.
 import { randomUUID } from "node:crypto";
 import type { ProviderAdapter, InternalMessage, ToolCallRequest } from "./provider/adapter.js";
+import type { ImageBlock } from "./provider/adapter.js";
+import { applyImageBlocks, loadImageBlocks, parseAttachedPaths } from "./provider/blocks.js";
 import { registry } from "./registry.js";
 import { runLearnNudge } from "./memory/nudge.js";
 import { personaDisplayName } from "./personas/names.js";
@@ -47,6 +49,10 @@ export interface LoopDeps {
  * Mengembalikan juga fallback model, : provider mati → fallback otomatis. */
   routeModel?: (personaId: string) => { model: string; fallback?: string; markUnhealthy?: (model: string) => void };
   workspacePath: string;
+  /** Root workspace absolut (D184): lampiran chat ditanam sebagai path relatif
+   *  WORKSPACE (bukan relatif project root), jadi blok vision perlu kandidat
+   *  resolusi kedua saat sesi ber-project (workspacePath = project root). */
+  wsRoot?: string;
   approvals: ApprovalEngine;
   emit: Emit;
  /** allowlist tool MCP untuk sesi ini (prefix `mcp__<srv>__*` / nama persis).
@@ -58,6 +64,11 @@ export interface LoopDeps {
  /** model aux murah untuk kompresi konteks (getter, swap panas via
    *  Settings). Kosong/null → fallback ke model utama sesi. */
   auxModel?: () => string;
+ /** D184: provider+model VISION terpisah (baseUrl/apiKey/kind/model sendiri,
+   *  diatur di Settings). Turn yang membawa lampiran gambar dirutekan ke sini;
+   *  null/tidak dikonfigurasi → model utama menangani gambar apa adanya.
+   *  Getter (bukan nilai) supaya swap panas berlaku tanpa rebuild loop. */
+  visionFor?: () => { provider: ProviderAdapter; model: string } | null;
  /** antrean steering, arahan user mid-turn di-drain (dipop) di awal
    *  tiap iterasi loop, di-inject sebagai pesan user berlabel. Dipakai runner
    *  delegasi untuk arahkan anak tanpa membatalkannya. */
@@ -96,6 +107,29 @@ export class AgentLoop {
     emit({ type: "turn.started", turnId });
     log.info({ model, projectId: session.projectId }, "turn started");
     emit({ type: "persona.state", personaId: session.personaId, state: "thinking" });
+
+    // D184: lampiran gambar menjadi blok vision. Marker ditanam composer;
+    // file dibaca dari workspace (string store tetap murni). Skip dicatat
+    // trace, bukan error: turn tetap jalan dengan sisa lampiran.
+    const visionCfg = this.deps.visionFor?.() ?? null;
+    let imageBlocks: ImageBlock[] = [];
+    {
+      const rels = parseAttachedPaths(userText);
+      if (rels.length > 0) {
+        const { images, skipped } = await loadImageBlocks(
+          this.deps.workspacePath,
+          rels,
+          async (abs) => {
+            const { default: fsp } = await import("node:fs/promises");
+            return fsp.readFile(abs);
+          },
+          this.deps.wsRoot,
+        );
+        imageBlocks = images.map((x) => x.block);
+        for (const s of skipped) trace("  lampiran " + s + " dilewati (bukan gambar/terlalu besar/tak ada)");
+      }
+    }
+    const visionActive = imageBlocks.length > 0 && visionCfg !== null;
 
     // 2) assembly: system prompt FROZEN (dari sesi) + history, via view kompresi
  // bila estimasi token > ambang, history lama diringkas aux model
@@ -155,6 +189,9 @@ export class AgentLoop {
       if (last?.role === "user") messages.splice(messages.length - 1, 0, ...skillMsgs);
       else messages.push(...skillMsgs);
     }
+    // D184: blok gambar menempel ke turn user (persist lintas iterasi tool
+    // loop dalam turn ini; riwayat turn berikutnya kembali teks murni).
+    applyImageBlocks(messages, userText, imageBlocks);
  // tool MCP hanya muncul bila persona DI-BIND di roster project.
     const tools = applyMcpBinding(registry.toolSchemas(session.toolsets), this.deps.mcpAllowlistFor?.(session) ?? null);
 
@@ -220,7 +257,12 @@ export class AgentLoop {
       // benar-benar gagal → tandai unhealthy (cooldown) & coba fallback SEKALI.
       let done: Awaited<ReturnType<ProviderAdapter["chatStream"]>> | undefined;
       const tProvider = Date.now();
-      const attempts = [model, route.fallback].filter((m, i, a): m is string => !!m && a.indexOf(m) === i);
+      // D184: turn ber-gambar + vision terkonfigurasi -> model vision duluan;
+      // gagal -> jatuh ke rantai utama (model persona + fallback) seperti biasa.
+      const attempts = (visionActive && visionCfg
+        ? [visionCfg.model, model, route.fallback]
+        : [model, route.fallback]
+      ).filter((m, i, a): m is string => !!m && a.indexOf(m) === i);
       let lastErr: unknown;
       for (let ai = 0; ai < attempts.length; ai++) {
         try {
@@ -231,7 +273,8 @@ export class AgentLoop {
           // baru, jadi satu turn = paragraf-per-langkah; streaming & replay
           // SSE sama-sama kena (UI event-sourced).
           let segStarted = false;
-          done = await provider.chatStream({ model: attemptModel, messages, tools, signal }, (chunk) => {
+          const attemptProvider = visionActive && visionCfg && ai === 0 ? visionCfg.provider : provider;
+          done = await attemptProvider.chatStream({ model: attemptModel, messages, tools, signal }, (chunk) => {
             if (chunk.type === "text_delta") {
               if (!segStarted) {
                 segStarted = true;

@@ -8,6 +8,8 @@ const PORT = Number(process.env.E2E_MOCK_PORT ?? 3299);
 
 /** FIFO script: { text?, reasoning?, toolCalls?: [{ id, name, args }] } */
 const queue = [];
+/** D184: rekaman request chat/completions terakhir (assert vision routing). */
+const lastRequests = [];
 let n = 0;
 
 function sse(res, obj) {
@@ -66,10 +68,46 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
+  if (req.method === "GET" && url.pathname === "/__last") {
+    const last = lastRequests[lastRequests.length - 1] ?? null;
+    res.writeHead(200, { "content-type": "application/json" }).end(
+      JSON.stringify({
+        count: lastRequests.length,
+        model: last?.model ?? null,
+        images: last?.images ?? 0,
+        imageMimes: last?.imageMimes ?? [],
+      }),
+    );
+    return;
+  }
   if (req.method === "POST" && url.pathname.endsWith("/chat/completions")) {
-    // konsumsi script FIFO; tanpa script → fallback netral
-    const script = queue.shift() ?? { text: "ok" };
-    answer(res, script);
+    let raw = "";
+    req.on("data", (d) => (raw += d));
+    req.on("end", () => {
+      // D184: rekam ringkasan (model + jumlah blok gambar di messages).
+      try {
+        const body = JSON.parse(raw || "{}");
+        let images = 0;
+        const imageMimes = [];
+        for (const m of body.messages ?? []) {
+          if (Array.isArray(m.content)) {
+            for (const part of m.content) {
+              if (part?.type === "image_url") {
+                images++;
+                imageMimes.push(String(part.image_url?.url ?? "").slice(5, 20).split(";")[0] ?? "?");
+              }
+            }
+          }
+        }
+        lastRequests.push({ model: body.model, images, imageMimes });
+        if (lastRequests.length > 20) lastRequests.shift();
+      } catch {
+        lastRequests.push({ model: null, images: 0, imageMimes: [] });
+      }
+      // konsumsi script FIFO; tanpa script → fallback netral
+      const script = queue.shift() ?? { text: "ok" };
+      answer(res, script);
+    });
     return;
   }
   res.writeHead(404).end("not found");

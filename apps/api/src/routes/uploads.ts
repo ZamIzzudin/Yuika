@@ -14,7 +14,12 @@ import { MAX_UPLOAD, sanitizeUploadName } from "../upload-util.js";
 export function registerUploadRoutes(app: FastifyInstance, getRt: () => YuiRuntime): void {
   app.post("/api/uploads", async (req, reply) => {
     const q = req.query as Record<string, string | undefined>;
-    const name = sanitizeUploadName(q.name, { images: q.kind === "image" });
+    // D184: lampiran chat (scope session tanpa kind) menerima dokumen
+    // ATAU gambar; kind=image tetap khusus gambar (canvas D92); scope lain docs.
+    const name = sanitizeUploadName(q.name, {
+      images: q.kind === "image",
+      any: !q.kind && Boolean(q.session),
+    });
     if ("error" in name) return reply.code(400).send({ error: name.error });
     const target: { sessionId?: string; projectId?: string } = {};
     if (q.session) target.sessionId = q.session;

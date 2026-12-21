@@ -1796,3 +1796,20 @@ mapped English). 5 skill di luar jangkauan kernel dihapus dari repo
 + binding Angelo (bundled 12→9, recommended 4→2). Plan user
 diimpor: docs/ANGELO-3D-ENHANCEMENT-PLAN.md + Appendix D
 rekonsiliasi. Trap cb: edit parsial (verifikasi cat pasca-edit).
+### Batch D184 - Vision attach + model vision terpisah (2026-12-23)
+
+Scope: lampiran gambar chat jadi blok vision nyata sampai provider
+(core blocks.ts + 3 adapter), routing turn ber-gambar ke model vision
+dengan konfigurasi provider SENDIRI (env YUI_VISION_* + Settings >
+Provider bagian Vision model, swap panas), upload mode "any" (gambar
+first-class di lampiran chat), e2e mock /__last + spec vision-attach.
+File set: core blocks.ts BARU + loop.ts + runtime.ts + adapter x3;
+contracts settings.ts; api upload-util.ts + routes/uploads.ts +
+runtime.ts; web ChatView.tsx + SettingsModal.tsx; e2e mock-provider.mjs
++ playwright.config.ts + vision-attach.spec.ts BARU; .env.example.
+Test BARU: vision-blocks 9, vision-routing 4, upload-any 5, e2e
+vision-attach 1. Regression: turbo --force 7/7, e2e 45/45, build 44s,
+biome exit 0, boundary web=91 core=7. Trap: resolusi path upload
+relatif-workspace vs project root (kandidat wsRoot + fallback); flake
+tsx hot-reload mid-run.
+

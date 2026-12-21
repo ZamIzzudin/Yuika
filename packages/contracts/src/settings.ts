@@ -6,6 +6,18 @@ import { z } from "zod";
 export const ProviderKindSchema = z.enum(["openai-compat", "anthropic", "gemini"]);
 export type ProviderKind = z.infer<typeof ProviderKindSchema>;
 
+/** D184: provider VISION terpisah - turn ber-lampiran gambar dirutekan ke
+ *  sini (kind/baseUrl/model sendiri). Kosong = mati (model utama menangani
+ *  gambar apa adanya, bila vision-capable). */
+export const VisionProviderSettings = z.object({
+  kind: ProviderKindSchema.default("openai-compat"),
+  baseUrl: z.string().default(""),
+  model: z.string().default(""),
+  hasApiKey: z.boolean().default(false),
+  keyPreview: z.string().default(""),
+});
+export type VisionProviderSettings = z.infer<typeof VisionProviderSettings>;
+
 export const ProviderSettings = z.object({
   kind: ProviderKindSchema.default("openai-compat"),
   baseUrl: z.string(),
@@ -15,10 +27,22 @@ export const ProviderSettings = z.object({
   auxModel: z.string().default(""),
   hasApiKey: z.boolean(),
   keyPreview: z.string(),
+  /** D184: slot vision (opsional - GET selalu mengirim objek, kosong = mati). */
+  vision: VisionProviderSettings.default({ kind: "openai-compat", baseUrl: "", model: "", hasApiKey: false, keyPreview: "" }),
 });
 export type ProviderSettings = z.infer<typeof ProviderSettings>;
 
 /** PUT /api/settings/provider, field kosong/undefined = tidak diubah. */
+/** D184: update slot vision. baseUrl/model null/kosong = HAPUS (vision
+ *  mati); apiKey di-omit = keep. */
+export const UpdateVisionProviderRequest = z.object({
+  kind: ProviderKindSchema.optional(),
+  baseUrl: z.string().max(500).nullable().optional(),
+  apiKey: z.string().min(8).max(400).optional(),
+  model: z.string().max(200).nullable().optional(),
+});
+export type UpdateVisionProviderRequest = z.infer<typeof UpdateVisionProviderRequest>;
+
 export const UpdateProviderSettingsRequest = z.object({
   kind: ProviderKindSchema.optional(),
   baseUrl: z.string().url().max(500).optional(),
@@ -28,6 +52,8 @@ export const UpdateProviderSettingsRequest = z.object({
   fallbackModel: z.string().max(200).nullable().optional(),
  /** model aux, null/kosong = pakai model utama. */
   auxModel: z.string().max(200).nullable().optional(),
+ /** D184: slot vision (opsional, semantic sama blok utama). */
+  vision: UpdateVisionProviderRequest.optional(),
 });
 export type UpdateProviderSettingsRequest = z.infer<typeof UpdateProviderSettingsRequest>;
 

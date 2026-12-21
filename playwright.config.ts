@@ -50,6 +50,10 @@ export default defineConfig({
         YUI_OPENAI_BASE_URL: `http://127.0.0.1:${MOCK_PORT}/v1`,
         YUI_OPENAI_API_KEY: "e2e-mock-key",
         YUI_MODEL: "mock-model",
+        // D184: vision slot terpisah - model beda supaya routing terbukti.
+        YUI_VISION_BASE_URL: `http://127.0.0.1:${MOCK_PORT}/v1`,
+        YUI_VISION_API_KEY: "e2e-vision-key",
+        YUI_VISION_MODEL: "mock-vision",
         YUI_API_PORT: String(API_PORT),
         YUI_API_HOST: "127.0.0.1",
         YUI_DB_PATH: "e2e/.tmp/e2e.db",

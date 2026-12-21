@@ -74,6 +74,11 @@ export function SettingsModal({ onClose, onOpenEmulator }: { onClose: () => void
   const [fallback, setFallback] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [aux, setAux] = useState("");
+  // D184: slot provider vision (turn ber-lampiran gambar).
+  const [vKind, setVKind] = useState<"openai-compat" | "anthropic" | "gemini">("openai-compat");
+  const [vBaseUrl, setVBaseUrl] = useState("");
+  const [vModel, setVModel] = useState("");
+  const [vApiKey, setVApiKey] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -86,6 +91,9 @@ export function SettingsModal({ onClose, onOpenEmulator }: { onClose: () => void
         setFallback(c.fallbackModel ?? "");
         setKind(c.kind ?? "openai-compat");
         setAux(c.auxModel ?? "");
+        setVKind(c.vision?.kind ?? "openai-compat");
+        setVBaseUrl(c.vision?.baseUrl ?? "");
+        setVModel(c.vision?.model ?? "");
       }
     } catch {
       /* coba lagi saat buka */
@@ -118,6 +126,20 @@ export function SettingsModal({ onClose, onOpenEmulator }: { onClose: () => void
           ...(aux !== (cfg?.auxModel ?? "")
             ? { auxModel: aux.trim() || null }
             : {}),
+          ...(vDirty
+            ? {
+                vision: {
+                  ...(vKind !== (cfg?.vision?.kind ?? "openai-compat") ? { kind: vKind } : {}),
+                  ...(vBaseUrl.trim() && vBaseUrl.trim() !== (cfg?.vision?.baseUrl ?? "")
+                    ? { baseUrl: vBaseUrl.trim() }
+                    : {}),
+                  ...(vApiKey.trim() ? { apiKey: vApiKey.trim() } : {}),
+                  ...(vModel !== (cfg?.vision?.model ?? "")
+                    ? { model: vModel.trim() || null }
+                    : {}),
+                },
+              }
+            : {}),
         }),
       });
       if (!res.ok) {
@@ -135,13 +157,22 @@ export function SettingsModal({ onClose, onOpenEmulator }: { onClose: () => void
     }
   }
 
+  /** vision dirty: kind/baseUrl/model berubah, atau API key baru diisi.
+   *  model DIKOSONGKAN (null) juga dirty = minta hapus slot. */
+  const vDirty = Boolean(
+    vKind !== (cfg?.vision?.kind ?? "openai-compat") ||
+    (vBaseUrl.trim() && vBaseUrl.trim() !== (cfg?.vision?.baseUrl ?? "")) ||
+    vModel !== (cfg?.vision?.model ?? "") ||
+    vApiKey.trim(),
+  );
   const dirty = Boolean(
     kind !== (cfg?.kind ?? "openai-compat") ||
     aux !== (cfg?.auxModel ?? "") ||
     (baseUrl.trim() && baseUrl !== cfg?.baseUrl) ||
     (model.trim() && model !== cfg?.model) ||
     apiKey.trim() ||
-    fallback.trim(),
+    fallback.trim() ||
+    vDirty,
   );
 
   return (
@@ -254,6 +285,64 @@ export function SettingsModal({ onClose, onOpenEmulator }: { onClose: () => void
                       spellCheck={false}
                     />
                   </Field>
+                  <div className="mt-2 border-t border-dashed border-(--border) pt-4" />
+                  <Field
+                    label="Vision model (image attachments)"
+                    hint="turns with image attachments route here; empty = main model"
+                  >
+                    <Dropdown
+                      value={vKind}
+                      onChange={(v) => setVKind(v)}
+                      options={[
+                        {
+                          value: "openai-compat",
+                          label: "OpenAI-compatible (GLM / OpenRouter / …)",
+                        },
+                        { value: "anthropic", label: "Anthropic (Claude)" },
+                        { value: "gemini", label: "Google Gemini" },
+                      ]}
+                    />
+                  </Field>
+                  <Field label="Vision base URL">
+                    <TextInput
+                      value={vBaseUrl}
+                      onChange={(e) => setVBaseUrl(e.target.value)}
+                      placeholder={
+                        vKind === "anthropic"
+                          ? "https://api.anthropic.com"
+                          : vKind === "gemini"
+                            ? "https://generativelanguage.googleapis.com"
+                            : "https://api.…/v1"
+                      }
+                      spellCheck={false}
+                    />
+                  </Field>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field
+                      label="Vision API key"
+                      hint={
+                        cfg.vision?.hasApiKey
+                          ? "stored, leave empty to keep"
+                          : undefined
+                      }
+                    >
+                      <TextInput
+                        type="password"
+                        value={vApiKey}
+                        onChange={(e) => setVApiKey(e.target.value)}
+                        placeholder={cfg.vision?.hasApiKey ? "••••••••" : "sk-…"}
+                        spellCheck={false}
+                      />
+                    </Field>
+                    <Field label="Vision model name">
+                      <TextInput
+                        value={vModel}
+                        onChange={(e) => setVModel(e.target.value)}
+                        placeholder="glm/glm-5v"
+                        spellCheck={false}
+                      />
+                    </Field>
+                  </div>
                   <div className="flex items-center gap-3">
                     <Button
                       variant="primary"

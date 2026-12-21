@@ -1,6 +1,7 @@
 // @yuika/core, OpenAI-compatible streaming adapter
 import OpenAI from "openai";
 import { env } from "../env.js";
+import type { ImageBlock } from "./adapter.js";
 import type {
   ChatRequest,
   InternalMessage,
@@ -12,6 +13,19 @@ import type {
 
 type ApiMessage = OpenAI.Chat.Completions.ChatCompletionMessageParam;
 type ApiTool = OpenAI.Chat.Completions.ChatCompletionTool;
+
+/** D184: user ber-gambar → parts (text + image_url data URL);
+ *  tanpa gambar → string (format lama, byte-compatible). */
+function toApiUserContent(m: InternalMessage): string | OpenAI.Chat.Completions.ChatCompletionContentPart[] {
+  if (!m.images?.length) return m.content;
+  const parts: OpenAI.Chat.Completions.ChatCompletionContentPart[] = [
+    { type: "text" as const, text: m.content },
+  ];
+  for (const b of m.images) {
+    parts.push({ type: "image_url" as const, image_url: { url: `data:${b.mimeType};base64,${b.data}` } });
+  }
+  return parts;
+}
 
 function toApiMessages(messages: InternalMessage[]): ApiMessage[] {
   return messages.map((m): ApiMessage => {
@@ -31,7 +45,7 @@ function toApiMessages(messages: InternalMessage[]): ApiMessage[] {
     }
     if (m.role === "assistant") return { role: "assistant", content: m.content };
     if (m.role === "system") return { role: "system", content: m.content };
-    return { role: "user", content: m.content };
+    return { role: "user", content: toApiUserContent(m) };
   });
 }
 

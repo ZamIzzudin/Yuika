@@ -35,6 +35,13 @@ export function getRuntime(): YuiRuntime {
         model: process.env.YUI_MODEL ?? "",
         kind: process.env.YUI_PROVIDER_KIND,
       },
+      // D184: provider vision terpisah (turn ber-lampiran gambar).
+      vision: {
+        baseUrl: process.env.YUI_VISION_BASE_URL,
+        apiKey: process.env.YUI_VISION_API_KEY,
+        model: process.env.YUI_VISION_MODEL,
+        kind: process.env.YUI_VISION_PROVIDER_KIND,
+      },
     });
     g.__yuiRuntimeOwner = OWNER;
   }
