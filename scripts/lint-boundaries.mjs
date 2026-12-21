@@ -44,7 +44,9 @@ for (const f of webFiles) {
 //   "./project/files" operasi filesystem (readdir/write)
 //   "./design"       barrel design menyertakan store.ts (node:fs) — value
 //                    import client WAJIB lewat "./design/client" (node-free)
-const NODE_BOUND_EXPORTS = new Set([".", "./project/files", "./design"]);
+//   "./env-file"     .env read/write + persist file Settings (fs+path);
+//                    dipakai apps/api env-boot — server-only (D198)
+const NODE_BOUND_EXPORTS = new Set([".", "./project/files", "./design", "./env-file"]);
 const corePkg = JSON.parse(fs.readFileSync(path.join(ROOT, "packages/core/package.json"), "utf8"));
 const exportsMap = corePkg.exports ?? {};
 const rel = (p) => path.join(ROOT, "packages/core", p);
