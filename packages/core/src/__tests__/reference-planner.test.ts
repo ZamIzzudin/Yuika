@@ -149,7 +149,7 @@ describe("planModeling (D186 Batch 2)", () => {
     const m = lamp();
     m.parts[0]!.shapeHypotheses[0]!.parameters = { radius: 0.11 };
     const plan = planModeling(m);
-    expect(JSON.stringify(plan.primitivePlan ?? plan)).not.toContain('"radius"');
+    expect(JSON.stringify(plan)).not.toContain('"radius"');
   });
 
   it("deterministik: plan identik untuk manifest sama & urutan part acak", () => {

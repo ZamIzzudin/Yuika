@@ -7,12 +7,8 @@
 // Konvensi bounds relative (0..1 ruang gambar): x kiri->kanan,
 // y BAWAH->ATAS, z depan->belakang.
 
-import type {
-  ModelingPlan,
-  PlannedPart,
-  PlannedPrimitive,
-  ScalePolicyResult,
-} from "./types.js";
+import type { ModelingPlan, PlannedPart, PlannedPrimitive } from "./types.js";
+import type { ScalePolicyResult } from "./planner.js";
 
 /** Nama part yang dilarang: keyword grammar + primitif + reserved. */
 const FORBIDDEN_NAMES = new Set([

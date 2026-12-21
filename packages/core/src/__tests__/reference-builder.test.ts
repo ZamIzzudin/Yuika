@@ -99,7 +99,8 @@ describe("buildSculptSource (D187 Batch 3)", () => {
     // revolve fallback: shade punya hipotesis revolve di urutan ke-2.
     expect(build.warnings.some((w) => w.includes("revolve profile points are not encoded"))).toBe(true);
 
-    const noDepth = { ...manifest, estimatedDimensions: { heightM: 0.35, scaleBasis: "user_provided", confidence: "high", notes: [] } };
+    const noDepth = lampManifest();
+    noDepth.estimatedDimensions = { heightM: 0.35, scaleBasis: "user_provided", confidence: "high", notes: [] };
     const plan2 = planModeling(noDepth);
     const build2 = buildSculptSource(plan2, { scale: resolveScalePolicy(noDepth) });
     expect(build2.warnings.some((w) => w.includes("width or depth ratio is unknown"))).toBe(true);
