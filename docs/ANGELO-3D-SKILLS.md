@@ -170,8 +170,10 @@ Pilih sesuai misi produk berikutnya; tiap port = satu batch kecil
 
 Berurutan dari fondasi yang sudah ada (`pivot` + `parent` sudah hidup):
 
-1. **Light directive** (`light`): lebih dari 3-point tetap; minimal key/fill
-   yang bisa diatur per scene di source, tetap deterministik di raster software.
+1. **Light directive (SELESAI D182)**: slot `light` key/fill/rim/ambient
+   per source; field opsional (default kamera-relatif + studio D173,
+   backward-compat byte PNG); resolve render-time; viewer approx, PNG
+   ground truth. Sisa open: AOV-lite.
 2. **Texture/UV** (`tex`, `uv`): projection UV sederhana + tekstur prosedural
    canvas (pola skill wood/cloth jadi nyata di kernel).
 3. **Rig ladder** (`anim`, `bone`, `skin`): keyframe anim function-of-t
@@ -179,7 +181,7 @@ Berurutan dari fondasi yang sudah ada (`pivot` + `parent` sudah hidup):
 4. **Fillet/bevel**: bevel uniform di tepi boolean; menutup gap look
    low-poly vs high-poly (sementara itu tetap approximasi stack + cut).
 
-Rencana induk: `docs/PLAN-DIAGRAM-3D.md` (row D181+ Nolan: plan terpisah
+Rencana induk: `docs/PLAN-DIAGRAM-3D.md` (row D183+ : plan terpisah
 saat disanksi).
 
 ---

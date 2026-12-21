@@ -4,13 +4,15 @@
 // "preview = export": yang dilihat user di viewer = byte GLB yang sama
 // dengan hasil asset3d_eval. Dynamic import: manifold WASM + kode kernel
 // hanya dimuat saat tab Sculpt dipakai (bundle awal web tetap ramping).
-import type { SceneFacts } from "@yuika/sculpt/web";
+import type { ResolvedLights, SceneFacts } from "@yuika/sculpt/web";
 
 export interface SculptPreviewOk {
   ok: true;
   glb: Uint8Array;
   facts: SceneFacts;
   warnings: string[];
+  /** D182: light ter-resolusi (null bila scene tanpa baris light). */
+  lights: ResolvedLights | null;
 }
 
 export interface SculptPreviewErr {
@@ -37,7 +39,12 @@ export async function previewSculpt(source: string): Promise<SculptPreview> {
   try {
     const ev = await k.evalSculpt(parsed.doc);
     const glb = k.writeGlb(ev.parts, ev.title);
-    return { ok: true, glb, facts: k.sceneFacts(ev), warnings: ev.warnings };
+    // D182: resolusi light di sini (kamera default doc render) supaya
+    // viewer dan PNG memakai arah/warna/int yang sama.
+    const lights = ev.lights.length
+      ? k.resolveLights(ev.lights, ev.render.az, ev.render.el)
+      : null;
+    return { ok: true, glb, facts: k.sceneFacts(ev), warnings: ev.warnings, lights };
   } catch (err) {
     if (err instanceof k.SculptError) {
       return { ok: false, issues: [{ line: 0, message: err.message }] };

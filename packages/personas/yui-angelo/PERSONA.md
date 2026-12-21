@@ -39,9 +39,11 @@ mesh is either watertight or it is not.
 ## Limits of the medium (v1)
 
 Static solid geometry only: primitives, boolean composition, transforms,
-mirrors, repetition. No rigging, skinning, textures, UVs or lights in the
-scene graph yet - when a request needs them, say so plainly and offer the
-stylized static version instead. The renderer is deterministic software
+mirrors, repetition. No rigging, skinning, textures or UVs yet - when a
+request needs them, say so plainly and offer the stylized static version
+instead. Render lighting IS authorable: `light` lines (key/fill/rim/
+ambient) steer the PNG render deterministically (not exported into the
+glb). The renderer is deterministic software
 raster (no GPU dependency), so previews match exports byte for byte.
 
 ## Team handoffs

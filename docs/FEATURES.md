@@ -440,7 +440,10 @@ Sisa (tangga lengkap di PLAN-DIAGRAM-3D):
 - [ ] Lapis 2 rig ladder: keyframe anim function-of-t → glTF
       animation (feeder Nolan).
 - [ ] Lapis 2 texture: projection UV + tekstur prosedural canvas.
-- [ ] Lighting authoring (slot light), AOV-lite (fase Nolan).
+- [x] D182: lighting authoring - slot `light` (key/fill/rim/ambient,
+      field opsional, default kamera-relatif; backward-compat byte
+      PNG) mempengaruhi render kernel + viewer; facts row Lights.
+- [ ] AOV-lite (fase Nolan).
 ## Selesai (konteks; tidak dibahas lagi di papan ini)
 
 Workbench studio multi-tab (Batch 6), workflow engine + steering + board

@@ -14,6 +14,7 @@ import {
   type OpNode,
   parseHexColor,
   type Pt2,
+  type LightDef,
   type RenderOpts,
   type SculptDoc,
   type TermNode,
@@ -85,7 +86,9 @@ export interface PartResult {
 
 export interface EvalResult {
   title?: string;
-  render: Required<Omit<RenderOpts, "bg">> & { bg: string };
+  render: Required<Omit<RenderOpts, "bg" | "lights">> & { bg: string };
+  /** D182: baris light dari source (belum diresolusi — butuh az/el kamera). */
+  lights: LightDef[];
   parts: PartResult[];
   warnings: string[];
 }
@@ -492,5 +495,8 @@ export async function evalSculpt(doc: SculptDoc): Promise<EvalResult> {
   if (render.w < 64 || render.w > 4096 || render.h < 64 || render.h > 4096) {
     throw new SculptError("render: w and h must be 64..4096");
   }
-  return { title: doc.title, render, parts, warnings };
+  // D182: light defs mentah — resolusi ke arah/warna/int terjadi di
+  // render time (az/el default kamera-relatif, kamera bisa di-override
+  // per panggilan asset3d_render).
+  return { title: doc.title, render, lights: doc.lights ?? [], parts, warnings };
 }

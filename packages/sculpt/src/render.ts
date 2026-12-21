@@ -1,9 +1,11 @@
 // @yuika/sculpt, D173: rasterizer software — render studio stylized,
 // zero-GPU, deterministik (tanpa random/Date). Kamera orbit (az/el),
 // auto-framing dari bbox scene, z-buffer + smooth normals (merge posisi),
-// 3-point lighting (key/fill/rim) + hemisphere ambient, Blinn-Phong
-// metallic-workflow approx, output sRGB.
+// Blinn-Phong metallic-workflow approx, output sRGB.
+// D182: pencahayaan diambil dari resolveLights (directif `light` di
+// source; tanpa baris light → default studio D173, byte PNG identik).
 import { type PartResult } from "./eval.js";
+import { resolveLights } from "./lights.js";
 import { parseHexColor, type RenderOpts } from "./model.js";
 
 export interface RenderResult {
@@ -140,18 +142,20 @@ export async function renderScene(parts: PartResult[], opts: RenderOpts & { bg?:
   const f = 1 / Math.tan(fovY / 2);
   const aspect = w / h;
 
-  // lighting (studio 3-point + hemisphere ambient)
-  const keyDir = norm(dirFromAzEl(az + 40, el + 32));
-  const fillDir = norm(dirFromAzEl(az - 60, el + 6));
-  const rimDir = norm(dirFromAzEl(az + 180, el + 55));
-  const keyCol = { r: 1.0, g: 0.98, b: 0.94 };
-  const fillCol = { r: 0.55, g: 0.6, b: 0.72 };
-  const rimCol = { r: 0.9, g: 0.95, b: 1.0 };
-  const keyI = 1.05;
-  const fillI = 0.4;
-  const rimI = 0.55;
-  const ambTop = { r: 0.16, g: 0.18, b: 0.22 };
-  const ambBot = { r: 0.13, g: 0.11, b: 0.09 };
+  // lighting (D182: default studio 3-point + hemisphere ambient, bisa
+  // di-override per-slot dari source `light`; az/el default kamera-relatif)
+  const L = resolveLights(opts.lights ?? [], az, el);
+  const keyDir = L.key.dir;
+  const fillDir = L.fill.dir;
+  const rimDir = L.rim.dir;
+  const keyCol = L.key.col;
+  const fillCol = L.fill.col;
+  const rimCol = L.rim.col;
+  const keyI = L.key.i;
+  const fillI = L.fill.i;
+  const rimI = L.rim.i;
+  const ambTop = L.ambient.top;
+  const ambBot = L.ambient.bottom;
 
   const zbuf = new Float32Array(w * h).fill(Number.POSITIVE_INFINITY);
 

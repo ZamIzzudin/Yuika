@@ -1782,3 +1782,9 @@ docs/ANGELO-3D-SKILLS.md baru (inventaris skill + menu enhance 3
 jalur: port bank 52, kernel TIER 2, integrasi). Tanpa perubahan
 kode; ritual verifikasi tetap dijalankan (turbo hijau, e2e
 chat-slash + sculpt).
+### Batch D182 - Sculpt: direktif light (2026-12-22)
+
+TIER 2 rung 1: `light key/fill/rim/ambient` di source; field opsional
+(default kamera-relatif + studio D173, byte PNG backward-compat);
+resolve render-time di lights.ts murni; facts row Lights; viewer
+approx via setGlb(glb, facts, lights). Kernel test 15 + e2e D182.

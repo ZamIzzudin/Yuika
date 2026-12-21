@@ -164,7 +164,7 @@ export function SculptTab({
           if (viewerPRef.current) {
             const v = await viewerPRef.current;
             if (!alive) return;
-            await v.setGlb(prev.glb, prev.facts);
+            await v.setGlb(prev.glb, prev.facts, prev.lights);
           }
         } else {
           setIssues(prev.issues);
@@ -348,6 +348,8 @@ export function SculptTab({
                 <span>{facts.heightM !== null ? fmtM(facts.heightM) : "-"}</span>
                 <span className="text-dim">Footprint</span>
                 <span>{facts.footprintM !== null ? `${facts.footprintM.toFixed(2)} m²` : "-"}</span>
+                <span className="text-dim">Lights</span>
+                <span>{facts.lights?.length ? facts.lights.join(", ") : "studio default"}</span>
               </div>
               <div>
                 <div className="mb-1 text-dim">Parts</div>

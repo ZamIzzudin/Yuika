@@ -8,8 +8,12 @@ export { SculptError, evalSculpt, type EvalResult, type PartResult, type Resolve
 export { parseSculpt } from "./parse.js";
 export { writeGlb } from "./glb.js";
 export { sceneFacts, type SceneFacts } from "./facts.js";
+export { resolveLights, STUDIO_DEFAULTS, type AmbientLight, type Dir3, type DirLight, type ResolvedLights } from "./lights.js";
 export {
   type ArgValue,
+  LIGHT_SLOTS,
+  type LightDef,
+  type LightSlot,
   type MatAttr,
   type ParseIssue,
   type ParseResult,

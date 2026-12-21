@@ -355,6 +355,98 @@ test("D180: multi-select part (click / Shift+drag marquee) + Attach to chat", as
   expect(fatal, fatal.join("\n")).toEqual([]);
 });
 
+// E2E D182: direktif light — scene dengan baris `light` (key hangat kuat
+// dari samping + ambient biru gelap) harus: (1) parse bersih di kernel
+// browser, (2) facts panel menampilkan slot yang dioverride (bukan
+// "studio default"), (3) viewer tetap menggambar model dengan light
+// ter-resolusi diterapkan (approx three.js), tanpa error console.
+const LIT = `scene "Light Lab"
+
+light key az=70 el=35 int=2.5 color=#ffd9a0
+light ambient color=#1a1f2e int=1
+
+part body = box(0.6, 0.9, 0.6)
+  mat color=#cfd4da metal=0.1 rough=0.4
+
+part dome = sphere(r=0.35, seg=32).on(body, top, gap=0.02)
+  mat color=#e8b04b metal=0.3 rough=0.35
+
+part foot = box(0.5, 0.25, 0.5)
+  mat color=#8e959f metal=0.5 rough=0.3
+
+render w=960 h=720 bg=#eef1f5 az=35 el=18
+`;
+
+test("D182: direktif light — facts slot override + viewer tetap render", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(`console: ${m.text()}`);
+  });
+
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).click();
+  const nm = `Lampu D182 ${Date.now()}`;
+  await page.getByPlaceholder("Project Name").fill(nm);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+
+  const API = "http://127.0.0.1:3291";
+  const list = (await (await page.request.get(`${API}/api/projects`)).json()) as {
+    projects: { id: string; name: string }[];
+  };
+  const pid = (list.projects.find((p) => p.name === nm) ?? {}).id ?? "";
+  const dir = path.join(WS, "projects", pid, "assets");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "light-lab.sculpt"), LIT);
+
+  await page.getByRole("button", { name: "Picasso Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByRole("tab", { name: "Sculpt" })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("tab", { name: "Sculpt" }).click();
+  await expect(page.getByLabel("Sculpt 3D preview")).toBeVisible({ timeout: 15_000 });
+
+  // facts: kernel browser parse light tanpa issue; slot tampil.
+  await expect(page.getByText("Light Lab")).toBeVisible({ timeout: 30_000 });
+  const facts = page.getByLabel("Sculpt facts");
+  await expect(facts).toContainText("dome");
+  await expect(facts).toContainText("Lights");
+  await expect(facts).toContainText("key, ambient");
+
+  // viewer menggambar model dengan light diterapkan (probe cluster).
+  await page.waitForTimeout(2500);
+  const probe = await page.evaluate(() => {
+    const cv = document.querySelector('canvas[aria-label="Sculpt 3D preview"]') as HTMLCanvasElement | null;
+    if (!cv) return { center: -1, w: 0 };
+    const gl = (cv.getContext("webgl2") || cv.getContext("webgl")) as WebGLRenderingContext | null;
+    if (!gl) return { center: -1, w: 0 };
+    const px = new Uint8Array(4);
+    let center = 0;
+    const w = cv.width;
+    const h = cv.height;
+    const x0 = Math.floor(w * 0.3);
+    const x1 = Math.floor(w * 0.7);
+    const y0 = Math.floor(h * 0.25);
+    const y1 = Math.floor(h * 0.75);
+    for (let y = y0; y < y1; y += 4) {
+      for (let x = x0; x < x1; x += 4) {
+        gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        const bright = px[0]! - 26 > 14 || px[1]! - 26 > 14 || px[2]! - 26 > 14;
+        if (bright) center++;
+      }
+    }
+    return { center, w };
+  });
+  expect(probe.w, "buffer kanvas ter-resize").toBeGreaterThan(300);
+  expect(probe.center, "model terlihat dengan light aktif").toBeGreaterThan(150);
+
+  const fatal = errors.filter(
+    (e) => !/favicon|net::ERR|Failed to load resource.*(png|woff|ico)/i.test(e),
+  );
+  expect(fatal, fatal.join("\n")).toEqual([]);
+});
+
 // E2E D175: Angelo Yui — persona 3D ke-10. Picker memuatnya; Start Session
 // dengan Angelo aktif; composer "/" popup menunjukkan sculpt-studio (dan
 // diagram-maker tetap baris PERTAMA — konvensi D172, trap av).

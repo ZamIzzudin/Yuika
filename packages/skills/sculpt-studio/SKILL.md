@@ -1,7 +1,7 @@
 ---
 name: sculpt-studio
 description: "Build 3D assets with the in-process Sculpt Studio kernel: write .sculpt DSL, evaluate to .glb + .png render + geometry facts. Stylized static assets for web, game and video projects (robots, mascots, props, product mockups). Y-up meters, bottom-anchored primitives, deterministic zero-GPU rendering."
-version: 1.1.0
+version: 1.2.0
 author: Yuika Team
 license: MIT
 metadata:
@@ -95,6 +95,28 @@ a comment. Indentation is free.
 emissive=#rrggbb alpha=0..1 name="steel"`, `pivot x y z` (rotation
 origin, future animation), `parent otherPart`.
 
+**Lighting** (D182): override the studio defaults with `light` lines,
+ one per slot, before or between parts:
+
+```
+light key az=70 el=35 int=2.5 color=#ffd9a0
+light fill int=0.2
+light rim az=215 el=60 color=#aabbee
+light ambient color=#1a1f2e int=1
+```
+
+| slot | default (camera-relative) | override |
+|---|---|---|
+| `key` | az+40/el+32, warm white, int 1.05 | any subset of az, el, int, color |
+| `fill` | az-60/el+6, cool dim, int 0.4 | same |
+| `rim` | az+180/el+55, blue-white, int 0.55 | same |
+| `ambient` | hemisphere sky/ground | REPLACES ambient: top = color x int, bottom = color x int x 0.7 |
+
+az/el are absolute degrees (0 az = from +Z); int 0..8; omit a field to
+keep its default. The renderer resolves lights against the ACTIVE camera
+(re-renders at new angles relight accordingly). Without `light` lines the
+render is byte-identical to the classic studio look.
+
 **Reusing parts**: reference an earlier part as a term:
 `part hand_r = hand_l.mirror(x=1)`.
 
@@ -112,8 +134,8 @@ angles with `asset3d_render` (no geometry change).
 - Watertight is guaranteed by the kernel unless a warning says
   otherwise. Never ship an asset with warnings.
 - Reserved words that do NOT exist yet (planned, they error):
-  `light`, `anim`, `tex`, `uv`, `bone`, `skin`. Do not hallucinate
-  them; the render's 3-point lighting is automatic.
+  `anim`, `tex`, `uv`, `bone`, `skin`. Do not hallucinate
+  them; the studio lighting is automatic and `light` lines tune it.
 
 ## Where users see the result (D174)
 
@@ -130,8 +152,9 @@ a viewer, not an editor.
 - No textures; materials are PBR factors (flat color + metal/rough).
   Stylized low-poly look is the sweet spot.
 - No fillets/bevels; approximate with cuts and stacked primitives.
-- Studio lighting is fixed 3-point (key/fill/rim); you control camera
-  only.
+- Lighting is authorable via `light` lines (key/fill/rim/ambient) but
+  NOT exported into the .glb scene graph (no glTF lights yet); the
+  interactive viewer approximates them, the PNG render is ground truth.
 
 ## Handoff
 

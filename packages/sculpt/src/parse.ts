@@ -2,6 +2,8 @@
 // Grammar (per baris; '#' di awal baris/inline = komentar; indentasi bebas):
 //   scene "Title"
 //   render w=960 h=720 bg="#f4f6f8" az=35 el=18 gap=0.1   (bare options)
+//   light key az=45 el=30 int=1.2 color="#ffe9c4"       (D182: slot
+//         key/fill/rim/ambient; field opsional, default kamera-relatif)
 //   part NAME = term (+ | - | * term)*        # boolean inline
 //     + term                                   # continuation baris baru
 //     mat color="#cfd4da" metal=0.7 rough=0.3 emissive="#000000" alpha=1 name="steel"
@@ -13,6 +15,9 @@
 import {
   type ArgValue,
   type ExprNode,
+  LIGHT_SLOTS,
+  type LightDef,
+  type LightSlot,
   type MatAttr,
   type ParseIssue,
   type ParseResult,
@@ -322,6 +327,7 @@ export function parseSculpt(source: string): ParseResult {
     pivot?: Vec3;
     parent?: string;
   }[] = [];
+  const lights: LightDef[] = [];
   let current: (typeof parts)[number] | undefined;
 
   lines.forEach((rawLine, idx) => {
@@ -397,6 +403,66 @@ export function parseSculpt(source: string): ParseResult {
         }
         render[k] = v;
       }
+      return;
+    }
+    if (kw === "light") {
+      const slotTok = next(st);
+      if (slotTok?.type !== "ident" || !(LIGHT_SLOTS as readonly string[]).includes(slotTok.value)) {
+        issues.push({
+          line: lineNo,
+          message: `light expects a slot: ${LIGHT_SLOTS.join(" / ")} (got ${slotTok ? `"${slotTok.value}"` : "nothing"})`,
+        });
+        return;
+      }
+      const slot = slotTok.value as LightSlot;
+      if (lights.some((l) => l.slot === slot)) {
+        issues.push({ line: lineNo, message: `duplicate light "${slot}" — one line per slot` });
+        return;
+      }
+      const a = parseBareArgs(st, lineNo);
+      if (a.error) {
+        issues.push({ line: lineNo, message: `light: ${a.error}` });
+        return;
+      }
+      const def: LightDef = { slot, line: lineNo };
+      for (const [k, v] of Object.entries(a.args ?? {})) {
+        if (k === "color") {
+          if (typeof v !== "string" || !/^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(v)) {
+            issues.push({ line: lineNo, message: `light "color" must be a #rgb or #rrggbb color` });
+            continue;
+          }
+          def.color = v;
+        } else if (k === "az" || k === "el" || k === "int") {
+          if (typeof v !== "number" || !Number.isFinite(v)) {
+            issues.push({ line: lineNo, message: `light "${k}" must be a number` });
+            continue;
+          }
+          if (k === "az" || k === "el") {
+            if (k === "az" && (v < -360 || v > 360)) {
+              issues.push({ line: lineNo, message: `light "az" must be -360..360 degrees` });
+              continue;
+            }
+            if (k === "el" && (v < -90 || v > 90)) {
+              issues.push({ line: lineNo, message: `light "el" must be -90..90 degrees` });
+              continue;
+            }
+          } else if (v < 0 || v > 8) {
+            issues.push({ line: lineNo, message: `light "int" must be 0..8` });
+            continue;
+          }
+          if (k === "int") {
+            def.int = v;
+          } else {
+            (def as { az?: number; el?: number })[k] = v;
+          }
+        } else {
+          issues.push({
+            line: lineNo,
+            message: `unknown light option "${k}" (available: az, el, int, color)`,
+          });
+        }
+      }
+      lights.push(def);
       return;
     }
     if (kw === "part") {
@@ -517,7 +583,7 @@ export function parseSculpt(source: string): ParseResult {
     }
     issues.push({
       line: lineNo,
-      message: `unknown statement "${kw}" (expected part / scene / render / mat / pivot / parent)`,
+      message: `unknown statement "${kw}" (expected part / scene / render / light / mat / pivot / parent)`,
     });
   });
 
@@ -586,6 +652,7 @@ export function parseSculpt(source: string): ParseResult {
       version: 1,
       title,
       render,
+      lights,
       parts: parts.map((p) => ({
         name: p.name,
         expr: p.expr as ExprNode,

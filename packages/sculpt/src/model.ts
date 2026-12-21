@@ -61,6 +61,20 @@ export interface PartDef {
   line: number;
 }
 
+export type LightSlot = "key" | "fill" | "rim" | "ambient";
+
+export const LIGHT_SLOTS: readonly LightSlot[] = ["key", "fill", "rim", "ambient"];
+
+/** Definisi mentah dari baris `light <slot> ...` (nilai opsional per field). */
+export interface LightDef {
+  slot: LightSlot;
+  line: number;
+  az?: number;
+  el?: number;
+  int?: number;
+  color?: string;
+}
+
 export interface RenderOpts {
   w?: number;
   h?: number;
@@ -71,6 +85,8 @@ export interface RenderOpts {
   el?: number;
   /** margin framing (fraksi radius scene, default 0.10). */
   gap?: number;
+  /** D182: baris `light` dari source (diresolusi renderer terhadap kamera). */
+  lights?: LightDef[];
 }
 
 export interface SculptDoc {
@@ -78,11 +94,13 @@ export interface SculptDoc {
   version: 1;
   title?: string;
   render: RenderOpts;
+  lights: LightDef[];
   parts: PartDef[];
 }
 
-/** Keyword grammar yang DIRENCANAKAN fase berikutnya (informative error). */
-export const RESERVED_KEYWORDS = ["light", "anim", "tex", "uv", "bone", "skin"] as const;
+/** Keyword grammar yang DIRENCANAKAN fase berikutnya (informative error).
+ *  D182: `light` sudah hidup (slot key/fill/rim/ambient). */
+export const RESERVED_KEYWORDS = ["anim", "tex", "uv", "bone", "skin"] as const;
 
 export const PRIMITIVES = [
   "box",

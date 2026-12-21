@@ -2,9 +2,12 @@
 // supaya bisa dipakai dari subpath browser-safe "./web" (viewer web).
 import { type EvalResult, type PartResult } from "./eval.js";
 import { type Vec3 } from "./model.js";
+import { LIGHT_SLOTS, type LightDef } from "./model.js";
 
 export interface SceneFacts {
   title?: string;
+  /** D182: slot light yang dioverride dari source (kosong = default studio). */
+  lights: string[];
   parts: {
     name: string;
     parent?: string;
@@ -42,6 +45,7 @@ export function sceneFacts(res: EvalResult): SceneFacts {
     : null;
   return {
     title: res.title,
+    lights: LIGHT_SLOTS.filter((s) => (res.lights ?? []).some((l: LightDef) => l.slot === s)),
     parts: res.parts.map((p: PartResult) => ({
       name: p.name,
       parent: p.parent,

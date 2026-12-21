@@ -196,7 +196,8 @@ Belum batch sekarang; catat arsitektur supaya tidak salah pijak:
 | D176 | Bank skill 3D (DONE): port 12 skill craft Skills-main MIT (8 bundled Angelo + 4 recommended); kategori 3D | Sedang (selesai) |
 | D177 | Viewer FIX (DONE): bug mount canvas (viewer tak pernah dibuat sejak D174; probe e2e salah canvas) + bg gelap --color-canvas + e2e model-visible | Sedang (selesai) |
 | D180 | Sculpt: multi-select part + Attach to chat (DONE) — paritas D93/D139; ChatView dipecah (ComposerAttachChips) | Sedang (selesai) |
-| D181+ | Nolan: PLAN terpisah saat disanksi | - |
+| D182 | Sculpt direktif light (TIER 2 rung 1) - DONE: slot key/fill/rim/ambient, resolve render-time, viewer approx | Selesai |
+| D183+ | Kernel TIER 2 lanjut: rig ladder (anim keyframe), tex/uv, fillet | - |
 
 Urutan D172 dulu: mandiri, tanpa dep baru, langsung menjawab kebutuhan
 riset->pitching; 3D menyusul karena butuh keputusan dep three + engine

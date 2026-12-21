@@ -3237,3 +3237,53 @@ belum dijawab user), (B) kernel TIER 2 (light, tex/uv, rig ladder,
 fillet), (C) integrasi workflow (diff part di chat, viewer isolate/
 wireframe/ukur). Dokumen murni - tanpa perubahan kode; verifikasi
 klaim via file sumber yang dicantumkan.
+
+## D182 - Sculpt: direktif light (kernel TIER 2 rung 1)
+
+Sisa fitur studio F7 per FEATURES.md: lighting authoring (slot light),
+rig ladder, texture/uv. Batch ini rung PERTAMA tangga: pencahayaan
+scene bisa diatur dari source .sculpt, deterministik, mempengaruhi PNG
+kernel (ground truth) + viewer (approx three.js).
+
+1. Grammar `light <slot> az= el= int= color=` (slot key/fill/rim/
+   ambient, satu baris per slot, opsional per field). Field yang tak
+   ditulis = default studio D173: az/el KAMERA-RELATIF (key az+40/
+   el+32, fill az-60/el+6, rim az+180/el+55), warna/int default.
+   `light ambient` MENGGANTI ambient (top = color x int, bottom x 0.7).
+   Validasi: slot dikenal, duplikat slot ditolak, az -360..360,
+   el -90..90, int 0..8, color #rgb/#rrggbb. `light` dihapus dari
+   RESERVED_KEYWORDS (anim/tex/uv/bone/skin tetap reserved).
+2. Modul baru packages/sculpt/src/lights.ts: resolveLights(defs, camAz,
+   camEl) murni browser-safe; STUDIO_DEFAULTS diekspor. Resolusi
+   terjadi RENDER TIME (kamera bisa di-override per asset3d_render) -
+   EvalResult.lights membawa defs mentah. LightDef/LightSlot/LIGHT_
+   SLOTS di model.ts (arah import tunggal, tanpa siklus).
+3. render.ts: hardcoded 3-point diganti resolveLights; invariant
+   backward-compat: scene TANPA baris light = byte PNG identik D173
+   (default dipertahankan persis - test determinisme + formula).
+4. facts: SceneFacts.lights = slot yang dioverride; panel facts
+   menampilkan baris Lights (default: "studio default").
+5. Viewer (approx, bukan ground truth): setGlb(glb, facts, lights?) -
+   applyLights memetakan dir light (posisi = dir x 8, warna linear
+   setRGB LinearSRGB, int diskalakan relatif default studio) + rim
+   dibuat saat scene mendefinisikan light + hemi dari ambient.
+   bridge previewSculpt resolve ev.lights vs kamera default doc;
+   null bila scene tanpa light (tampilan studio viewer dipertahankan).
+6. Docs skill: sculpt-studio v1.2.0 (grammar light + tabel slot +
+   limits: light TIDAK diekspor ke glb; viewer approx, PNG ground
+   truth); PERSONA Angelo limits di-update.
+
+Test: kernel lights.test 15 (parse/validasi/resolve default persis
+formula kamera-relatif/ambient/determinisme hash/light mengubah
+output/az non-simetris); sculpt.test lama: reserved test ganti
+`anim` (light kini hidup). e2e D182 baru: scene light-lab (key
+hangat int=2.5 + ambient biru) - facts slot tampil + viewer render
+(probe). Trap test: box persegi + semua light kamera-relatif =
+rotasi rigid - az+180 identik byte; pakai sudut non-simetris. Trap
+e2e: getByText judul scene bentrok nama project (strict mode) -
+prefix nama project dibedakan.
+
+Verifikasi: turbo --force 21/21 (sculpt 41 + web 52 + core 664);
+web build rm .next; Biome 18 file clean; boundary web=89; e2e 14/14
+(sculpt 5 termasuk D182 baru, chat-slash, smoke, design-canvas,
+artifact-card).

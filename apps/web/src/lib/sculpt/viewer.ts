@@ -4,11 +4,13 @@
 // (logam butuh refleksi env agar tidak hitam), ground grid halus.
 // Invariant: scene dibangun dari GLB bytes hasil kernel browser
 // ("preview = export"), bukan geometri tiruan.
-import type { SceneFacts } from "@yuika/sculpt/web";
+import type { DirLight, ResolvedLights, SceneFacts } from "@yuika/sculpt/web";
 
 export interface SculptViewer {
-  /** Ganti aset: GLB bytes (dari kernel browser) → scene + auto-frame. */
-  setGlb(glb: Uint8Array, facts: SceneFacts): Promise<void>;
+  /** Ganti aset: GLB bytes (dari kernel browser) → scene + auto-frame.
+   *  D182: lights ter-resolusi kernel (slot yang dioverride source) —
+   *  null = tampilan studio default viewer. */
+  setGlb(glb: Uint8Array, facts: SceneFacts, lights?: ResolvedLights | null): Promise<void>;
   /** Kembalikan kamera ke framing default (tombol Recenter). */
   resetView(): void;
   /** Part terpilih saat ini (D180: multi-select viewer). */
@@ -83,6 +85,37 @@ export async function createSculptViewer(
   const fill = new THREE.DirectionalLight("#ffffff", 0.35);
   fill.position.set(-3, 2, -2);
   scene.add(fill);
+  // D182: rim hanya dibuat saat scene mendefinisikan light (default
+  // viewer studio tidak memakai rim — approx tampilan, bukan ground truth).
+  let rimLight: import("three").DirectionalLight | null = null;
+
+  // D182: terapkan light ter-resolusi kernel (approx — PNG tetap ground
+  // truth). Intensitas viewer diskalakan relatif default studio supaya
+  // tampilan tanpa perubahan int tetap serupa dengan sebelumnya.
+  function applyLights(L: ResolvedLights): void {
+    const setDir = (light: import("three").DirectionalLight, d: DirLight, baseI: number, defI: number): void => {
+      const dist = 8;
+      light.position.set(d.dir.x * dist, d.dir.y * dist, d.dir.z * dist);
+      light.color.setRGB(d.col.r, d.col.g, d.col.b, THREE.LinearSRGBColorSpace);
+      light.intensity = (baseI * d.i) / defI;
+    };
+    setDir(key, L.key, 1.1, 1.05);
+    setDir(fill, L.fill, 0.35, 0.4);
+    if (!rimLight) {
+      rimLight = new THREE.DirectionalLight("#ffffff", 0.5);
+      scene.add(rimLight);
+    }
+    setDir(rimLight, L.rim, 0.5, 0.55);
+    hemi.color.setRGB(L.ambient.top.r, L.ambient.top.g, L.ambient.top.b, THREE.LinearSRGBColorSpace);
+    hemi.groundColor.setRGB(
+      L.ambient.bottom.r,
+      L.ambient.bottom.g,
+      L.ambient.bottom.b,
+      THREE.LinearSRGBColorSpace,
+    );
+    hemi.intensity =
+      2.2 * Math.max(L.ambient.top.r, L.ambient.top.g, L.ambient.top.b);
+  }
 
   // Ground grid halus (konteks skala meter; bukan bagian ekspor). Warna
   // disesuaikan ke bg gelap D177 (garis abu gelap, bukan terang).
@@ -355,13 +388,16 @@ export async function createSculptViewer(
   }
 
   return {
-    async setGlb(glb, facts) {
+    async setGlb(glb, facts, lights) {
       const buf = glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer;
       const gltf = await new Promise<import("three").Group>((resolve, reject) => {
         new GLTFLoader().parse(buf, "", (g) => resolve(g.scene), (e) => reject(e));
       });
       disposeRoot();
       ctx.root = gltf;
+      // D182: light ter-resolusi kernel (slot dioverride source) → approx
+      // di viewer; tanpa baris light (null) tampilan studio default.
+      if (lights) applyLights(lights);
       // GLB kernel tidak menyimpan NORMAL (D173: POSITION+indices saja) →
       // hitung normal di sisi viewer (kosmetik; GLB tetap identik byte).
       gltf.traverse((o) => {
@@ -384,6 +420,7 @@ export async function createSculptViewer(
         const bmax = box.max;
         frame({
           parts: [],
+          lights: [],
           totalTris: 0,
           boundsMin: [bmin.x, bmin.y, bmin.z],
           boundsMax: [bmax.x, bmax.y, bmax.z],

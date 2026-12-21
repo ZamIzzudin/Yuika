@@ -180,6 +180,7 @@ export function registerSculptTools(): void {
           bg: args.bg ?? ev.render.bg,
           az: args.az ?? ev.render.az,
           el: args.el ?? ev.render.el,
+          lights: ev.lights,
         });
         const { glb, png } = stemOf(rel);
         await fs.promises.writeFile(safeProjectPath(ctx.workspacePath, png), rr.png);
