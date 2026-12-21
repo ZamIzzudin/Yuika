@@ -15,7 +15,8 @@ describe("joint statement (D196)", () => {
   it("parse: metadata lengkap + default (axis y, limits 0, pivot origin)", () => {
     const r = parseSculpt(SRC);
     expect(r.issues).toEqual([]);
-    const j = r.doc?.joints[0]!;
+    const joints = r.doc?.joints ?? [];
+    const j = joints[0]!;
     expect(j.id).toBe("neck");
     expect(j.parent).toBe("base");
     expect(j.child).toBe("head");
@@ -25,7 +26,7 @@ describe("joint statement (D196)", () => {
     // tanpa arg opsional: default axis y, limits [0,0], pivot [0,0,0]
     const r2 = parseSculpt("part a = box(1,1,1)\npart b = box(1,1,1)\njoint h parent=a child=b\n");
     expect(r2.issues).toEqual([]);
-    const j2 = r2.doc?.joints[0]!;
+    const j2 = (r2.doc?.joints ?? [])[0]!;
     expect(j2.axis).toBe("y");
     expect(j2.limitsDeg).toEqual([0, 0]);
     expect(j2.pivot).toEqual([0, 0, 0]);
