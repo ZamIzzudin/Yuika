@@ -1812,4 +1812,19 @@ vision-attach 1. Regression: turbo --force 7/7, e2e 45/45, build 44s,
 biome exit 0, boundary web=91 core=7. Trap: resolusi path upload
 relatif-workspace vs project root (kandidat wsRoot + fallback); flake
 tsx hot-reload mid-run.
+### Batch D185 - Angelo GUIT Batch 1A+1B + plan v1.1 (2026-12-23)
+
+Scope: import plan v1.1 (GUIT section 25-27) + implementasi Batch 1A
+(vocabulary relasi + classifier bukti deterministik) dan 1B (planner
+mesh-group + tabel kapabilitas kernel) + skill 3d-geometry-unity +
+wiring persona Angelo + fixture perencanaan Rathalos. File set: core
+src/unity/{types,classify,planner,index}.ts BARU; skill
+packages/skills/3d-geometry-unity/SKILL.md BARU; personas/yui-angelo/
+{skills.yaml, PERSONA.md}; core pretrain-roster.test; docs
+ANGELO-3D-ENHANCEMENT-PLAN.md (v1.1 87 KB + Appendix D baru),
+ANGELO-3D-SKILLS.md, LICENSE-AUDIT.md, PLAN-DIAGRAM-3D.md, TASKS,
+BATCHES, FEATURES. Test BARU: unity-classify 9 + unity-planner 9
+(fixture Rathalos + determinisme). Regression: turbo --force,
+biome, boundary (export core=7 tetap, unity internal), e2e chat-slash
+(popup diagram-maker pertama) + smoke + sculpt.
 

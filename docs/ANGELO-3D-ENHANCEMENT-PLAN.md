@@ -2026,36 +2026,510 @@ The geometry and export are valid. Minor details remain approximate.
 8. Do not treat a visual similarity score as proof of geometric correctness.
 9. Do not let a skill instruct the agent to use unavailable engine features.
 10. Do not break determinism or preview/export parity without an explicit, tested architecture decision.
+
+
 ---
 
-# Appendix D - Rekonsiliasi dengan state repo (D183, 22 Des 2026)
+# 25. Geometry Unity Intelligence (GUIT) - Unified Geometry vs. Separate Geometry
 
-Dokumen ini diimpor dari berkas user (v1.0, 21 Des 2026) sebagai roadmap
-resmi Angelo jalur reference-aware. Em dash dinormalisasi sesuai konvensi
-dokumen repo. Dibanding state repo saat import, ada delta:
+**Addendum version:** 1.1  
+**Priority:** Critical / foundational  
+**Applies to:** Reference analysis, geometry planning, source generation, Sculpt Kernel, validation, and refinement
 
-1. **`light` SUDAH diimplement (D182, commit da286ec ditarik sebelumnya)**.
-   Plan bagian 1.4/8.5 yang menyebut `light` sebagai reserved/future
-   kedaluwarsa: kernel kini punya direktif `light key/fill/rim/ambient`
-   dengan resolusi render-time, backward-compat byte PNG, viewer approx.
-   Reserved yang tersisa: `anim`, `tex`, `uv`, `bone`, `skin`.
-2. **Skills D183 dikurasi** (rule plan C.9: skill tidak boleh menyuruh agent
-   memakai fitur engine yang tidak ada): dihapus dari repo -
-   `3d-high-resolution-textures`, `light-a-threejs-workspace`,
-   `3d-sky-background`, `3d-ultra-realistic-water`,
-   `rig-modular-characters` (kelima-dua terakhir juga keluar dari
-   recommended Angelo). Bundled Angelo kini: diagram-maker, sculpt-studio,
-   4 skill material, control-camera-lenses, design-taste, unsplash. Susunan
-   skill baru usulan plan (3d-reference-analysis, 3d-geometry-planning,
-   dst.) = Batch 1/2 plan, menunggu sanction terpisah.
-3. **Batch 0 (recon) terlunasi**: baseline kernel/toolset/skill sudah
-   terdokumentasi di `docs/ANGELO-3D-SKILLS.md` (inventaris D181) +
-   ritual hijau turbo 21/21 per D182.
-4. Bukan bagian plan, batch D183 juga membawa: progress upload file
-   (Chat + Files) + limit 64 MB + format glb/gltf/sculpt - pain user
-   saat mengirim aset 3D besar ke sesi.
+## 25.1 Purpose
 
-Eksekusi berikutnya (Sprint pertama plan): tulis skill
-`3d-reference-analysis` + `3d-geometry-planning` +
-`3d-advanced-modeling`, pattern library 5-10 pola, builder + comparator
-minimal - menunggu sanction user.
+Angelo must not treat every visually identifiable body part as an independent geometric object. It must reason about the physical and visual construction of the subject before selecting geometry boundaries.
+
+The central question is not simply “How many parts can I identify?” but “Which regions should form one continuous surface, which regions should remain separate meshes, and which regions should only be logically separate while sharing a continuous final surface?”
+
+This capability is named **Geometry Unity Intelligence (GUIT)**. GUIT is a planning and validation system. It does not mean every asset must become one mesh. It determines the appropriate geometric representation for each region and records why.
+
+## 25.2 Important terminology
+
+Angelo must distinguish:
+
+1. **Semantic part** - a meaningful named region such as torso, neck, head, wing, eye, claw, or tail.
+2. **Construction part** - a region used as a convenient intermediate modeling unit.
+3. **Mesh object** - an independently stored/rendered geometry object.
+4. **Connected component** - a topologically connected region of a mesh.
+5. **Continuous surface** - a surface with no unintended visible or topological gap at a junction.
+6. **Watertight solid** - a closed volume without boundary holes, where required by the intended asset.
+7. **Material region** - an area that may have a different material while remaining part of the same mesh.
+8. **Logical hierarchy node** - a named part used for organization, selection, or future articulation; it does not automatically imply a separate mesh.
+
+These terms must not be used interchangeably. A creature can have many semantic parts, a small number of mesh objects, and one or more connected surface components.
+
+## 25.3 Core geometry relationship classes
+
+Every planned part must receive one primary relationship classification relative to its parent or neighboring parts.
+
+| Relationship | Meaning | Typical examples | Default construction intent |
+|---|---|---|---|
+| `UNIFIED_CONTINUOUS` | Anatomically continuous surface | torso-to-neck, shoulder-to-upper-arm, thigh-to-hip | Build as a continuous volume/surface |
+| `UNIFIED_REMESH_CANDIDATE` | Separate blockout volumes intended to fuse | overlapping muscle masses, neck and torso volumes | Fuse/remesh if supported |
+| `ATTACHED_SEPARATE` | Distinct object attached to another | horn, tooth, claw, armor plate | Separate geometry, intentional contact |
+| `INTERSECTING_SEPARATE` | Independent objects overlap by design | mechanical assemblies, layered armor | Keep separate; define overlap policy |
+| `EMBEDDED` | Part is partly or fully embedded | eye socket insert, embedded spike base | Separate object with controlled intersection or fused base |
+| `FLEXIBLE_SURFACE` | Thin sheet-like geometry | wing membrane, ear membrane | Dedicated surface strategy |
+| `OPEN_OR_SHELL` | Surface intentionally not a closed solid | cloth sheet, thin membrane | Open surface permitted if supported |
+| `INDEPENDENT` | No physical attachment | detached accessory, floating effect | Separate object |
+| `UNCERTAIN` | Evidence is insufficient | ambiguous hidden junction | Record alternatives; do not guess silently |
+
+The planner must not default every part to `ATTACHED_SEPARATE`.
+
+## 25.4 Geometry Unity decision model
+
+For each candidate junction between two regions, evaluate:
+
+- **Anatomical continuity:** Would these regions normally be one continuous body mass?
+- **Surface continuity:** Does the reference show uninterrupted skin, tissue, or material across the junction?
+- **Material continuity:** Is the same material apparently continuing across the boundary?
+- **Mechanical separability:** Is there a real joint, seam, hinge, connector, or assembly boundary?
+- **Silhouette continuity:** Does the junction need a smooth transition to preserve the outer contour?
+- **Functional separation:** Does the part need independent selection, movement, replacement, or material assignment?
+- **Topology requirement:** Does downstream use require a single connected surface or watertight solid?
+- **Kernel capability:** Can the current Sculpt Kernel represent the desired relationship reliably?
+
+### Decision rules
+
+1. If anatomical continuity and surface continuity are both high, prefer `UNIFIED_CONTINUOUS`.
+2. If separate blockout volumes represent one continuous tissue mass, use `UNIFIED_REMESH_CANDIDATE`.
+3. If there is a visible joint, seam, socket, hinge, or material boundary representing a real construction boundary, consider `ATTACHED_SEPARATE` or `INTERSECTING_SEPARATE`.
+4. If the feature is a hard protrusion emerging from a soft body, such as a tooth or horn, keep the protrusion separate when that improves construction and refinement, but ensure its base is embedded or fused convincingly.
+5. If a part is thin and sheet-like, do not model it as a thick primitive merely for convenience. Select `FLEXIBLE_SURFACE` and report if the current kernel cannot produce the required shape.
+6. If evidence is insufficient, record `UNCERTAIN` and alternatives.
+7. If a requested relationship cannot be represented by the current kernel, report a capability gap. Do not generate fake DSL directives.
+
+## 25.5 Proposed data contracts
+
+These are proposed TypeScript contracts, not existing runtime APIs. Validate names and repository conventions during Batch 0.
+
+```ts
+type GeometryRelationship =
+  | "UNIFIED_CONTINUOUS"
+  | "UNIFIED_REMESH_CANDIDATE"
+  | "ATTACHED_SEPARATE"
+  | "INTERSECTING_SEPARATE"
+  | "EMBEDDED"
+  | "FLEXIBLE_SURFACE"
+  | "OPEN_OR_SHELL"
+  | "INDEPENDENT"
+  | "UNCERTAIN";
+
+type GeometryRole =
+  | "PRIMARY_MASS"
+  | "SECONDARY_MASS"
+  | "PROTRUSION"
+  | "PLATE"
+  | "MEMBRANE"
+  | "JOINT"
+  | "DETAIL"
+  | "DECORATION";
+
+type GeometryBoundaryEvidence = {
+  anatomicalContinuity: number; // 0..1
+  surfaceContinuity: number;    // 0..1
+  materialContinuity: number;   // 0..1
+  mechanicalSeamEvidence: number; // 0..1
+  independentFunction: number;  // 0..1
+  silhouetteSensitivity: number; // 0..1
+  confidence: number;           // 0..1
+  notes: string[];
+};
+
+type GeometryNode = {
+  id: string;
+  semanticName: string;
+  role: GeometryRole;
+  parentId?: string;
+  relationship: GeometryRelationship;
+  connectedTo: string[];
+  materialRegionId?: string;
+  evidence: GeometryBoundaryEvidence;
+  constructionOrder: number;
+  refinementPriority: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
+  requiredCapabilities: string[];
+  unsupportedRequirements: string[];
+};
+
+type GeometryUnityPlan = {
+  subjectId: string;
+  nodes: GeometryNode[];
+  intendedMeshGroups: Array<{
+    id: string;
+    nodeIds: string[];
+    intendedConnectivity:
+      | "ONE_CONNECTED_SURFACE"
+      | "MULTIPLE_CONNECTED_COMPONENTS"
+      | "OPEN_SURFACE_ALLOWED"
+      | "NOT_APPLICABLE";
+    mergeStrategy:
+      | "DIRECT_CONSTRUCTION"
+      | "BOOLEAN_UNION"
+      | "VOXEL_REMESH"
+      | "SURFACE_BRIDGE"
+      | "KEEP_SEPARATE"
+      | "UNRESOLVED";
+    reason: string;
+    capabilityStatus: "SUPPORTED" | "PARTIAL" | "UNSUPPORTED";
+  }>;
+  unresolvedJunctions: Array<{
+    nodeA: string;
+    nodeB: string;
+    reason: string;
+    alternatives: string[];
+  }>;
+};
+```
+
+Do not make `VOXEL_REMESH`, `SURFACE_BRIDGE`, or any other proposed operation appear in production `.sculpt` source until the Sculpt Kernel implements and tests it.
+
+## 25.6 Hierarchical modeling without geometric fragmentation
+
+Angelo should plan models in three layers:
+
+### Layer A - Semantic anatomy / structure
+
+Contains meaningful named regions: torso, neck, skull, jaw, shoulder, upper arm, forearm, wing membrane, tail, etc. This layer exists for reasoning, selection, reporting, and refinement.
+
+### Layer B - Construction volumes and surfaces
+
+Contains temporary or final construction elements used to form the geometry. Multiple construction volumes may contribute to one final continuous body region.
+
+For example, a torso may be planned from ribcage mass, abdominal mass, shoulder mass, and hip mass. These can be separate blockout volumes initially, but the final intended body surface should not show visible primitive intersections.
+
+### Layer C - Final mesh groups
+
+Defines which geometry is exported together and which remains separate. Grouping must follow topology, material, functional, and downstream requirements.
+
+**Critical rule:** semantic separation does not automatically imply mesh separation. A `neck` and `torso` can remain separate named semantic nodes while being built into one continuous final surface.
+
+## 25.7 Example: Rathalos geometry unity plan
+
+The Rathalos reference should not be represented as 19 disconnected low-resolution primitives merely because 19 semantic parts can be named.
+
+| Region | Semantic parts | Intended relationship | Rationale |
+|---|---|---|---|
+| Main body | torso, chest, abdomen, pelvis | Unified continuous | Continuous organic body mass |
+| Neck transition | neck, throat, shoulder transition | Unified continuous | Smooth transition into torso and head |
+| Head mass | skull, cheek, brow, muzzle base | Unified continuous | One coherent head silhouette |
+| Jaw assembly | upper jaw, lower jaw | Separate articulated/attached | Mouth opening requires a distinct boundary |
+| Teeth | individual teeth | Attached separate or embedded | Hard protrusions emerging from jaw |
+| Eyes | eyeballs, iris/pupil details | Embedded | Distinct optical elements inside sockets |
+| Crest and horns | crest, horns, spikes | Attached separate or fused-base | Hard protrusions with distinct silhouette |
+| Main limbs | upper limb, forelimb, thigh, lower leg | Unified per anatomical chain where appropriate | Avoid pipe-like disconnected segments |
+| Claws | claws | Attached separate / embedded | Distinct hard tips |
+| Tail | tail base, middle, tip | Unified continuous | Long continuous tapering body form |
+| Back spikes | dorsal spikes | Attached separate / embedded | Distinct overlapping protrusions |
+| Wing skeleton | shoulder attachment, wing arms, digits | Separate structural elements with coherent attachment | Wing support structure |
+| Wing membrane | membrane panels | Flexible surface | Thin concave sheet between supports |
+
+This is a conceptual plan, not a claim that every listed element must be a separate exported mesh.
+
+### Important correction about polygon counts
+
+The reference image alone does not establish the exact polygon count of the reference model. Do not infer that it contains millions of polygons.
+
+A high-quality creature may use a dense sculpt mesh for close-up detail, a lower-density production mesh with normal/detail maps, separate meshes for teeth, eyes, claws and other features, and multiple LODs.
+
+For Angelo's first target, prioritize silhouette, anatomy, continuous transitions, and surface quality. Set polygon budgets based on object scale, curvature, screen-space detail, and kernel performance-not a universal “millions of polygons” target.
+
+## 25.8 Organic junction quality
+
+Every junction classified as unified or fused must be inspected for:
+
+- Visible seams.
+- Pinched or collapsed surfaces.
+- Unnatural bulges.
+- Abrupt cross-section changes.
+- Self-intersections.
+- Thin or zero-thickness regions.
+- Non-manifold edges where a closed manifold is required.
+- Normal discontinuities.
+- Silhouette breaks.
+- Unintended material discontinuities.
+
+A visually smooth shading result is not proof of a continuous mesh. The system must distinguish shading continuity from geometric/topological continuity.
+
+## 25.9 Merge strategy selection
+
+| Strategy | Appropriate when | Risks / requirements |
+|---|---|---|
+| Direct continuous construction | Source geometry can be generated as one coherent surface | Requires suitable surface/mesh construction support |
+| Boolean union | Volumes overlap and kernel can robustly union them | Boolean artifacts, thin features, non-manifold failures |
+| Voxel remesh | Organic masses need to fuse into a uniform surface | Requires remesh implementation; can erase small details |
+| Surface bridge | Two open boundaries need a connecting surface | Requires topology-aware bridge support |
+| Keep separate | Parts have real mechanical/material/functional boundaries | Junction must still look intentional |
+| Unresolved | Kernel or evidence is insufficient | Must block claims of completed unity |
+
+The current baseline Sculpt DSL supports Boolean operations but does not establish that robust voxel remeshing, surface bridging, or sculpt brushes exist. These must be implemented and tested before being used.
+
+## 25.10 Geometry Unity validation gates
+
+Add these gates to the quality pipeline:
+
+- **U1 - Relationship completeness:** every major semantic part has a relationship classification and evidence record.
+- **U2 - Boundary intent:** every major junction is explicitly classified.
+- **U3 - Capability feasibility:** every planned operation is supported or explicitly marked unsupported.
+- **U4 - Junction inspection:** all critical unified junctions are inspected in renders and, where possible, topology diagnostics.
+- **U5 - Export integrity:** exported geometry preserves intended mesh grouping and connectivity.
+- **U6 - Honest reporting:** distinguish visually connected appearance, geometrically fused surface, topologically connected mesh, and watertight/manifold solid.
+
+These are different claims and must not be conflated.
+
+## 25.11 New quality metrics
+
+| Metric | Meaning |
+|---|---|
+| `relationship_coverage` | Percentage of major parts with explicit relationship decisions |
+| `junction_coverage` | Percentage of important junctions inspected |
+| `unintended_seam_count` | Visible seams at intended continuous boundaries |
+| `unintended_intersection_count` | Unplanned intersections |
+| `connected_component_count` | Actual connected components, when measurable |
+| `intended_component_count` | Expected connected components from the plan |
+| `topology_validation_status` | PASS / PARTIAL / FAIL / NOT_AVAILABLE |
+| `unity_confidence` | Confidence in the relationship plan, not a substitute for topology validation |
+
+Do not score `connected_component_count` as “lower is always better.” A model with separate eyes, teeth, claws, and accessories may correctly contain multiple components.
+
+## 25.12 Implementation tasks
+
+### Batch 1A - Geometry relationship intelligence
+
+- [ ] Add relationship classifications.
+- [ ] Add evidence and confidence fields.
+- [ ] Define semantic-part versus mesh-group distinction.
+- [ ] Add relationship planning rules.
+- [ ] Add uncertain-junction handling.
+- [ ] Add unit tests for classification rules.
+- [ ] Add examples for organic, mechanical, and hybrid assets.
+
+**Acceptance:** every major part receives an explicit relationship decision; ambiguous decisions are surfaced rather than hidden.
+
+### Batch 1B - Geometry unity planner
+
+- [ ] Build a semantic part graph.
+- [ ] Build a junction graph.
+- [ ] Group nodes into intended mesh groups.
+- [ ] Select feasible merge strategies.
+- [ ] Check kernel capability compatibility.
+- [ ] Produce a human-readable unity report.
+- [ ] Add deterministic planning tests.
+
+**Acceptance:** the same validated manifest and planner version produce the same geometry unity plan.
+
+### Batch 4A - Topology and junction diagnostics
+
+- [ ] Determine which topology diagnostics are available from current kernel outputs.
+- [ ] Add connected-component reporting where supported.
+- [ ] Add manifold/watertight checks where supported.
+- [ ] Add seam and intersection diagnostics where measurable.
+- [ ] Add junction-focused test fixtures.
+- [ ] Distinguish unavailable metrics from passing metrics.
+
+**Acceptance:** no topology metric is fabricated; unsupported diagnostics return `NOT_AVAILABLE`.
+
+### Batch 6E - Organic surface operations
+
+This is a kernel capability project, not an instruction-only change.
+
+- [ ] Evaluate robust remeshing architecture.
+- [ ] Design voxel remesh parameters and limits.
+- [ ] Define preservation rules for thin structures.
+- [ ] Evaluate smooth and relax operations.
+- [ ] Evaluate surface bridge / skinning operations.
+- [ ] Define mesh density and memory budgets.
+- [ ] Add deterministic geometry tests.
+- [ ] Add preview/export parity tests.
+- [ ] Add failure diagnostics for degenerate and self-intersecting geometry.
+
+**Acceptance:** organic fusion operations are only marked supported after parser/API, evaluator, exporter, renderer, and regression tests all pass.
+
+## 25.13 New skill: `3d-geometry-unity`
+
+**Purpose:** Teach Angelo to choose between unified and separate geometry correctly.
+
+Required skill sections:
+1. Semantic decomposition versus mesh decomposition.
+2. Organic anatomy and continuous body masses.
+3. Mechanical assembly boundaries.
+4. Attached, embedded, and intersecting geometry.
+5. Thin surfaces and membranes.
+6. Boolean and remesh strategy selection.
+7. Junction inspection.
+8. Topology claims and limitations.
+9. Polygon density allocation.
+10. Worked examples: creature, humanoid, machine, furniture, and hard-surface prop.
+
+Skill rules:
+- Never equate “many named parts” with “many final meshes.”
+- Never equate “one object” with “one connected component.”
+- Never claim remeshing or sculpting tools exist unless runtime support is verified.
+- Never use high polygon count as a substitute for good proportions or topology.
+- Preserve separate geometry where it has a real functional or visual reason.
+- Prioritize coherent silhouette and continuous organic transitions.
+
+## 25.14 New persona decision policy
+
+Before generating `.sculpt`, Angelo must answer internally and record in the plan:
+
+1. What is the subject's primary mass?
+2. Which regions are continuous anatomy?
+3. Which boundaries are real joints or seams?
+4. Which elements are protrusions or embedded details?
+5. Which surfaces are thin membranes or shells?
+6. Which parts need independent selection or material assignment?
+7. Which desired operations does the current kernel actually support?
+8. What topology claims can be validated after export?
+
+If the answer to questions 2-4 is unclear, Angelo must perform additional reference analysis or mark the junction uncertain. It must not default to primitive-per-part construction.
+
+## 25.15 Rathalos acceptance test
+
+Create a dedicated regression fixture based on the supplied Rathalos reference pair.
+
+Evaluate:
+- Horizontal flight pose and overall line of action.
+- Head-to-neck-to-torso continuity.
+- Torso and hip mass proportions.
+- Tail taper and curvature.
+- Wing span, arm structure, and membrane shape.
+- Limb anatomy and claw placement.
+- Dorsal spike placement.
+- Surface detail distribution.
+- Intended unified and separate geometry relationships.
+- Multi-view consistency where reference views permit it.
+
+Compare the old primitive-assembly approach with the new geometry-unity plan. Do not require an exact polygon count copied from the reference image.
+
+**Minimum acceptance criteria:**
+- Major organic transitions are classified as unified.
+- Torso, neck, and head are not automatically emitted as disconnected primitive-like pieces.
+- Jaw, eyes, teeth, horns, claws, and membrane structures receive explicit relationship decisions.
+- Unsupported remesh/surface operations are reported as capability gaps.
+- The final report distinguishes visual continuity from actual topological connectivity.
+- The model is not marked realistic solely because its triangle count increased.
+
+---
+
+# 26. Polygon Density and Detail Budgeting
+
+## 26.1 Principle
+
+Polygon count is a resource budget, not a quality score.
+
+Angelo must allocate geometry according to silhouette contribution, curvature complexity, camera distance, feature size in screen space, deformation requirements, surface-detail requirements, and kernel performance.
+
+## 26.2 Detail tiers
+
+| Tier | Purpose | Typical regions |
+|---|---|---|
+| Primary | Defines silhouette and mass | torso, skull, wings, tail |
+| Secondary | Defines anatomy and large forms | muscles, jaw, wing supports, armor masses |
+| Tertiary | Defines recognizable surface features | scales, spikes, creases, claws |
+| Micro | Close-up detail only | tiny scale edges, pores, scratches |
+
+Do not add micro detail before primary and secondary forms pass validation.
+
+## 26.3 Density policy
+
+- Use lower density for broad, simple, low-curvature areas.
+- Increase density where silhouette curvature or small features require it.
+- Preserve thin structures such as wing membranes and spikes.
+- Avoid uniform subdivision of the entire asset when only selected regions need additional detail.
+- Record triangle count alongside quality metrics, never as a standalone quality verdict.
+- If the kernel cannot support adaptive density, report the limitation and use the best supported deterministic tessellation strategy.
+
+## 26.4 Performance safeguards
+
+Add configurable project budgets for maximum source complexity, generated triangles, memory use where measurable, evaluation time, and refinement iterations.
+
+When a budget is exceeded, Angelo must identify expensive regions and propose targeted simplification rather than blindly reducing the entire model's resolution.
+
+---
+
+# 27. Updated Implementation Priority
+
+The new dependency order is:
+
+1. **Batch 0:** repository reconnaissance and kernel capability verification.
+2. **Batch 1A:** relationship vocabulary and evidence model.
+3. **Batch 1B:** Geometry Unity Planner and semantic/junction graphs.
+4. **Batch 2:** reference manifest integration with relationship evidence.
+5. **Batch 3:** source builder that respects intended mesh groups and supported operations.
+6. **Batch 4A:** topology and junction diagnostics.
+7. **Batch 4:** general kernel reliability.
+8. **Batch 5:** multi-view comparison including junction and silhouette checks.
+9. **Batch 6E:** organic surface operations, only after technical design and feasibility review.
+10. **Batch 6:** remaining surface/rendering upgrades.
+11. **Batch 7:** autonomous refinement and delivery.
+
+Do not implement remeshing before Batch 0 confirms the current mesh representation and kernel architecture. Do not let the planner emit unsupported operations while kernel work is pending.
+
+## 27.1 First sprint recommendation
+
+The first sprint should not attempt to implement a million-polygon sculpting engine.
+
+Instead, deliver:
+- A semantic part graph.
+- A junction relationship classifier.
+- A mesh-group planner.
+- A capability-aware merge strategy selector.
+- A Rathalos planning fixture.
+- A report that exposes why each region is unified or separate.
+
+This gives Angelo the reasoning foundation needed to use future geometry operations correctly.
+
+## 27.2 Updated Definition of Done
+
+Angelo Reference-to-3D V1 is not complete until it can:
+- Interpret a reference as a coherent object rather than a list of primitives.
+- Separate semantic parts from final mesh groups.
+- Identify continuous organic regions.
+- Identify legitimate independent geometry.
+- Plan junctions and merge strategies explicitly.
+- Respect actual Sculpt Kernel capabilities.
+- Validate visible continuity and topology separately.
+- Allocate geometry density according to visual need.
+- Compare the model with references and refine the largest structural errors first.
+- Explain remaining limitations honestly.
+
+**Final principle:** Angelo must model the subject as a coherent three-dimensional structure. It must not merely assemble objects that happen to resemble the subject from one camera angle.
+
+# Appendix D - Rekonsiliasi status repo (D185, 2026-12-23)
+
+Dokumen ini versi 1.1 (v1.0 + addendum section 25-27). Bagian v1.0 yang
+menyatakan kapabilitas masa depan kini sebagian sudah terlunasi di repo;
+baca daftar ini sebelum menganggap sesuatu belum ada:
+
+1. `light` (section 1.4 "unsupported" + roadmap P1 lighting): SUDAH
+   jalan sejak D182 - direktif `light <slot> az= el= int= color=`
+   (key/fill/rim/ambient top+bottom), deterministik, render-time only
+   (tidak diekspor ke GLB). Section 8.5 "fixed three-point setup" sudah
+   kedaluwarsa.
+2. Input vision (section 13.3 "add a supported image-ingestion path"):
+   SUDAH jalan sejak D184 - lampiran gambar chat menjadi blok image nyata
+   sampai provider (image_url / image / inline_data), turn ber-gambar
+   dirutekan ke model vision terpisah (provider config sendiri via env
+   YUI_VISION_* + Settings UI). Angelo kini melihat piksel referensi.
+3. Kurasi skill (section 1.5 skill yang melampaui kernel): D183 menghapus
+   3d-high-resolution-textures, light-a-threejs-workspace,
+   3d-sky-background, 3d-ultra-realistic-water, rig-modular-characters
+   (rig-modular-characters kandidat re-add saat tangga anim jadi).
+4. Upload referensi: D183 - 64 MB, format dokumen + gambar + 3D
+   (glb/gltf/sculpt) first-class, progress UI Chat + Files.
+5. GUIT (section 25): Batch 1A + 1B TERLUNASI di D185 - modul
+   packages/core/src/unity/ (types + classifier relasi deterministik +
+   planner mesh-group dengan tabel kapabilitas kernel: boolean
+   union/direct/keep-separate SUPPORTED; voxel remesh / surface bridge
+   UNSUPPORTED) + fixture perencanaan Rathalos (test) + skill
+   `3d-geometry-unity` ter-bundle Angelo + kebijakan persona.
+   Batch 4A (diagnostik topologi kernel) dan 6E (operasi permukaan
+   organik) masih roadmap kernel.
+6. Masih reserved/belum ada di kernel: `anim`, `tex`, `uv`, `bone`,
+   `skin` (plus usulan `bevel`/`smooth`/`subdivide`). Tangga rig
+   (keyframe anim) = rung F7 berikutnya; urutan prioritas diadopsi dari
+   section 27 (0 -> 1A -> 1B -> 2 -> 3 -> 4A -> 4 -> 5 -> 6E -> 6 -> 7).
+7. Model vision lokal (pengembangan): openai-compat endpoint user,
+   model glm-5.3-flash - kredensial hanya di .env lokal, tidak
+   di-commit.

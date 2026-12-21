@@ -198,7 +198,9 @@ Belum batch sekarang; catat arsitektur supaya tidak salah pijak:
 | D180 | Sculpt: multi-select part + Attach to chat (DONE) — paritas D93/D139; ChatView dipecah (ComposerAttachChips) | Sedang (selesai) |
 | D182 | Sculpt direktif light (TIER 2 rung 1) - DONE: slot key/fill/rim/ambient, resolve render-time, viewer approx | Selesai |
 | D183 | Upload progress (Chat+Files) + 64 MB + glb/gltf/sculpt; kurasi skill Angelo (5 dihapus); plan reference-3D diimpor (docs/ANGELO-3D-ENHANCEMENT-PLAN.md + Appendix D) | Selesai |
-| D184+ | Kernel TIER 2 lanjut: rig ladder (anim keyframe), tex/uv, fillet; Sprint plan reference-aware (skill 3d-reference-analysis dst.) | - |
+| D184 | Vision attach: blok gambar chat ke provider + routing model vision terpisah (env YUI_VISION_*, Settings UI) - input reference-aware Angelo jalan | Selesai |
+| D185 | Angelo GUIT Batch 1A+1B (plan v1.1): modul unity core + skill 3d-geometry-unity + persona; plan v1.1 diimpor (section 25-27) | Selesai |
+| D186+ | Kernel TIER 2 lanjut: rig ladder (anim keyframe), tex/uv, fillet; Batch 2 manifest referensi (skill 3d-reference-analysis, 3d-image-reconstruction) | - |
 
 Urutan D172 dulu: mandiri, tanpa dep baru, langsung menjawab kebutuhan
 riset->pitching; 3D menyusul karena butuh keputusan dep three + engine

@@ -3403,4 +3403,70 @@ Verifikasi: tsc core/api/web/contracts clean; turbo --force
 sculpt 41, contracts 38, crypto 45); e2e 45/45 (8.2m) incl
 vision-attach; build web fresh 44s; biome exit 0 (warning
 heuristic baseline); boundary 9 besar, web=91, core=7.
+## D185 - Angelo GUIT: Batch 1A+1B (plan v1.1) + import plan v1.1
+
+Permintaan user: fokus mengembangkan kemampuan Angelo; plan v1.1
+(D:\download\ANGELO-3D-ENHANCEMENT-PLAN-v1.1.md) = enhancement resmi.
+v1.1 = v1.0 + section 25 (GUIT - Geometry Unity Intelligence), 26
+(polygon density budgeting), 27 (urutan prioritas baru 0 -> 1A -> 1B ->
+2 -> 3 -> 4A -> 4 -> 5 -> 6E -> 6 -> 7).
+
+1. Import plan v1.1 ke docs/ANGELO-3D-ENHANCEMENT-PLAN.md (87 KB,
+   em/en dash dinormalisasi 54+3, Appendix D ditulis ulang versi D185:
+   light DONE D182, input vision DONE D184, kurasi skill DONE D183,
+   upload 64 MB DONE D183, GUIT 1A+1B DONE batch ini, reserved anim/
+   tex/uv/bone/skin tetap; model vision lokal glm-5.3-flash openai-compat,
+   kredensial hanya .env lokal).
+2. Core BARU packages/core/src/unity/ (internal, belum masuk package
+   exports supaya bundel web tak berubah; boundary export core=7 tetap):
+   - types.ts: GeometryRelationship (9 kelas plan 25.3), GeometryRole,
+     GeometryBoundaryEvidence (7 sinyal 0..1 + confidence), GeometryNode,
+     MeshGroup, GeometryUnityPlan, metrik (relationshipCoverage,
+     intendedComponentCount, topologyValidationStatus NOT_AVAILABLE).
+   - classify.ts: classifyJunction(evidence, hints) deterministik
+     (aturan plan 25.4 berurutan; hint struktural menang: thinSheet/
+     intentionallyOpen/detached/overlapByDesign; confidence < 0.35 ->
+     UNCERTAIN dengan ALTERNATIF TERCATAT - ambigu ditampilkan, bukan
+     disembunyikan; normalizeEvidence clamp 0..1, NaN -> 0).
+   - planner.ts: planGeometryUnity(subjectId, nodes) - union-find node
+     UNIFIED_* terhubung -> satu grup mesh (BOOLEAN_UNION multi-node /
+     DIRECT_CONSTRUCTION tunggal; relasi lain KEEP_SEPARATE sendiri);
+     KERNEL_MERGE_CAPABILITIES: boolean union/direct/keep-separate
+     SUPPORTED, voxel remesh/surface bridge UNSUPPORTED (capability gap
+     jujur); FLEXIBLE_SURFACE/OPEN_OR_SHELL PARTIAL; referensi tak
+     dikenal -> unresolved junction (bukan crash); id duplikat -> error;
+     laporan English memisahkan kontinuitas VISUAL vs konektivitas
+     TOPOLOGIS + topology NOT_AVAILABLE.
+3. Test BARU 18: unity-classify 9 (organik/mechanis/overlap/protrusi/
+   hint/bukti kurang/fallback/independent/clamp) + unity-planner 9
+   (fixture perencanaan RATHALOS plan 25.7: rantai organik torso-chest-
+   abdomen-pelvis-neck-skull-lengan-ekor SATU grup BOOLEAN_UNION, jaw/
+   teeth/eye/crest/claw/spike/wing KEEP_SEPARATE, membrane PARTIAL
+   OPEN_SURFACE_ALLOWED, laporan jujur; remesh -> UNSUPPORTED; UNCERTAIN
+   -> UNRESOLVED + unresolved junction; determinisme JSON identik untuk
+   input acak).
+4. Skill BARU packages/skills/3d-geometry-unity/SKILL.md v1.0.0
+   (self-authored, MIT, 10 section plan 25.13: semantic vs mesh
+   decomposition, organik, batas mekanis, embedded, membrane, tabel
+   strategi merge + status kernel, inspeksi junction, klaim topologi
+   4 lapis, anggaran densitas 4 tier, micro-example; kebijakan 8
+   pertanyaan sebelum menulis source).
+5. Wiring Angelo: skills.yaml bundled 9 -> 10 (diagram-maker tetap
+   PERTAMA, 3d-geometry-unity setelah sculpt-studio); pretrain-roster
+   BIND angelo += 3d-geometry-unity; PERSONA.md +2 section (Reading
+   image references: vision turn, klasifikasi view, disiplin bukti
+   observed/inferred/user-specified, profil stylized/realistic;
+   Geometry unity before primitives: larangan default primitive-per-
+   part, fusi/attach/embed/membrane, anggaran triangle by siluet).
+   ANGELO-3D-SKILLS.md section 5 + baris; LICENSE-AUDIT catatan
+   self-authored D185.
+
+Trap D185: backtick di template literal .cjs (PERSONA text memuat
+'3d-geometry-unity') - SyntaxError; tulis tanpa backtick/ganti string
+concat. Trap lama aktif: heredoc nested quotes, CRLF join \r\n,
+vitest reporter default.
+
+Verifikasi: unity 18/18; pretrain-roster 2/2 (bundled 10 termasuk
+skill baru, no em dash test lolos); turbo/biome/boundary/e2e lihat
+BATCHES.
 

@@ -157,3 +157,9 @@ P0-INF-1, keduanya MIT, tidak mengubah kesimpulan)._
   engine yang tidak dimiliki kernel; plan Angelo rule: jangan biarkan
   skill menyuruh agent memakai fitur engine yang tak ada). Asal:
   https://github.com/mengto/agent-skills (Skills-main).
+## Catatan konten baru (D185, 2026-12-23)- Skill `3d-geometry-unity` (packages/skills/3d-geometry-unity/):
+  SELF-AUTHORED Yuika Team, MIT, bersih dari port bank - ditulis dari
+  plan v1.1 milik user (section 25 GUIT). Tidak membawa kode/aset
+  eksternal.
+- Modul `packages/core/src/unity/` (types/classify/planner): kode
+  original Yuika.

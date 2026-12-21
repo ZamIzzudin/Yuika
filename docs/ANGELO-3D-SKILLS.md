@@ -105,6 +105,13 @@ misinya memang butuh.
 
 ## 5. Skill pendukung non-craft dalam bundle
 
+- `3d-geometry-unity` (GUIT, BARU D185, self-authored dari plan v1.1
+  section 25, bukan port bank): disiplin menyatukan vs memisahkan
+  geometri sebelum menulis source - bagian semantik != mesh final;
+  vocabulary relasi (unified continuous / remesh candidate / attached /
+  intersecting / embedded / flexible surface / open shell / independent /
+  uncertain), tabel kapabilitas merge kernel, anggaran densitas poligon
+  berdasarkan kontribusi siluet. Pendamping kerja sculpt-studio.
 - `diagram-maker` (bundled pertama, konvensi D172, wajib): diagram `.diagram.json`
 - `design-taste` (kategori design): penilaian visual umum, dipakai saat
   menimbang proporsi/warna dengan Picasso

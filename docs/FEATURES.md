@@ -184,6 +184,12 @@ provider (image_url / image / inline_data), turn ber-gambar
 dirutekan ke model vision dengan provider config sendiri
 (Settings > Provider, bagian "Vision model"; env YUI_VISION_*,
 swap panas) - `e2e/vision-attach.spec.ts`.
+D185: Angelo GUIT - skill 3d-geometry-unity + modul unity core
+(classifier relasi batas + planner mesh-group + tabel kapabilitas
+kernel jujur: voxel remesh/surface bridge UNSUPPORTED) + fixture
+perencanaan Rathalos; persona Angelo kini baca referensi gambar
+(vision turn) dan dilarang default primitive-per-part (bagian
+semantik != mesh final) - plan v1.1 section 25-27 diimpor.
 D93: klik kanan shape → "Attach to chat" — komponen desain jadi
 context chat (chip + snapshot JSON, bisa dirujuk/diubah persona).
 D94: delete project bersih total (design files, browser_visits,
