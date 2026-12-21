@@ -162,6 +162,9 @@ junction bbox-level, checklist delivery.
   D196: + joint graph metadata (manifest joints pivot relatif; node
   GLB bernama + extras; struktur saja, tanpa deform; skinning tetap
   reserved).
+  D197: + chamfer terbatas `bevel w` (statement blok part, pasca
+  boolean; box 12 tepi / cyl 2 rim; eligibility ketat + warning
+  jujur). TIER 2 lengkap: UV + joint + bevel.
 - `3d-geometry-unity` (GUIT, BARU D185, self-authored dari plan v1.1
   section 25, bukan port bank): disiplin menyatukan vs memisahkan
   geometri sebelum menulis source - bagian semantik != mesh final;

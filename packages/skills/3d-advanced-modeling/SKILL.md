@@ -100,8 +100,16 @@ skill, not a compromise.
 
 ## 10. Unsupported operations and safe alternatives
 
-- bevel / fillet: subtract a wedge cut or stack progressively smaller
-  panels; a small negative union approximates a chamfer.
+- bevel / chamfer: a part-block statement `bevel 0.05` (placed after
+  the part's booleans, like mat) chamfers all twelve edges of an
+  axis-aligned box at 45 degrees, or both rims of a round cylinder,
+  with deterministic boolean wedges. Scope is honest and narrow: it
+  applies only to a single box or cylinder term (move, scale, mirror,
+  on keep it bevelable; rot and boolean composites do not) and the
+  width must stay under half the smallest dimension. Anything else
+  emits a warning and leaves the part unbeveled - read the warnings.
+  Full round fillets remain unsupported: approximate them by stacking
+  progressively smaller panels or subtracting wedge cuts.
 - smooth shading / subdivision: more segments on cyl and sphere (up to
   256); revolve with more profile points.
 - textures / UVs: every exported GLB now carries TEXCOORD_0 planar

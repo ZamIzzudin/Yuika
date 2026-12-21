@@ -4187,3 +4187,51 @@ joints ditempatkan SETELAH partIds terkumpul (TDZ bila sebelum).
 Ritual: core 127 file / 817 test; sculpt 5 file / 69 test; turbo
 typecheck 7/7; biome 0 error (4 infos pre-existing); boundary
 9/web=91/core=7.
+## D197 - TIER 2 item 3 (terakhir): chamfer terbatas via wedge boolean
+
+Opsi B versi TERBATAS dari design review: statement blok part
+`bevel w` SETELAH boolean part selesai (deviasi sadar dari notasi
+`.bevel()` di dokumen review: op postfix pada TERM akan digilas
+union pasca-bevel - justru keluhan yang ditolak review; statement
+blok menjamin posisi pasca-boolean). Chamfer 45 derajat, profil
+bulat penuh (round) tetap ditunda.
+
+1. Kernel sculpt:
+   - parse.ts: statement `bevel 0.05` (atau bevel w=..) di blok part;
+     validasi: wajib setelah part, satu bevel per part, w positif.
+   - eval.ts applyBevel (SETELAH evalExpr):
+     * eligibilitas DARI EKSPRESI (deterministik, bukan heuristik
+       volume): term tunggal, head prim box/cyl, ops hanya
+       move/scale/mirror/on (rot/repeat = tolak); boolean composite
+       = tolak; cyl anisotropic (W != D > 2%) = tolak.
+     * box: subtract 12 wedge prisma - penampang wajik sisi
+       2*sqrt(2)*w diputar 45° di sekitar sumbu tepi, pusat di
+       (tepi + w/2 ke arah eksterior); face wajik yang menghadap
+       solid jatuh TEPAT di bidang chamfer (offset w dari tepi).
+       Terukur: box(1,1,1) bevel 0.1 -> volume 0.946 EKSAK, tris
+       60, bbox TIDAK berubah (face interior utuh), genus 0.
+     * cyl: subtract 2 cincin revolve segitiga (kaki w di rim
+       atas+bawah); terukur r=0.5 h=1 seg=32 w=0.05 -> removed
+       0.0073 (~98% teori lingkaran; silinder poligon).
+     * tidak eligibel -> WARNING English (solid utuh, tidak rusak),
+       5 kasus: boolean composite, silinder eliptik, rot, w kebesaran,
+       prim bukan box/cyl.
+2. Test bevel.test.ts 7: box eksak (volume/tris/bbox/genus), cyl
+   KEDUA rim (trap winding), move/scale tetap eksak, 5 warning
+   jujur, 4 parse error, determinisme byte (positions + GLB),
+   buildSculpt penuh. Sculpt 76 test (+7); core 817 tetap.
+3. Skill 3d-advanced-modeling section 10: baris bevel lama
+   (safe-alternative) diganti kontrak nyata + batas jujur.
+
+Trap D197: (ea) winding segitiga ring WAJIB CCW - urutan CW membuat
+CrossSection kosong/terbalik dan subtract jadi NO-OP SENYAP (probe:
+rim atas tak terpotong, volume turun separuh teori, TANPA error;
+fix: reorder vertex top ring); (eb) wajib bangun eligibility dari
+struktur ekspresi (term/ops), bukan heuristik volume-bbox - bentuk
+aneh bisa kebetulan memenuhi heuristik; (ec) cube manifold maps
+[x, z(our), y(our)] - wedge dims harus ditukar sumbu y/z saat
+membuat cube mentah.
+
+Ritual: core 127 file / 817 test; sculpt 6 file / 76 test; turbo
+typecheck 7/7; biome 0; boundary 9/web=91/core=7. Probe: 12-wedge
+box exact 0.946; ring ganda 0.0073; 5 path warning; determinisme.

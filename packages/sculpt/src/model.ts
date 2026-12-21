@@ -58,6 +58,10 @@ export interface PartDef {
   mat?: MatAttr;
   pivot?: Vec3;
   parent?: string;
+  /** D197 (TIER 2 item 3): chamfer 45 derajat terbatas pada part yang
+   *  hasil akhirnya box/cyl axis-aligned (statement blok part,
+   *  SETELAH boolean selesai - wedges subtract deterministik). */
+  bevel?: { w: number; line: number };
   line: number;
 }
 

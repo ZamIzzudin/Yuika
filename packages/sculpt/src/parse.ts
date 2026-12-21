@@ -9,6 +9,8 @@
 //     mat color="#cfd4da" metal=0.7 rough=0.3 emissive="#000000" alpha=1 name="steel"
 //     pivot 0 0.6 0                            (atau x=.. y=.. z=..)
 //     parent otherPart | none
+//     bevel 0.05                              (D197: chamfer 45° semua
+//         tepi, box/cyl axis-aligned saja, SETELAH boolean part)
 //   joint ID parent=part child=part [axis=x|y|z] [min=deg] [max=deg]
 //         [x=.. y=.. z=..]                      (D196: metadata rig;
 //         TANPA efek geometri — diekspor sebagai node GLB + extras)
@@ -329,6 +331,7 @@ export function parseSculpt(source: string): ParseResult {
     mat?: MatAttr;
     pivot?: Vec3;
     parent?: string;
+    bevel?: { w: number; line: number };
   }[] = [];
   const lights: LightDef[] = [];
   const joints: import("./model.js").JointDef[] = [];
@@ -581,6 +584,36 @@ export function parseSculpt(source: string): ParseResult {
       current.parent = p.value;
       return;
     }
+    if (kw === "bevel") {
+      // D197: `bevel 0.05` (atau bevel w=0.05) — statement blok part,
+      // SETELAH boolean part selesai (design review TIER 2 item 3:
+      // chamfer terbatas box/cyl axis-aligned; profil bulat ditunda).
+      if (!current) {
+        issues.push({ line: lineNo, message: `"bevel" appears before any "part" statement` });
+        return;
+      }
+      if (current.bevel !== undefined) {
+        issues.push({ line: lineNo, message: `part "${current.name}" already has a bevel; only one bevel per part is allowed` });
+        return;
+      }
+      const pb = parseBareArgs(st, lineNo);
+      if (pb.error) {
+        issues.push({ line: lineNo, message: `bevel: ${pb.error}` });
+        return;
+      }
+      const args = pb.args ?? {};
+      const w = numArg(args, "w", 0, 0);
+      if (typeof w === "object") {
+        issues.push({ line: lineNo, message: `bevel: ${w.error}` });
+        return;
+      }
+      if (w <= 0) {
+        issues.push({ line: lineNo, message: "bevel needs a positive width, e.g. bevel 0.02" });
+        return;
+      }
+      current.bevel = { w, line: lineNo };
+      return;
+    }
     if (kw === "joint") {
       // D196: joint <id> parent=<part> child=<part> [axis=x|y|z]
       // [min=<deg>] [max=<deg>] [x=.. y=.. z=..] — metadata rig.
@@ -760,6 +793,7 @@ export function parseSculpt(source: string): ParseResult {
         mat: p.mat,
         pivot: p.pivot,
         parent: p.parent,
+        bevel: p.bevel,
         line: p.line,
       })),
       joints,

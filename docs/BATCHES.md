@@ -1983,3 +1983,12 @@ meter + emisi statement, GLB mengekspor node joint bernama + extras
 dengan hierarki parent->joint->child (semua node identitas).
 Test 11 baru (6 sculpt + 5 core). Skinning (anim/bone/skin) tetap
 reserved - "joint structure export only".
+
+### Batch D197 - TIER 2 item 3: chamfer terbatas bevel (2026-12-23)
+
+Statement blok part `bevel w` (setelah boolean): box = 12 wedge
+prisma subtract (penampang wajik 45°, bidang chamfer eksak offset w);
+cyl = 2 cincin revolve segitiga di rim. Eligibilitas dari struktur
+ekspresi (term tunggal box/cyl; move/scale/mirror/on saja). Warning
+jujur saat tidak eligibel. Trap: winding ring CCW (CW = subtract
+senyap no-op). TIER 2 LENGKAP: UV + joint + bevel semua hidup.

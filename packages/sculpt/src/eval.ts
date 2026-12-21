@@ -417,6 +417,134 @@ function evalExpr(raw: RawModule, expr: ExprNode, built: Map<string, Solid>, par
   return acc;
 }
 
+// ---- D197 (TIER 2 item 3): chamfer terbatas via wedge boolean ----
+
+/** Op yang menjaga box/cyl tetap axis-aligned (rot/repeat = tidak). */
+const BEVEL_SAFE_OPS = new Set(["move", "scale", "mirror", "on"]);
+
+/** Bangun wedge prisma berpenampang wajik (square diputar 45°) di pusat
+ *  `center`, panjang sepanjang `axis`. Semua transform deterministik. */
+function wedgeSolid(raw: RawModule, axis: "x" | "y" | "z", cross: number, len: number, center: Vec3): Solid {
+  // cube manifold [x, z(our), y(our)] centered (pemetaan sama dengan case "box").
+  const dims: [number, number, number] =
+    axis === "x" ? [len, cross, cross] : axis === "y" ? [cross, len, cross] : [cross, cross, len];
+  const m = raw.Manifold.cube([dims[0], dims[2], dims[1]], true).rotate([-90, 0, 0]);
+  const rot: Vec3 = axis === "x" ? [45, 0, 0] : axis === "y" ? [0, 45, 0] : [0, 0, 45];
+  return m.rotate(rot).translate(center);
+}
+
+/** Chamfer 45° SEMUA 12 tepi box axis-aligned: subtract 12 wedge prisma.
+ *  Wedge per tepi: penampang wajik sisi 2*sqrt(2)*w dipusatkan di
+ *  (corner + w/2 ke arah eksterior); face wajik yang menghadap solid
+ *  jatuh TEPAT di bidang chamfer 45° (offset w dari tepi). */
+function bevelBox(raw: RawModule, solid: Solid, w: number): Solid {
+  const box = bboxOf(solid);
+  const W = box.max[0] - box.min[0];
+  const H = box.max[1] - box.min[1];
+  const D = box.max[2] - box.min[2];
+  const cx = (box.min[0] + box.max[0]) / 2;
+  const cy = (box.min[1] + box.max[1]) / 2;
+  const cz = (box.min[2] + box.max[2]) / 2;
+  const s = 2 * Math.SQRT2 * w;
+  const sg = (edge: number, mid: number): number => (edge > mid ? 1 : -1);
+  let out = solid;
+  // 4 tepi vertikal (sepanjang y): wedge rot-Y.
+  for (const X0 of [box.min[0], box.max[0]]) {
+    for (const Z0 of [box.min[2], box.max[2]]) {
+      out = out.subtract(
+        wedgeSolid(raw, "y", s, H + 2 * w, [X0 + sg(X0, cx) * (w / 2), cy, Z0 + sg(Z0, cz) * (w / 2)]),
+      );
+    }
+  }
+  // 8 tepi horizontal: 4 sepanjang x (rot-X), 4 sepanjang z (rot-Z).
+  for (const Y0 of [box.min[1], box.max[1]]) {
+    for (const Z0 of [box.min[2], box.max[2]]) {
+      out = out.subtract(
+        wedgeSolid(raw, "x", s, W + 2 * w, [cx, Y0 + sg(Y0, cy) * (w / 2), Z0 + sg(Z0, cz) * (w / 2)]),
+      );
+    }
+    for (const X0 of [box.min[0], box.max[0]]) {
+      out = out.subtract(
+        wedgeSolid(raw, "z", s, D + 2 * w, [X0 + sg(X0, cx) * (w / 2), Y0 + sg(Y0, cy) * (w / 2), cz]),
+      );
+    }
+  }
+  return out;
+}
+
+/** Chamfer 45° kedua rim silinder (atas & bawah): subtract 2 cincin
+ *  revolve segitiga (kaki w di rim). Tepi sisi silinder (garis
+ *  vertikal pada poligon) TIDAK diberi chamfer (honest limitation). */
+function bevelCyl(raw: RawModule, solid: Solid, w: number): Solid {
+  const box = bboxOf(solid);
+  const R = (box.max[0] - box.min[0]) / 2;
+  const cx = (box.min[0] + box.max[0]) / 2;
+  const cz = (box.min[2] + box.max[2]) / 2;
+  const yMin = box.min[1];
+  const yMax = box.max[1];
+  const ring = (tri: number[][]): Solid =>
+    raw.Manifold.revolve(new raw.CrossSection([tri]), 48, 360).rotate([-90, 0, 0]).translate([cx, 0, cz]);
+  // Trap ea: winding segitiga WAJIB CCW - urutan CW membuat CrossSection
+  // kosong/terbalik dan subtract menjadi NO-OP SENYAP (probe: rim atas
+  // tak terpotong, volume hanya turun separuh teori, tanpa error).
+  const top = ring([
+    [R - w, yMax],
+    [R, yMax - w],
+    [R, yMax],
+  ]);
+  const bottom = ring([
+    [R - w, yMin],
+    [R, yMin],
+    [R, yMin + w],
+  ]);
+  return solid.subtract(top).subtract(bottom);
+}
+
+/** Terapkan bevel part (jika dideklarasikan). Return solid (mungkin
+ *  berubah) + warning jujur bila TIDAK diterapkan (eligibilitas:
+ *  box/cyl axis-aligned hasil term tunggal tanpa rot/repeat). */
+function applyBevel(
+  raw: RawModule,
+  solid: Solid,
+  expr: ExprNode,
+  bevel: { w: number; line: number },
+  partName: string,
+): { solid: Solid; warning?: string } {
+  const where = `part "${partName}" bevel (line ${bevel.line})`;
+  if (expr.rest.length > 0) {
+    return { solid, warning: `${where}: skipped - bevel supports a single box or cylinder term, not boolean composites` };
+  }
+  const term = expr.first;
+  if (term.head.kind !== "prim" || (term.head.prim !== "box" && term.head.prim !== "cyl")) {
+    return { solid, warning: `${where}: skipped - bevel supports box and cylinder primitives only (got ${term.head.kind === "prim" ? term.head.prim : "a part reference"})` };
+  }
+  for (const op of term.ops) {
+    if (!BEVEL_SAFE_OPS.has(op.op)) {
+      return { solid, warning: `${where}: skipped - the term uses .${op.op}(), which breaks axis alignment; only move, scale, mirror, and on keep a bevelable shape` };
+  }
+  }
+  const box = bboxOf(solid);
+  const W = box.max[0] - box.min[0];
+  const H = box.max[1] - box.min[1];
+  const D = box.max[2] - box.min[2];
+  const w = bevel.w;
+  if (term.head.prim === "cyl") {
+    const circular = Math.abs(W - D) <= 0.02 * Math.max(W, D);
+    if (!circular) {
+      return { solid, warning: `${where}: skipped - the cylinder cross-section is not circular (W=${W.toFixed(3)} vs D=${D.toFixed(3)}, anisotropic scale?); bevel needs an axis-aligned round cylinder` };
+    }
+    const R = W / 2;
+    if (w >= Math.min(R, H / 2)) {
+      return { solid, warning: `${where}: skipped - width ${w} is too large for radius ${R.toFixed(3)} and height ${H.toFixed(3)}; keep it under half the smallest dimension` };
+    }
+    return { solid: bevelCyl(raw, solid, w) };
+  }
+  if (w >= Math.min(W, H, D) / 2) {
+    return { solid, warning: `${where}: skipped - width ${w} is too large for a ${W.toFixed(3)}x${H.toFixed(3)}x${D.toFixed(3)} box; keep it under half the smallest dimension` };
+  }
+  return { solid: bevelBox(raw, solid, w) };
+}
+
 function resolveMat(mat: MatAttr | undefined, partName: string): ResolvedMat {
   const base = parseHexColor(mat?.color ?? "#cccccc");
   if ("error" in base) throw new SculptError(`part "${partName}": ${base.error}`);
@@ -460,7 +588,13 @@ export async function evalSculpt(doc: SculptDoc): Promise<EvalResult> {
   const parts: PartResult[] = [];
   for (const def of doc.parts) {
     try {
-      const solid = evalExpr(raw, def.expr, built, def.line);
+      let solid = evalExpr(raw, def.expr, built, def.line);
+      // D197: bevel SETELAH boolean part selesai (statement blok part).
+      if (def.bevel !== undefined) {
+        const r = applyBevel(raw, solid, def.expr, def.bevel, def.name);
+        solid = r.solid;
+        if (r.warning !== undefined) warnings.push(r.warning);
+      }
       built.set(def.name, solid);
       const mesh = meshOf(solid);
       const box = bboxOf(solid);
