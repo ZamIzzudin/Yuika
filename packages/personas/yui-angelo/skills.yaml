@@ -1,10 +1,21 @@
 # D175/D176: Angelo = persona 3D. Konvensi D172: diagram-maker WAJIB bundled
 # PERTAMA semua persona (e2e chat-slash D130 assert baris pertama popup).
-# sculpt-studio = kernel + grammar. D176: port 8 skill craft 3D dari bank
+# sculpt-studio = kernel + grammar. D176: port skill craft 3D dari bank
 # Skills-main (MIT, Meng To) - material PBR (angka F0/roughness langsung
-# dipakai param mat .sculpt + handoff three.js), lensa/cahaya/langit untuk
-# viewer & scene handoff.
-bundled: [diagram-maker, sculpt-studio, 3d-metal-material, 3d-wood-material, 3d-cloth-material, 3d-paper-material, 3d-high-resolution-textures, control-camera-lenses, light-a-threejs-workspace, 3d-sky-background, design-taste, unsplash-asset-images]
-# TIER 2/3 craft (equip manual): scene building blocks, prop modeling,
-# water, rig character (feeder tangga rig kernel).
-recommended: [3d-modular-buildings, model-retro-consoles, 3d-ultra-realistic-water, rig-modular-characters]
+# dipakai param mat .sculpt) + lensa untuk komposisi render az/el.
+#
+# D183 kurasi (docs/ANGELO-3D-ENHANCEMENT-PLAN.md rule: "Do not let a skill
+# instruct the agent to use unavailable engine features"): skill yang
+# mengajarkan kapabilitas di luar kernel DIHAPUS - 3d-high-resolution-
+# textures (UV/normal/mipmap - kernel tanpa tex/uv), light-a-threejs-
+# workspace (setup scene three.js - Angelo hanya menulis .sculpt; pencahayaan
+# kini via direktif `light` kernel D182), 3d-sky-background (atmosfer/
+# panorama - render bg= hanya warna flat), 3d-ultra-realistic-water (shader
+# Gerstner three.js), rig-modular-characters (Blender rig + anim - kernel
+# belum punya anim/bone/skin; kandidat re-add saat tangga rig TIER 2 jadi).
+# design-taste + unsplash tetap: penilaian visual + sumber citra referensi
+# (jalur reference-aware, plan Appendix A).
+bundled: [diagram-maker, sculpt-studio, 3d-metal-material, 3d-wood-material, 3d-cloth-material, 3d-paper-material, control-camera-lenses, design-taste, unsplash-asset-images]
+# TIER 2/3 craft (equip manual): scene building blocks dari primitif +
+# prop modeling - keduanya murni primitif/Boolean, selaras kernel.
+recommended: [3d-modular-buildings, model-retro-consoles]

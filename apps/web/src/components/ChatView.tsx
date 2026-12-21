@@ -1,5 +1,6 @@
 "use client";
 import { apiUrl, authFetch } from "@/lib/api";
+import { uploadFile } from "@/lib/upload";
 import { buildDesignAttachmentText, type DesignRefPayload } from "@/lib/designRef";
 import { buildSculptAttachmentText, type SculptRefPayload } from "@/lib/sculpt/ref";
 /**
@@ -271,10 +272,11 @@ export function ChatView({
   // ---- Lampiran chat (D87+): pilih dokumen → upload ke uploads/ sesi →
   //  chip di composer → path otomatis ditanam ke pesan (persona baca via
   //  doc_read / read_file). Sama dgn tombol Upload di tab Files, tapi tanpa
-  //  pindah tab.
+  //  pindah tab. D183: upload via XHR + progress per file (chip menampilkan
+  //  persentase; file besar seperti .glb tidak lagi terasa "diam").
   const MAX_ATTACH = 5;
   const [attachments, setAttachments] = useState<
-    Array<{ name: string; size: number; path?: string; error?: string; busy: boolean }>
+    Array<{ name: string; size: number; path?: string; error?: string; busy: boolean; progress?: number }>
   >([]);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -286,21 +288,21 @@ export function ChatView({
     const start = attachments.length;
     setAttachments((prev) => [
       ...prev,
-      ...list.map((f) => ({ name: f.name, size: f.size, busy: true })),
+      ...list.map((f) => ({ name: f.name, size: f.size, busy: true, progress: 0 })),
     ]);
     for (let i = 0; i < list.length; i++) {
       const f = list[i]!;
       const idx = start + i;
       try {
-        const r = await authFetch(
-          apiUrl(`/api/uploads?name=${encodeURIComponent(f.name)}&session=${sessionKey}`),
-          { method: "POST", body: await f.arrayBuffer() },
-        );
-        if (!r.ok) {
-          const body = (await r.json().catch(() => ({}))) as { error?: string };
-          throw new Error(body.error ?? "upload failed");
-        }
-        const d = (await r.json()) as { path: string };
+        const d = await uploadFile({
+          name: f.name,
+          data: await f.arrayBuffer(),
+          scope: { session: sessionKey },
+          onProgress: (loaded, total) => {
+            const pct = total > 0 ? Math.floor((loaded / total) * 100) : 0;
+            setAttachments((prev) => prev.map((a, j) => (j === idx ? { ...a, progress: pct } : a)));
+          },
+        });
         setAttachments((prev) => prev.map((a, j) => (j === idx ? { ...a, busy: false, path: d.path } : a)));
       } catch (err) {
         setAttachments((prev) =>
@@ -628,7 +630,7 @@ export function ChatView({
               type="file"
               multiple
               hidden
-              accept=".pdf,.xlsx,.xls,.csv,.md,.txt,.json,.html,.htm,.xml,.yaml,.yml"
+              accept=".pdf,.xlsx,.xls,.csv,.md,.txt,.json,.html,.htm,.xml,.yaml,.yml,.glb,.gltf,.sculpt"
               onChange={(e) => {
                 void pickFiles(e.target.files);
                 e.target.value = "";
@@ -639,8 +641,8 @@ export function ChatView({
               className="flex size-[34px] shrink-0 cursor-pointer items-center justify-center rounded-md2 text-secondary transition-colors hover:bg-inset hover:text-primary disabled:cursor-default disabled:text-dim"
               onClick={() => fileRef.current?.click()}
               disabled={attachments.length >= MAX_ATTACH}
-              aria-label="Attach documents"
-              title="Attach documents (pdf/xlsx/csv/md/…) → uploads/, read by the agent via doc_read"
+              aria-label="Attach files"
+              title="Attach files (pdf/xlsx/csv/md/glb/gltf/sculpt/…) → uploads/, read by the agent via doc_read"
             >
               <Paperclip size={15} aria-hidden />
             </button>

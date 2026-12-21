@@ -8,6 +8,7 @@ import { ZodError } from "zod";
 import type { YuiRuntime } from "@yuika/core";
 import { registerSessionRoutes } from "./routes/sessions.js";
 import { registerUploadRoutes } from "./routes/uploads.js";
+import { MAX_UPLOAD } from "./upload-util.js";
 import { registerDelegationRoutes } from "./routes/delegations.js";
 import { registerApprovalRoutes } from "./routes/approvals.js";
 import { registerVaultRoutes } from "./routes/vault.js";
@@ -40,7 +41,10 @@ import { authUserCount, validateToken } from "./auth/store.js";
 import type { SettingsDeps } from "./routes/settings.js";
 
 export function buildApp(rt?: YuiRuntime, opts?: { settingsDeps?: SettingsDeps }): FastifyInstance {
-  const app = Fastify({ logger: false, bodyLimit: 12 * 1024 * 1024 });
+  // D183: bodyLimit mengikuti MAX_UPLOAD (64 MB) + margin — sebelumnya
+  // 12 MB sehingga file 3D besar ditolak Fastify (413) SEBELUM handler
+  // upload, tanpa pesan ramah.
+  const app = Fastify({ logger: false, bodyLimit: MAX_UPLOAD + 4 * 1024 * 1024 });
   // Default reflects the request origin (dev: web :3000 -> api :3211).
   // Split-origin deployments can pin allowed origins with YUI_CORS_ORIGIN
   // (comma separated, e.g. https://studio.example.com). Behind one reverse

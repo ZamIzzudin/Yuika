@@ -2,11 +2,12 @@
 // dan chat uploads (lampiran context di composer).
 import path from "node:path";
 
-export const MAX_UPLOAD = 10 * 1024 * 1024;
+export const MAX_UPLOAD = 64 * 1024 * 1024;
 
 const OK_EXT = new Set([
   ".pdf", ".xlsx", ".xls", ".csv", ".md", ".txt", ".json",
   ".html", ".htm", ".xml", ".yaml", ".yml",
+  ".glb", ".gltf", ".sculpt",
 ]);
 
 /** D92: ekstensi gambar (canvas design assets) — hanya diizinkan bila
@@ -25,7 +26,7 @@ export function sanitizeUploadName(
     return {
       error: opts?.images
         ? `unsupported image format ${ext || "?"} (allowed: png, jpg, jpeg, webp, gif, svg)`
-        : `unsupported format ${ext || "?"} (allowed: pdf, xlsx, xls, csv, md, txt, json, html, yaml)`,
+        : `unsupported format ${ext || "?"} (allowed: pdf, xlsx, xls, csv, md, txt, json, html, yaml, glb, gltf, sculpt)`,
     };
   return { name };
 }

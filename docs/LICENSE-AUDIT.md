@@ -149,8 +149,11 @@ P0-INF-1, keduanya MIT, tidak mengubah kesimpulan)._
   atribusi; craft guidance tetap verbatim. File demo/references/
   scripts source TIDAK dibawa. Lokasi: packages/skills/ (3d-metal-
   material, 3d-wood-material, 3d-cloth-material, 3d-paper-material,
-  3d-high-resolution-textures, 3d-sky-background, 3d-modular-buildings,
-  3d-ultra-realistic-water, control-camera-lenses,
-  light-a-threejs-workspace, model-retro-consoles,
-  rig-modular-characters). Asal:
+  3d-modular-buildings, control-camera-lenses,
+  model-retro-consoles). D183: 5 port dihapus dari repo
+  (3d-high-resolution-textures, 3d-sky-background,
+  3d-ultra-realistic-water, light-a-threejs-workspace,
+  rig-modular-characters) - kurasi align kernel (mengajarkan fitur
+  engine yang tidak dimiliki kernel; plan Angelo rule: jangan biarkan
+  skill menyuruh agent memakai fitur engine yang tak ada). Asal:
   https://github.com/mengto/agent-skills (Skills-main).

@@ -1788,3 +1788,11 @@ TIER 2 rung 1: `light key/fill/rim/ambient` di source; field opsional
 (default kamera-relatif + studio D173, byte PNG backward-compat);
 resolve render-time di lights.ts murni; facts row Lights; viewer
 approx via setGlb(glb, facts, lights). Kernel test 15 + e2e D182.
+### Batch D183 - Upload progress + kurasi skill Angelo + plan reference-3D (2026-12-22)
+
+API limit 64 MB + format glb/gltf/sculpt; XHR progress (lib/upload.ts)
+→ chip composer + baris progres Files; error eksplisit (413/400
+mapped English). 5 skill di luar jangkauan kernel dihapus dari repo
++ binding Angelo (bundled 12→9, recommended 4→2). Plan user
+diimpor: docs/ANGELO-3D-ENHANCEMENT-PLAN.md + Appendix D
+rekonsiliasi. Trap cb: edit parsial (verifikasi cat pasca-edit).

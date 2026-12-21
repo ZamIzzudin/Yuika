@@ -14,7 +14,7 @@ const BIND = {
   "yui-scholar": ["source-research", "user-research", "web-scraping"],
   "yui-coder": ["llm-product-engineering"],
   "yui-sherlock": ["eval-audit"],
-  "yui-angelo": ["sculpt-studio", "3d-metal-material", "3d-wood-material", "3d-cloth-material", "3d-paper-material", "3d-high-resolution-textures", "control-camera-lenses", "light-a-threejs-workspace", "3d-sky-background"],
+  "yui-angelo": ["sculpt-studio", "3d-metal-material", "3d-wood-material", "3d-cloth-material", "3d-paper-material", "control-camera-lenses"],
 } as const;
 
 it("D99: skill pretrain docs/skills ter-load valid (frontmatter, tanpa em dash)", () => {

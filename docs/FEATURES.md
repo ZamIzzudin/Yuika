@@ -174,6 +174,10 @@ Picasso authoring, Hiro konsumsi (dijaga test designer-wiring).
 D97: semua persona dilarang emoji & em dash di output (prompt inti);
 skill Picasso +typography-basics +design-language-basics (gaya, ikon
 SVG pack, pairing font).
+D183: upload progress — lampiran chat (chip "uploading N%" + bar,
+error format eksplisit + tooltip) dan tab Files (baris progres
+Upload) pakai XHR upload.onprogress; limit 64 MB; format 3D
+(glb/gltf/sculpt) first-class di upload - `e2e/upload-progress.spec.ts`.
 D93: klik kanan shape → "Attach to chat" — komponen desain jadi
 context chat (chip + snapshot JSON, bisa dirujuk/diubah persona).
 D94: delete project bersih total (design files, browser_visits,

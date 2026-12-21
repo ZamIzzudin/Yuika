@@ -3287,3 +3287,59 @@ Verifikasi: turbo --force 21/21 (sculpt 41 + web 52 + core 664);
 web build rm .next; Biome 18 file clean; boundary web=89; e2e 14/14
 (sculpt 5 termasuk D182 baru, chat-slash, smoke, design-canvas,
 artifact-card).
+
+## D183 - Upload progress (Chat + Files) + kurasi skill Angelo + import plan reference-3D
+
+Permintaan user: (1) pahami D:\download\ANGELO-3D-ENHANCEMENT-PLAN.md
+untuk enhance Angelo; (2) fitur progress upload file di tab Chat +
+Files (kasus: .glb 31 MB - upload terasa "diam", attach chat tak
+bisa dikirim tanpa tahu penyebabnya); (3) kurasi skill Angelo -
+yang tidak align dengan kebutuhan dihapus.
+
+1. ROOT CAUSE upload: MAX_UPLOAD 10 MB + bodyLimit Fastify 12 MB →
+   file 31 MB ditolak 413 SEBELUM handler (tanpa pesan ramah);
+   .glb/.gltf/.sculpt tidak ada di OK_EXT → attach chat 400
+   "unsupported format" (chip error lama: pesan panjang ditekan di
+   chip, send terblok diam-diam saat input kosong).
+2. API: MAX_UPLOAD 64 MB; bodyLimit = MAX_UPLOAD + 4 MB; OK_EXT +=
+   .glb/.gltf/.sculpt (aset 3D first-class: viewer Sculpt membuka
+   .glb, .sculpt = source kernel); pesan error menyertakan daftar
+   baru; error size dinamis dari MAX_UPLOAD.
+3. Web lib baru apps/web/src/lib/upload.ts: uploadFile XHR
+   (upload.onprogress - fetch tidak punya event progress upload) +
+   buildUploadQuery + mapUploadError (413 → "file too large (max
+   64 MB)" English; 400 → error route; fallback generik).
+4. ChatView: pickFiles pakai uploadFile + progress per lampiran
+   (progress 0-100); chip ComposerAttachChips busy = spinner +
+   "uploading N%" + mini bar; error = ikon warning + "upload failed"
+   (pesan lengkap di tooltip title, bukan teks panjang menumpuk).
+   Accept + title composer mencantumkan glb/gltf/sculpt.
+5. FileTab: upload pakai uploadFile + state progres; baris
+   "Upload progress" (aria-label) di atas tree: spinner + nama +
+   persen + bar; toast sukses/error tetap; accept + 3D ext.
+6. Kurasi skill (rule plan Appendix C.9: jangan biarkan skill
+   menyuruh agent pakai fitur engine yang tak ada): HAPUS dari
+   repo + binding Angelo: 3d-high-resolution-textures (UV/normal/
+   mipmap), light-a-threejs-workspace (three.js; superseded direktif
+   light D182), 3d-sky-background (atmosfer/panorama vs bg= flat),
+   3d-ultra-realistic-water (shader), rig-modular-characters
+   (Blender rig + anim; re-add saat tangga rig jadi). skills.yaml:
+   bundled 12 → 9 (diagram-maker PERTAMA tetap), recommended 4 → 2.
+   pretrain-roster.test + LICENSE-AUDIT disesuaikan.
+7. Plan user diimpor → docs/ANGELO-3D-ENHANCEMENT-PLAN.md (63,5 KB;
+   em dash dinormalisasi 33x; Appendix D rekonsiliasi: light DONE
+   D182, kurasi skill, Batch 0 terlunasi). ANGELO-3D-SKILLS.md
+   di-update (5 craft + 2 recommended + status menu bank).
+
+Trap D183 (cb): edit tool menyatakan sukses tapi OK_EXT/MAX_UPLOAD
+TIDAK tersimpan (hanya pesan error string yang ter-apply) → e2e
+gagal "unsupported format .glb" padahal pesan allowed mencantumkan
+glb - kontradiksi = tanda edit parsial; WAJIB cat file setelah edit.
+e2e: route.continue() meneruskan body POST dengan benar (kecurigaan
+awal salah); delay via page.route cukup untuk UI progress deterministik
+(pct 0 di-set saat mulai).
+
+Verifikasi: tsc web+api clean; unit upload 6/6; e2e upload-progress
+2/2 (Files: progress row + toast + tree; Chat: chip progress + path
+tertanam + chip error format); turbo + regression + boundary lihat
+BATCHES.

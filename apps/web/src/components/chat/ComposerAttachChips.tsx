@@ -3,7 +3,7 @@
 // diekstrak dari ChatView.tsx supaya file itu kembali < 800 baris
 // (rule boundary P2-QUA-1: daftar pengecualian ukuran harus menyusut).
 // Murni presentasional: state + upload tetap di ChatView.
-import { Cube, FrameCorners, Paperclip, X } from "@phosphor-icons/react";
+import { Cube, FrameCorners, Paperclip, WarningCircle, X } from "@phosphor-icons/react";
 import { designRefLabel, type DesignRefPayload } from "@/lib/designRef";
 import { sculptRefLabel, type SculptRefPayload } from "@/lib/sculpt/ref";
 
@@ -14,8 +14,9 @@ export interface ComposerAttachChipsProps {
   /** D180: part .sculpt dari viewer 3D (tombol Attach to chat). */
   sculptRefs?: SculptRefPayload[];
   onRemoveSculptRef?: (idx: number) => void;
-  /** Lampiran dokumen (upload → uploads/ sesi). */
-  attachments: Array<{ name: string; size: number; path?: string; error?: string; busy: boolean }>;
+  /** Lampiran dokumen (upload → uploads/ sesi). D183: progress = persen
+   *  upload (0-100) saat busy — chip menampilkan bar progres. */
+  attachments: Array<{ name: string; size: number; path?: string; error?: string; busy: boolean; progress?: number }>;
   onRemoveAttachment: (idx: number) => void;
 }
 
@@ -80,25 +81,38 @@ export function ComposerAttachChips({
         </div>
       )}
 
-      {/* Lampiran chat: chip dokumen terpilih (upload → uploads/ sesi) */}
+      {/* Lampiran chat: chip dokumen terpilih (upload → uploads/ sesi).
+          D183: busy = progress bar persen; error = pesan English pendek
+          (lengkap di tooltip). */}
       {attachments.length > 0 && (
         <div className="flex flex-col gap-1.5">
           {attachments.map((a, i) => (
             <div
               key={`${a.name}-${i}`}
+              aria-label={a.busy ? `Uploading ${a.name}` : a.error ? `Upload failed ${a.name}` : `Attached ${a.name}`}
               className="flex items-center gap-2 rounded-md2 border border-line bg-inset px-2.5 py-1.5 text-caption"
             >
               {a.busy ? (
                 <span className="size-3 shrink-0 animate-spin rounded-full border border-line-strong border-t-transparent" aria-hidden />
               ) : a.error ? (
-                <span className="shrink-0 text-danger" title={a.error}>
-                  {a.error}
-                </span>
+                <WarningCircle
+                  size={12}
+                  className="shrink-0 text-danger"
+                  aria-hidden
+                />
               ) : (
                 <Paperclip size={12} className="shrink-0 text-secondary" aria-hidden />
               )}
               <span className="min-w-0 flex-1 truncate text-primary">
                 {a.name}
+                {a.busy && (
+                  <span className="ml-1.5 text-dim">uploading {a.progress ?? 0}%</span>
+                )}
+                {a.error && (
+                  <span className="ml-1.5 text-danger" title={a.error}>
+                    upload failed
+                  </span>
+                )}
                 {!a.busy && !a.error && (
                   <span className="ml-1.5 text-dim">
                     {(a.size / 1024).toFixed(0)} KB · {a.path}
@@ -113,6 +127,17 @@ export function ComposerAttachChips({
               >
                 <X size={12} weight="bold" aria-hidden />
               </button>
+              {a.busy && (
+                <div
+                  className="h-1 w-16 shrink-0 overflow-hidden rounded-full bg-line"
+                  aria-hidden
+                >
+                  <div
+                    className="h-full rounded-full bg-accent transition-[width] duration-150"
+                    style={{ width: `${a.progress ?? 0}%` }}
+                  />
+                </div>
+              )}
             </div>
           ))}
         </div>

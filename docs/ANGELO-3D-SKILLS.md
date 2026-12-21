@@ -13,6 +13,8 @@ Sumber utama:
 - `packages/skills/*/SKILL.md` (isi pengetahuan tiap skill)
 - `packages/sculpt/src/*` (kernel; grammar di `parse.ts`, eval di `eval.ts`)
 - Bank port: `agent-skills/3d` (Skills-main, MIT, Meng To), 52 skill
+- Roadmap reference-aware (image-to-3D): `docs/ANGELO-3D-ENHANCEMENT-PLAN.md`
+  (plan user v1.0, diimpor D183 + Appendix D rekonsiliasi state repo)
 
 ---
 
@@ -51,19 +53,25 @@ Grammar DSL `.sculpt` (dokumen penuh: `packages/skills/sculpt-studio/SKILL.md`):
 | Struktur | `pivot x y z` (origin rotasi, fondasi rig), `parent otherPart` (hierarki) |
 | Reuse | part sebagai term: `part hand_r = hand_l.mirror(x=1)` |
 | Render | `render w= h= bg= az= el= gap=`; iterasi kamera via `asset3d_render` tanpa ubah geometri |
+| Pencahayaan (D182) | `light key/fill/rim/ambient az= el= int= color=`; field opsional, default studio kamera-relatif; mempengaruhi PNG kernel (ground truth) + viewer (approx) |
 
 Invarian yang dijaga kernel: preview = export (jalur sama), deterministik
 byte-per-byte, watertight kecuali warning menyatakan sebaliknya, raster
 software zero-GPU.
 
 **Kata cadang yang SUDAH dipesan tapi belum ada** (menulisnya = error,
-jangan dihalusinasikan): `light`, `anim`, `tex`, `uv`, `bone`, `skin`.
+jangan dihalusinasikan): `anim`, `tex`, `uv`, `bone`, `skin`.
+(`light` kini HIDUP - D182.)
 
 ---
 
-## 3. Skill craft 3D ter-bundle (aktif, 8 skill)
+## 3. Skill craft 3D ter-bundle (aktif, 5 skill pasca D183)
 
 Diambil dari bank Skills-main (MIT, Meng To) pada D176, kategori `3d`.
+D183: 3 skill craft dihapus dari bundle+repo karena mengajarkan fitur
+engine yang tidak dimiliki kernel (tekstur UV/normal, setup cahaya three.js,
+atmosfer langit) - lihat baris kurasi di bawah dan Appendix D
+`docs/ANGELO-3D-ENHANCEMENT-PLAN.md`.
 Angka konstanta di skill ini (F0, roughness, densitas) langsung dipakai
 sebagai nilai param `mat` di `.sculpt`, dan pola realismenya jadi bahan
 handoff kode three.js.
@@ -74,17 +82,17 @@ handoff kode three.js.
 | `3d-wood-material` | Kayu prosedural satu MeshPhysicalMaterial: growth rings, cathedral figure, pores, medullary rays, checks, tool marks, end grain, finish oil/wax/lacquer | `mat rough=` per spesies; konstanta spesies untuk prop kayu |
 | `3d-cloth-material` | Tenunan: thread-level weave normal map, sheen, anisotropic highlight, fold yang tidak meregang tekstur, hem, jahitan, fray, transmit cahaya | `mat rough=` + alpha untuk elemen kain; pola untuk handoff |
 | `3d-paper-material` | Kertas washi/cotton/kraft: fibre + tooth relief, laid/chain lines, deckle edge, ketebalan 4 lapis, sudut tergulung, tinta merambat, edge tua | `mat alpha rough` untuk kertas; close-up authenticity |
-| `3d-high-resolution-textures` | Resolusi dari jarak pandang: PBR maps koheren, texel density, arah UV, mipmaps, anisotropic filtering, progressive delivery | Menjaga bobot aset web; keputusan seg/waktu render final |
 | `control-camera-lenses` | Focal length fotografis, sensor fit, subject tracking, depth-aware shallow focus | Komposisi kamera `render az= el=`; handoff shot sinematik |
-| `light-a-threejs-workspace` | Interior meja prosedural + jendela/blinds, daylight volumetrik berbayang, preset cahaya terkopel | Konteks presentasi aset; pemahaman 3-point vs natural light |
-| `3d-sky-background` | Langit camera-correct: atmosfer prosedural/panorama, horizon haze, matahari sejajar, environment lighting koheren, transisi siang-malam | `render bg=` + suasan shot outdoor; handoff environment |
 
 ---
 
-## 4. Skill recommended (equip manual, 4 skill)
+## 4. Skill recommended (equip manual, 2 skill pasca D183)
 
-TIER 2/3 craft: untuk scene building blocks, prop modeling kompleks, air, dan
-rig karakter (feeder tangga rig kernel). Tidak otomatis terpasang supaya
+TIER 2/3 craft: scene building blocks dan prop modeling - keduanya murni
+primitif/Boolean, selaras kapabilitas kernel. D183: water (shader Gerstner)
+dan rig (Blender + anim) dikeluarkan dari recommended karena di luar
+jangkauan kernel hari ini; rig kandidat re-add saat tangga anim/bone jadi.
+Tidak otomatis terpasang supaya
 budget token persona tetap ramping; equip via `skill_propose`/settings saat
 misinya memang butuh.
 
@@ -92,8 +100,6 @@ misinya memang butuh.
 |---|---|
 | `3d-modular-buildings` | Footprint + circulation dulu, bay modular di koordinat sendiri, belanjakan geometri sesuai jarak kamera, inspeksi bangunan terisi |
 | `model-retro-consoles` | Fitting hardware skala nyata, penuaan permukaan dengan laju berbeda (plastic mold, label, debu), cek dari jarak pintu dan sejengkal |
-| `3d-ultra-realistic-water` | Spektrum Gerstner deep-water, shading per-pixel dari turunan analitik, Fresnel + refleksi planar, subsurface di puncak, foam Jacobian, Kelvin wake |
-| `rig-modular-characters` | Karakter modular: face/hair terpisah, armor terfiting, control rig Blender, baked hair/cloth, viewer three.js, review 4K |
 
 ---
 
@@ -143,11 +149,11 @@ attribusi MIT, cek lisensi, skills.yaml update, e2e + vocab test).
 
 Tema material/finish: metal, wood, cloth, paper, high-resolution-textures
 (terpasang), wood-lighting-scorecard, kasumidera-ultra-realism.
-Tema air/langit/atmosfer: sky-background, ultra-realistic-water (terpasang),
+Tema air/langit/atmosfer: sky-background (dihapus D183), ultra-realistic-water (dihapus D183),
 harbour-water, sky-rays, underwater-god-rays, four-seasons, falling-leaves.
-Tema lingkungan/arsitektur: light-a-threejs-workspace, modular-buildings
+Tema lingkungan/arsitektur: light-a-threejs-workspace (dihapus D183), modular-buildings
 (terpasang), virtual-tour, floorplan-intro, kasumidera (dua), cyberpunk-room.
-Tema karakter/rig: rig-modular-characters (terpasang/recommended), ashwyrm
+Tema karakter/rig: rig-modular-characters (dihapus D183 - di luar kernel), ashwyrm
 character + moves, simulate-character-cloth, stage-3d-portraits.
 Tema motion/animasi: construction-sequence, procedural-birds, perching-
 butterfly, animate-station-sign, wax-seals morph, ride-particles-clouds.

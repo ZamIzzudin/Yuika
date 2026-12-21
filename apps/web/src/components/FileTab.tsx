@@ -1,5 +1,6 @@
 "use client";
 import { apiUrl, authFetch } from "@/lib/api";
+import { uploadFile } from "@/lib/upload";
 // Tab File ( v0 → merge Docs , 2026-11-08): SATU konsep
 // "artefak project", tree file kiri (+ seksi Run reports di atasnya) dan
 // viewer kanan. File .md default ter-render (toggle Rendered/Source),
@@ -633,23 +634,29 @@ export function FileTab({
     ? TEXT_EXT.has(selPath.split(".").pop()!.toLowerCase())
     : false;
 
-  /** Upload dokumen user → uploads/ (lalu minta scribe membacanya via doc_read). */
+  /** Upload dokumen user → uploads/ (lalu minta scribe membacanya via doc_read).
+   *  D183: XHR + progress — file besar (mis. .glb 31 MB) menampilkan bar
+   *  persen; error dipetakan ke pesan English singkat. */
+  const [up, setUp] = useState<{ name: string; pct: number } | null>(null);
   async function upload(f: File) {
-    // FIX: authFetch + content-type hanya bila ada body
-    const r = await authFetch(
-      apiUrl(
-        `/api/uploads?name=${encodeURIComponent(f.name)}&project=${projectId}`,
-      ),
-      { method: "POST", body: await f.arrayBuffer() },
-    );
-    if (!r.ok) {
-      toastErr(
-        ((await r.json()) as { error?: string }).error ?? "upload failed",
-      );
-      return;
+    setUp({ name: f.name, pct: 0 });
+    try {
+      await uploadFile({
+        name: f.name,
+        data: await f.arrayBuffer(),
+        scope: { project: projectId },
+        onProgress: (loaded, total) => {
+          const pct = total > 0 ? Math.floor((loaded / total) * 100) : 0;
+          setUp({ name: f.name, pct });
+        },
+      });
+      toastOk(`${f.name} uploaded, ask Poe Yui to read it via doc_read.`);
+      await loadTree();
+    } catch (err) {
+      toastErr(err instanceof Error ? err.message : "upload failed");
+    } finally {
+      setUp(null);
     }
-    toastOk(`${f.name} uploaded, ask Poe Yui to read it via doc_read.`);
-    await loadTree();
   }
 
   const pane =
@@ -664,14 +671,14 @@ export function FileTab({
     <section aria-label="Project files" className="flex min-h-0 flex-1 flex-col gap-2.5">
       <div className="flex items-center justify-end gap-2">
         <div className="flex gap-2">
-          <label title="Upload a document (pdf/xlsx/csv/…) → uploads/ folder, read by the agent via doc_read">
+          <label title="Upload files (pdf/xlsx/csv/md/glb/gltf/sculpt) → uploads/ folder, read by the agent via doc_read">
             <span className="inline-flex cursor-pointer items-center gap-1.5 rounded-md2 border border-line-strong px-3 py-1.5 text-[13px] font-medium text-secondary transition-colors hover:bg-hover hover:text-primary">
               <UploadSimple size={13} aria-hidden /> Upload
             </span>
             <input
               type="file"
               hidden
-              accept=".pdf,.xlsx,.xls,.csv,.md,.txt,.json,.html,.htm,.xml,.yaml,.yml"
+              accept=".pdf,.xlsx,.xls,.csv,.md,.txt,.json,.html,.htm,.xml,.yaml,.yml,.glb,.gltf,.sculpt"
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) void upload(f);
@@ -696,6 +703,25 @@ export function FileTab({
           </Button>
         </div>
       </div>
+      {/* D183: baris progres upload (file besar: .glb dsb) — persen + bar.
+          Muncul hanya saat upload berjalan, tidak menggeser layout tree. */}
+      {up && (
+        <div
+          aria-label="Upload progress"
+          className="flex items-center gap-2.5 rounded-md2 border border-line bg-inset px-3 py-2 text-caption"
+        >
+          <span className="size-3 shrink-0 animate-spin rounded-full border border-line-strong border-t-transparent" aria-hidden />
+          <span className="min-w-0 flex-1 truncate text-primary">
+            Uploading {up.name} <span className="text-dim">{up.pct}%</span>
+          </span>
+          <div className="h-1 w-28 shrink-0 overflow-hidden rounded-full bg-line" aria-hidden>
+            <div
+              className="h-full rounded-full bg-accent transition-[width] duration-150"
+              style={{ width: `${up.pct}%` }}
+            />
+          </div>
+        </div>
+      )}
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(210px,290px)_minmax(0,1fr)] gap-3">
         <div className={pane} role="tree">
           {/* Run reports, diserap dari tab Docs ( merge, 2026-11-08) */}

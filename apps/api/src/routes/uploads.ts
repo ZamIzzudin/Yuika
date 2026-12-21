@@ -22,7 +22,8 @@ export function registerUploadRoutes(app: FastifyInstance, getRt: () => YuiRunti
     try {
       const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.from(String(req.body ?? ""));
       if (buf.length === 0) return reply.code(400).send({ error: "empty file" });
-      if (buf.length > MAX_UPLOAD) return reply.code(400).send({ error: "max 10 MB" });
+      if (buf.length > MAX_UPLOAD)
+        return reply.code(400).send({ error: `max ${Math.round(MAX_UPLOAD / 1024 / 1024)} MB` });
       return await getRt().writeUpload(target, name.name, buf);
     } catch (e) {
       return reply.code(400).send({ error: e instanceof Error ? e.message : String(e) });

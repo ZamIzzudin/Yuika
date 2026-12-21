@@ -197,7 +197,8 @@ Belum batch sekarang; catat arsitektur supaya tidak salah pijak:
 | D177 | Viewer FIX (DONE): bug mount canvas (viewer tak pernah dibuat sejak D174; probe e2e salah canvas) + bg gelap --color-canvas + e2e model-visible | Sedang (selesai) |
 | D180 | Sculpt: multi-select part + Attach to chat (DONE) — paritas D93/D139; ChatView dipecah (ComposerAttachChips) | Sedang (selesai) |
 | D182 | Sculpt direktif light (TIER 2 rung 1) - DONE: slot key/fill/rim/ambient, resolve render-time, viewer approx | Selesai |
-| D183+ | Kernel TIER 2 lanjut: rig ladder (anim keyframe), tex/uv, fillet | - |
+| D183 | Upload progress (Chat+Files) + 64 MB + glb/gltf/sculpt; kurasi skill Angelo (5 dihapus); plan reference-3D diimpor (docs/ANGELO-3D-ENHANCEMENT-PLAN.md + Appendix D) | Selesai |
+| D184+ | Kernel TIER 2 lanjut: rig ladder (anim keyframe), tex/uv, fillet; Sprint plan reference-aware (skill 3d-reference-analysis dst.) | - |
 
 Urutan D172 dulu: mandiri, tanpa dep baru, langsung menjawab kebutuhan
 riset->pitching; 3D menyusul karena butuh keputusan dep three + engine
