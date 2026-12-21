@@ -40,6 +40,17 @@ export interface SceneFacts {
    *  part, proyeksi sumbu dominan; tanpa tekstur bitmap). Kontrak
    *  eksplisit: viewer tahu cara membaca TEXCOORD_0 dari file ini. */
   uv: "planar";
+  /** D196 (TIER 2): joint graph metadata — STRUKTUR saja (pivot,
+   *  axis, limits); kernel TIDAK mendeforasi mesh. Kosong = aset
+   *  statis tanpa claim rig. */
+  joints: {
+    id: string;
+    parent: string;
+    child: string;
+    axis: "x" | "y" | "z";
+    limitsDeg: [number, number];
+    pivot: Vec3;
+  }[];
 }
 
 const r4 = (v: number): number => Math.round(v * 1e4) / 1e4;
@@ -115,5 +126,13 @@ export function sceneFacts(res: EvalResult): SceneFacts {
     footprintM:
       boundsMin && boundsMax ? r4((boundsMax[0] - boundsMin[0]) * (boundsMax[2] - boundsMin[2])) : null,
     uv: "planar",
+    joints: (res.joints ?? []).map((j) => ({
+      id: j.id,
+      parent: j.parent,
+      child: j.child,
+      axis: j.axis,
+      limitsDeg: j.limitsDeg,
+      pivot: j.pivot.map(r4) as Vec3,
+    })),
   };
 }

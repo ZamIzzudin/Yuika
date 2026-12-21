@@ -61,6 +61,22 @@ export interface PartDef {
   line: number;
 }
 
+/** D196 (TIER 2, Opsi A rig ladder): joint = DATA graph, bukan
+ *  deformasi. Menyatakan struktur rig (pivot, axis, limits) sebagai
+ *  metadata; kernel TIDAK mengevaluasi/mendefoirmasikan mesh —
+ *  tanggung jawab runtime host (export GLB: node bernama + extras). */
+export interface JointDef {
+  id: string;
+  /** part induk (anchor hierarki). */
+  parent: string;
+  /** part anak (digantung di bawah node joint saat export). */
+  child: string;
+  axis: "x" | "y" | "z";
+  limitsDeg: [number, number];
+  pivot: Vec3;
+  line: number;
+}
+
 export type LightSlot = "key" | "fill" | "rim" | "ambient";
 
 export const LIGHT_SLOTS: readonly LightSlot[] = ["key", "fill", "rim", "ambient"];
@@ -96,6 +112,8 @@ export interface SculptDoc {
   render: RenderOpts;
   lights: LightDef[];
   parts: PartDef[];
+  /** D196: joint graph (metadata rig; tanpa efek geometri). */
+  joints: JointDef[];
 }
 
 /** Keyword grammar yang DIRENCANAKAN fase berikutnya (informative error).

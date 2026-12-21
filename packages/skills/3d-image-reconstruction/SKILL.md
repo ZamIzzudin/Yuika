@@ -42,6 +42,16 @@ importance (critical first) adjusted by confidence. The build order is:
 primary mass, then secondary forms, then detail. Micro detail is last,
 after primary forms pass validation.
 
+Joints (D196): when the reference clearly shows an articulated
+connection (a hinge lid, a swivel head), declare it in the manifest
+joints array (id, parent, child, axis, limitsDeg, pivot in relative
+0..1 coordinates). The builder emits joint statements and the GLB
+carries named joint nodes with the metadata. This is STRUCTURE
+data only: the kernel never deforms meshes, so say "joint structure
+exported, animation belongs to the consumer engine", and a jointed
+child part must NOT also declare a parent (the parser rejects the
+combination).
+
 ## 4. Geometry strategy per part
 
 Choose the strategy the kernel can actually execute:

@@ -114,7 +114,7 @@ describe("buildSculptSource (D187 Batch 3)", () => {
         primaryCamera: { az: 35, el: 18, basis: "default hero preset" },
         assumptions: [], unsupportedRequirements: [], findings: [],
         complexityClass: "C1", route: "fast", routeReason: "test fixture", maxRefinements: 2,
-        estimatedComplexity: "low",
+        estimatedComplexity: "low", joints: [],
       }),
     ).toThrow(/no parts/i);
   });

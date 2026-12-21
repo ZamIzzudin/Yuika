@@ -163,9 +163,26 @@ export interface ReferenceManifest {
   constraints: ReconstructionConstraint[];
   uncertainties: ReconstructionUncertainty[];
   sourceNotes: string[];
+  /** D196 (TIER 2 Opsi A): joint graph opsional — metadata rig
+   *  (struktur SAJA: pivot/axis/limits; kernel TIDAK mendeforasi
+   *  mesh). Pivot dalam koordinat RELATIF bbox objek 0..1; plan
+   *  mengonversi ke meter saat build. Tanpa joints = aset statis. */
+  joints?: ReferenceJoint[];
 }
 
 // ---- D191: upgrade v1.2 (reference accuracy + performance) ----
+
+/** D196: deklarasi joint di manifest (relatif 0..1, opsional). */
+export interface ReferenceJoint {
+  id: string;
+  parent: PartId;
+  child: PartId;
+  axis?: "x" | "y" | "z";
+  /** [min, max] derajat; default [0, 0]. */
+  limitsDeg?: [number, number];
+  /** pivot relatif bbox objek (0..1 per sumbu); default [0.5, 0.5, 0.5]. */
+  pivot?: [number, number, number];
+}
 
 /** Kompleksitas kelas C0-C4 (upgrade v1.2 section 6.1). Klasifikasi dari
  *  sinyal struktural nyata, bukan kata-kata user semata. */
@@ -259,6 +276,9 @@ export interface ModelingPlan {
    *  hanya karena budget habis (dilaporkan, bukan di-skip). */
   maxRefinements: number;
   estimatedComplexity: "low" | "medium" | "high" | "very_high";
+  /** D196: joint graph (pivot relatif 0..1 — dikonversi builder ke
+   *  meter; metadata rig, tanpa efek geometri). */
+  joints: { id: string; parent: string; child: string; axis: "x" | "y" | "z"; limitsDeg: [number, number]; pivot: [number, number, number] }[];
 }
 
 // ---- hasil validator/planner (repo convention) ----

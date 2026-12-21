@@ -288,12 +288,40 @@ export function buildSculptSource(plan: ModelingPlan, opts: BuildOptions = {}): 
       warnings.push(`part ${p.id}: repeated_detail strategy is not encoded with a repetition count in the plan; a single instance was emitted (add .repeat in Sculpt Studio)`);
     }
     if (p.materialId !== undefined) lines.push(matLine(p, plan, warnings));
-    if (p.parentId !== undefined) lines.push(`parent ${partNames[p.parentId] ?? "none"}`);
+    // D196: part yang jadi CHILD joint tidak memancarkan parent
+    // statement (hierarki export menggantungnya di bawah node joint;
+    // parser menolak kombinasi keduanya).
+    const jointChildIds = new Set((plan.joints ?? []).map((j) => j.child));
+    if (p.parentId !== undefined && !jointChildIds.has(p.id)) {
+      lines.push(`parent ${partNames[p.parentId] ?? "none"}`);
+    }
     for (const note of p.notes) {
       if (note.includes("inferred")) lines.push(`# ${note}`);
     }
     lines.push("");
     prevEmitted = name;
+  }
+
+  // D196: joint graph metadata — pivot relatif 0..1 dikonversi ke
+  // meter pakai faktor skala yang sama dengan bounds part (f).
+  if ((plan.joints ?? []).length > 0) {
+    lines.push(`# Joints (rig metadata; structure only - the kernel does not deform meshes)`);
+    for (const j of plan.joints ?? []) {
+      const pv = j.pivot ?? [0.5, 0.5, 0.5];
+      const px = pv[0] !== undefined ? pv[0] * f.w : 0;
+      const py = pv[1] !== undefined ? pv[1] * f.h : 0;
+      const pz = pv[2] !== undefined ? pv[2] * f.d : 0;
+      const parentName = partNames[j.parent];
+      const childName = partNames[j.child];
+      if (parentName === undefined || childName === undefined) {
+        warnings.push(`joint ${j.id}: parent/child part is missing from the plan; joint skipped`);
+        continue;
+      }
+      lines.push(
+        `joint ${sanitizeName(j.id, taken)} parent=${parentName} child=${childName} axis=${j.axis ?? "y"} min=${fmt(j.limitsDeg?.[0] ?? 0)} max=${fmt(j.limitsDeg?.[1] ?? 0)} x=${fmt(px)} y=${fmt(py)} z=${fmt(pz)}`,
+      );
+    }
+    lines.push("");
   }
 
   if (plan.assumptions.length > 0) {

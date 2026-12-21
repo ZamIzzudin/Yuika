@@ -86,6 +86,7 @@ export function validateManifest(m: ReferenceManifest): ManifestValidationResult
     if (overlap.length > 0) err(errors, `${p}.visiblePartIds`, `part(s) ${overlap.join(", ")} are both visible and occluded in view "${v.id}"; a part cannot be both in one view`);
   }
 
+
   // parts
   const partIds = new Set<string>();
   if (!Array.isArray(m.parts) || m.parts.length === 0) {
@@ -162,6 +163,54 @@ export function validateManifest(m: ReferenceManifest): ManifestValidationResult
     }
   }
 
+  // D196: joints (opsional) — validasi struktur rig metadata.
+  if (m.joints !== undefined) {
+    if (!Array.isArray(m.joints)) {
+      err(errors, "joints", "joints must be an array when present");
+    } else {
+      const jointIds = new Set<string>();
+      const childSeen = new Map<string, string>();
+      for (const [i, j] of m.joints.entries()) {
+        const p = `joints[${i}]`;
+        if (!j.id) err(errors, `${p}.id`, "joint id must be a non-empty string");
+        else if (jointIds.has(j.id)) err(errors, `${p}.id`, `duplicate joint id "${j.id}"`);
+        else jointIds.add(j.id);
+        if (!partIds.has(j.parent)) {
+          err(errors, `${p}.parent`, `joint "${j.id}" parent "${j.parent}" is not a declared part id`);
+        }
+        if (!partIds.has(j.child)) {
+          err(errors, `${p}.child`, `joint "${j.id}" child "${j.child}" is not a declared part id`);
+        }
+        if (j.parent === j.child) {
+          err(errors, `${p}`, `joint "${j.id}" cannot connect a part to itself`);
+        }
+        if (j.axis !== undefined && j.axis !== "x" && j.axis !== "y" && j.axis !== "z") {
+          err(errors, `${p}.axis`, `joint "${j.id}" axis must be x, y, or z`);
+        }
+        if (j.limitsDeg !== undefined) {
+          const [lo, hi] = j.limitsDeg;
+          if (!isFiniteNumber(lo) || !isFiniteNumber(hi) || lo > hi) {
+            err(errors, `${p}.limitsDeg`, `joint "${j.id}" limitsDeg must be [min, max] with min <= max`);
+          } else if (Math.abs(lo) > 360 || Math.abs(hi) > 360) {
+            err(errors, `${p}.limitsDeg`, `joint "${j.id}" limitsDeg must stay within -360..360 degrees`);
+          }
+        }
+        if (j.pivot !== undefined) {
+          for (const k of [0, 1, 2] as const) {
+            const v = j.pivot[k];
+            if (!isFiniteNumber(v) || v < 0 || v > 1) {
+              err(errors, `${p}.pivot`, `joint "${j.id}" pivot must be relative object coordinates within 0..1 per axis`);
+              break;
+            }
+          }
+        }
+        if (childSeen.has(j.child)) {
+          err(errors, `${p}`, `part "${j.child}" is the child of more than one joint ("${childSeen.get(j.child)}" and "${j.id}")`);
+        }
+        childSeen.set(j.child, j.id);
+      }
+    }
+  }
   // materials
   // D191 (section 5.1 Stage C): warna dominan opsional di object.
   if (m.object.dominantColorHex !== undefined && !HEX.test(m.object.dominantColorHex)) {

@@ -7,12 +7,16 @@
 // koordinat evaluator dipakai apa adanya. Byte output stabil: urutan
 // field fix, tanpa timestamp.
 import { type PartResult } from "./eval.js";
+import { type JointDef } from "./model.js";
 import { planarUvs } from "./uv.js";
 
 interface GlbNode {
   name: string;
-  mesh: number;
+  mesh?: number;
   children?: number[];
+  /** D196: metadata joint (pivot/axis/limits) — data graph rig,
+   *  dibaca konsumen engine; node tetap identitas (baked). */
+  extras?: Record<string, unknown>;
   /** transient: nama parent, di-resolve ke children[] lalu dihapus. */
   parent?: string;
 }
@@ -34,8 +38,12 @@ function pad4(n: number): number {
   return (n + 3) & ~3;
 }
 
-/** Tulis GLB dari hasil eval. Deterministik: input sama → byte sama. */
-export function writeGlb(parts: PartResult[], title?: string): Uint8Array {
+/** Tulis GLB dari hasil eval. Deterministik: input sama → byte sama.
+ *  D196: joints opsional (metadata rig) diekspor sebagai node kosong
+ *  BERNAMA + extras yuikaJoint (pivot/axis/limits); node part anak
+ *  digantung di bawah node joint. Semua transform node = identitas
+ *  (posisi sudah baked di vertex) — joint TIDAK menggeser geometri. */
+export function writeGlb(parts: PartResult[], title?: string, joints: JointDef[] = []): Uint8Array {
   const json: Record<string, unknown> = {
     asset: { version: "2.0", generator: "yuika-sculpt 1.0" },
     scene: 0,
@@ -139,23 +147,89 @@ export function writeGlb(parts: PartResult[], title?: string): Uint8Array {
   // resolve hierarki: glTF node pakai children[] di parent; kita punya nama.
   // Pendekatan sederhana & valid: node anak diberi matrix identitas + parent
   // dipromosikan children. (Transformasi semua sudah baked di vertex.)
+  // D196: node joint disisipkan di antara parent part dan child part:
+  //   parentPartNode.children += jointNode; jointNode.children = [childPartNode]
+  // Node joint TIDAK membawa translation/rotation (identitas murni);
+  // data pivot/axis/limits ada di extras supaya konsumen membangun rig
+  // sendiri di engine mereka. Part child joint tidak pernah punya parent
+  // statement sendiri (ditolak parser).
   const nodes = json.nodes as GlbNode[];
   const byName = new Map<string, number>();
   nodes.forEach((n, i) => {
     byName.set(n.name, i);
   });
+  // (a) node joint dulu — index-nya harus ada sebelum relink child.
+  const jointNodeIdx = new Map<string, number>();
+  const jointParentWanted = new Map<string, number>(); // jointId -> partNode parent
+  for (const j of joints) {
+    const idx = nodes.length;
+    nodes.push({
+      name: j.id,
+      extras: {
+        yuikaJoint: {
+          parent: j.parent,
+          child: j.child,
+          axis: j.axis,
+          limitsDeg: j.limitsDeg,
+          pivot: [j.pivot[0], j.pivot[1], j.pivot[2]],
+        },
+      },
+    });
+    jointNodeIdx.set(j.id, idx);
+    const pIdx = byName.get(j.parent);
+    if (pIdx !== undefined) jointParentWanted.set(j.id, pIdx);
+  }
+  // (b) relink part child joint ke node joint + hapus transient parent;
+  // part lain mengikuti parent statement biasa.
+  const childOfJoint = new Map<string, number>(); // partName -> jointNodeIdx
+  for (const j of joints) {
+    const jn = jointNodeIdx.get(j.id);
+    if (jn === undefined) continue;
+    childOfJoint.set(j.child, jn);
+  }
   for (const n of nodes) {
+    if (n.mesh === undefined) continue; // node joint: tanpa mesh
+    const jn = childOfJoint.get(n.name);
+    if (jn !== undefined) {
+      const jnNode = nodes[jn];
+      if (jnNode) {
+        jnNode.children ??= [];
+        jnNode.children?.push(byName.get(n.name) as number);
+      }
+      delete (n as GlbNode & { parent?: string }).parent;
+      continue;
+    }
     const parentName = (n as GlbNode & { parent?: string }).parent;
     if (parentName === undefined) continue;
     const parentIdx = byName.get(parentName);
     if (parentIdx === undefined) continue; // parser sudah menolak parent tak dikenal
     const parent = nodes[parentIdx];
     if (!parent) continue;
-    (parent.children as number[] | undefined) ??= [];
+    parent.children ??= [];
     parent.children?.push(byName.get(n.name) as number);
     delete (n as GlbNode & { parent?: string }).parent;
   }
-  (json.scenes as { nodes: number[] }[])[0]!.nodes = rootIndices;
+  // (c) joint node digantung ke node parent part-nya (atau root bila
+  // parent tak tercatat — tak seharusnya terjadi; parser memvalidasi).
+  const sceneRoots: number[] = [];
+  for (const i of rootIndices) {
+    const name = nodes[i]?.name ?? "";
+    if (!childOfJoint.has(name)) sceneRoots.push(i);
+  }
+  for (const j of joints) {
+    const jn = jointNodeIdx.get(j.id);
+    const pn = jointParentWanted.get(j.id);
+    if (jn === undefined) continue;
+    const pnNode = pn !== undefined ? nodes[pn] : undefined;
+    if (pnNode) {
+      pnNode.children ??= [];
+      pnNode.children?.push(jn);
+    } else {
+      sceneRoots.push(jn);
+    }
+  }
+  sceneRoots.sort((a, b) => a - b);
+  (json.scenes as { nodes: number[] }[])[0]!.nodes = sceneRoots;
 
   // binary: float32 positions + uint32 indices per part (addBufferView sudah
   // mengalokasikan byte persis; keduanya selalu 4-byte aligned sehingga

@@ -9,6 +9,9 @@
 //     mat color="#cfd4da" metal=0.7 rough=0.3 emissive="#000000" alpha=1 name="steel"
 //     pivot 0 0.6 0                            (atau x=.. y=.. z=..)
 //     parent otherPart | none
+//   joint ID parent=part child=part [axis=x|y|z] [min=deg] [max=deg]
+//         [x=.. y=.. z=..]                      (D196: metadata rig;
+//         TANPA efek geometri — diekspor sebagai node GLB + extras)
 //   term := primOrRef(args) (. op(args))*     # expression pakai kurung
 // Semua pesan error ENGLISH (dibaca persona). Grammar DIREKA SENDIRI
 // (clean-room): pipe-DSL hanya referensi konseptual, sintaks & naming Yuika.
@@ -328,6 +331,7 @@ export function parseSculpt(source: string): ParseResult {
     parent?: string;
   }[] = [];
   const lights: LightDef[] = [];
+  const joints: import("./model.js").JointDef[] = [];
   let current: (typeof parts)[number] | undefined;
 
   lines.forEach((rawLine, idx) => {
@@ -369,7 +373,7 @@ export function parseSculpt(source: string): ParseResult {
     if (first.type !== "ident") {
       issues.push({
         line: lineNo,
-        message: `expected a statement (part / scene / render / mat / pivot / parent), got "${first.value}"`,
+        message: `expected a statement (part / scene / render / mat / pivot / parent / joint / light), got "${first.value}"`,
       });
       return;
     }
@@ -577,6 +581,63 @@ export function parseSculpt(source: string): ParseResult {
       current.parent = p.value;
       return;
     }
+    if (kw === "joint") {
+      // D196: joint <id> parent=<part> child=<part> [axis=x|y|z]
+      // [min=<deg>] [max=<deg>] [x=.. y=.. z=..] — metadata rig.
+      const idTok = next(st);
+      if (idTok?.type !== "ident") {
+        issues.push({ line: lineNo, message: "joint expects an id, e.g. joint neck parent=body child=head" });
+        return;
+      }
+      const pb = parseBareArgs(st, lineNo);
+      if (pb.error) {
+        issues.push({ line: lineNo, message: `joint: ${pb.error}` });
+        return;
+      }
+      const args = pb.args ?? {};
+      const strA = (key: string): string | { error: string } => {
+        const v = args[key];
+        if (v === undefined || v === null) return "";
+        if (typeof v !== "string") return { error: `"${key}" must be a part name` };
+        return v;
+      };
+      const parent = strA("parent");
+      const child = strA("child");
+      const axis = strA("axis");
+      const minV = numArg(args, "min", -1, 0);
+      const maxV = numArg(args, "max", -1, 0);
+      const jx = numArg(args, "x", -1, 0);
+      const jy = numArg(args, "y", -1, 0);
+      const jz = numArg(args, "z", -1, 0);
+      const badStr = [parent, child, axis].find((r) => typeof r === "object") as { error: string } | undefined;
+      const badNum = [minV, maxV, jx, jy, jz].find((r) => typeof r === "object") as
+        | { error: string }
+        | undefined;
+      const bad = badStr ?? badNum;
+      if (bad) {
+        issues.push({ line: lineNo, message: `joint: ${bad.error}` });
+        return;
+      }
+      const parentName = parent as string;
+      const childName = child as string;
+      const axisName = axis as string;
+      const jmin = minV as number;
+      const jmax = maxV as number;
+      if (axisName !== "" && axisName !== "x" && axisName !== "y" && axisName !== "z") {
+        issues.push({ line: lineNo, message: `joint axis must be x, y, or z (got "${axisName}")` });
+        return;
+      }
+      joints.push({
+        id: idTok.value,
+        parent: parentName,
+        child: childName,
+        axis: axisName === "" ? "y" : (axisName as "x" | "y" | "z"),
+        limitsDeg: [jmin, jmax],
+        pivot: [jx as number, jy as number, jz as number],
+        line: lineNo,
+      });
+      return;
+    }
     if ((RESERVED_KEYWORDS as readonly string[]).includes(kw)) {
       issues.push({ line: lineNo, message: `"${kw}" is planned for a future version and not yet available` });
       return;
@@ -641,6 +702,46 @@ export function parseSculpt(source: string): ParseResult {
       cur = parentOf.get(cur);
     }
   }
+  // D196: validasi semantik joint — referensi part, duplikat id,
+  // self-loop, urutan limits, dan konflik parent statement (part yang
+  // jadi child joint TIDAK boleh punya parent sendiri: hierarki
+  // export menggantungnya di bawah node joint).
+  const jointIds = new Set<string>();
+  const jointChild = new Map<string, string>();
+  for (const j of joints) {
+    if (jointIds.has(j.id)) {
+      issues.push({ line: j.line, message: `duplicate joint id "${j.id}"` });
+    }
+    jointIds.add(j.id);
+    if (!names.has(j.parent)) {
+      issues.push({ line: j.line, message: `joint "${j.id}": parent part "${j.parent}" is not defined in this file` });
+    }
+    if (!names.has(j.child)) {
+      issues.push({ line: j.line, message: `joint "${j.id}": child part "${j.child}" is not defined in this file` });
+    }
+    if (j.parent === j.child) {
+      issues.push({ line: j.line, message: `joint "${j.id}" cannot connect a part to itself` });
+    }
+    if (j.limitsDeg[0] > j.limitsDeg[1]) {
+      issues.push({ line: j.line, message: `joint "${j.id}": min (${j.limitsDeg[0]}) must be <= max (${j.limitsDeg[1]})` });
+    }
+    if (jointChild.has(j.child)) {
+      issues.push({
+        line: j.line,
+        message: `part "${j.child}" is the child of more than one joint ("${jointChild.get(j.child)}" and "${j.id}")`,
+      });
+    }
+    jointChild.set(j.child, j.id);
+  }
+  for (const p of parts) {
+    const jid = jointChild.get(p.name);
+    if (jid !== undefined && p.parent !== undefined) {
+      issues.push({
+        line: p.line,
+        message: `part "${p.name}" declares parent "${p.parent}" but is the child of joint "${jid}" — a jointed child hangs under its joint, remove the parent line`,
+      });
+    }
+  }
   if (parts.length === 0) {
     issues.push({ line: 1, message: "no parts defined — add at least one, e.g. part body = box(1, 1, 1)" });
   }
@@ -661,6 +762,7 @@ export function parseSculpt(source: string): ParseResult {
         parent: p.parent,
         line: p.line,
       })),
+      joints,
     },
     issues,
   };

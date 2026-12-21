@@ -159,6 +159,9 @@ junction bbox-level, checklist delivery.
   tool; remainingIssues tak boleh dikubur).
   D195: + UV planar TEXCOORD_0 di GLB (texture-ready, tanpa bitmap;
   tex/uv grammar tetap reserved; facts uv: planar).
+  D196: + joint graph metadata (manifest joints pivot relatif; node
+  GLB bernama + extras; struktur saja, tanpa deform; skinning tetap
+  reserved).
 - `3d-geometry-unity` (GUIT, BARU D185, self-authored dari plan v1.1
   section 25, bukan port bank): disiplin menyatukan vs memisahkan
   geometri sebelum menulis source - bagian semantik != mesh final;

@@ -58,7 +58,7 @@ export async function buildSculpt(
   if (!parsed.doc) return { ok: false, issues: parsed.issues };
   try {
     const ev = await evalSculpt(parsed.doc);
-    const glb = writeGlb(ev.parts, ev.title);
+    const glb = writeGlb(ev.parts, ev.title, ev.joints);
     const rr = await renderScene(ev.parts, { ...ev.render, lights: ev.lights });
     return { ok: true, eval: ev, glb, png: rr.png, facts: sceneFacts(ev) };
   } catch (err) {

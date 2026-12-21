@@ -2,8 +2,9 @@
 
 Status: KEPUTUSAN TERCATAT 2026-12-23 - product owner menyetujui
 KETIGA item dengan urutan section 4: (1) UV planar diimplementasi
-D195 (uv.ts + TEXCOORD_0 di GLB + facts uv: planar); (2) joint
-graph metadata berikutnya; (3) chamfer terbatas setelahnya. Fase 2
+D195 (uv.ts + TEXCOORD_0 di GLB + facts uv: planar); (2) joint graph metadata diimplementasi D196 (statement joint
+kernel + manifest joints + GLB node bernama + extras; tanpa
+deformasi; skinning tetap reserved); (3) chamfer terbatas setelahnya. Fase 2
 tekstur prosedural (Opsi B) tetap menunggu bukti stabilitas fase 1
 di pipa GLB.
 Tanggal: 2026-12-23

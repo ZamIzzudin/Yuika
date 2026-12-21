@@ -4129,3 +4129,61 @@ issues[0].message.
 
 Ritual: turbo typecheck 7/7; biome 0; boundary 9/web=91/core=7;
 sculpt 63 test; core 36 reference+tool test.
+## D196 - TIER 2 item 2: joint graph metadata (plan + GLB node, tanpa deform)
+
+Opsi A design review: rig = DATA GRAPH, bukan deformasi kernel.
+Tanggung jawab animasi tetap di runtime host.
+
+1. Kernel sculpt (packages/sculpt/src):
+   - model.ts: JointDef {id, parent, child, axis, limitsDeg,
+     pivot, line}; SculptDoc + joints.
+   - parse.ts: statement baru `joint ID parent=P child=C
+     [axis=x|y|z] [min=d] [max=d] [x= y= z=]` (default axis y,
+     limits [0,0], pivot origin); validasi semantik: parent/child
+     wajib part terdefinisi, beda; id unik; satu part tak boleh
+     jadi child dua joint; min<=max; axis enum; part child joint
+     TIDAK boleh punya parent statement (konflik hierarki -
+     parser menolak, English actionable).
+   - eval.ts: EvalResult + joints (pass-through; GEOMETRI TAK
+     BERUBAH - test volume/positions identik).
+   - facts.ts: SceneFacts + joints (pivot r4) + catatan jujur
+     struktur-saja.
+   - glb.ts: node joint kosong BERNAMA + extras yuikaJoint
+     (parent/child/axis/limitsDeg/pivot); hierarki parentPart ->
+     jointNode -> childPart; SEMUA node identitas (posisi baked -
+     joint TIDAK menggeser geometri; pivot murni metadata utk
+     konsumen). writeGlb(parts, title?, joints?) - caller
+     index/bridge pass ev.joints.
+2. Pipeline reference (packages/core/src/reference):
+   - types.ts: manifest + joints?: ReferenceJoint[] (pivot RELATIF
+     0..1 bbox objek, default pusat); ModelingPlan + joints
+     (required - trap de: semua literal plan test diberi field).
+   - validate.ts: 7 aturan (id unik, parent/child part terdeklarasi
+     & beda, axis enum, limits min<=max dalam 360, pivot 0..1,
+     child tak boleh dobel).
+   - planner.ts: mapping + default.
+   - builder.ts: emisi `joint ... min=.. max=.. x=.. y=.. z=..`
+     (pivot relatif -> METER pakai faktor f sama dengan bounds);
+     child joint TANPA parent line (konsisten aturan parser).
+3. Test: sculpt joint.test.ts 6 (parse penuh+default; 7 error
+   actionable; eval tak mengubah geometri; facts; GLB node/extras/
+   hierarki/identitas/byte-deterministik; buildSculpt penuh) + core
+   reference-joints.test.ts 5 (validasi 9 kasus; planner default;
+   builder emisi + roundtrip parse/eval + volume tak berubah).
+   Sculpt 69 (+6); core 817 (+5).
+4. Skill 3d-advanced-modeling (rig = data; "joint structure export
+   only"; skinning keywords tetap reserved) + 3d-image-reconstruction
+   section 3 (deklarasi joints di manifest, konvensi, larangan
+   parent+joint ganda).
+
+Trap D196: (dw) part child joint dilarang punya parent statement -
+tanpa aturan ini hierarki GLB ambigu (joint vs parent statement);
+(dx) literal SceneFacts/ModelingPlan baru (viewer else-branch,
+builder test) wajib field joints (TS2345/TS2740 massal); (dy) pivot
+manifest RELATIF 0..1 (bukan meter) - konversi di builder dengan
+faktor skala yang sama dengan bounds part; (dz) blok validasi
+joints ditempatkan SETELAH partIds terkumpul (TDZ bila sebelum).
+
+Ritual: core 127 file / 817 test; sculpt 5 file / 69 test; turbo
+typecheck 7/7; biome 0 error (4 infos pre-existing); boundary
+9/web=91/core=7.

@@ -441,5 +441,13 @@ export function planModeling(m: ReferenceManifest): ModelingPlan {
     routeReason: `${complexity.routeReason}; signals: ${complexity.signals.join(", ")}`,
     maxRefinements: complexity.maxRefinements,
     estimatedComplexity: complexityFor(parts),
+    joints: (m.joints ?? []).map((j) => ({
+      id: j.id,
+      parent: j.parent,
+      child: j.child,
+      axis: j.axis ?? "y",
+      limitsDeg: j.limitsDeg ?? [0, 0],
+      pivot: j.pivot ?? [0.5, 0.5, 0.5],
+    })),
   };
 }

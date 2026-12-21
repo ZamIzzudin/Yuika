@@ -427,6 +427,7 @@ export async function createSculptViewer(
           heightM: null,
           footprintM: null,
           uv: "planar",
+          joints: [],
         });
       } else {
         controls.target.set(0, 0, 0);

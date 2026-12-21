@@ -1973,3 +1973,13 @@ planar; tanpa bitmap (tex/uv grammar tetap reserved). Test 5 unit
 + assertion GLB lama diperbarui (accessor 9). Trap: urutan
 bufferView vs BIN harus identik (UV salah region = float denormal
 senyap).
+
+### Batch D196 - TIER 2 item 2: joint graph metadata (2026-12-23)
+
+Opsi A rig ladder: rig = data graph. Statement joint di kernel
+(metadata: pivot/axis/limits; TANPA efek geometri), validasi
+manifest joints (pivot relatif 0..1), builder mengonversi pivot ke
+meter + emisi statement, GLB mengekspor node joint bernama + extras
+dengan hierarki parent->joint->child (semua node identitas).
+Test 11 baru (6 sculpt + 5 core). Skinning (anim/bone/skin) tetap
+reserved - "joint structure export only".

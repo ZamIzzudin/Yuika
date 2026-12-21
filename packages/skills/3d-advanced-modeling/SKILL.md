@@ -113,9 +113,12 @@ skill, not a compromise.
   hand off to a three.js scene outside the kernel.
 - soft bodies / cloth: approximate silhouettes with revolve and
   extrude; do not fake it with booleans.
-- animation / rigging: reserved keywords (anim, bone, skin) exist for
-  future versions; today, structure parts with parent and pivot so
-  rigging later is cheap.
+- animation / rigging: joint statements (D196) declare a rig as
+  DATA: joint neck parent=body child=head axis=y min=-30 max=40
+  x=0.5 y=1 z=0.5 exports a named node with pivot, axis, and limits
+  metadata in the GLB (a consumer engine builds the actual rig).
+  The kernel does NOT deform meshes: skinning keywords (anim, bone,
+  skin) stay reserved. Say it honestly: joint structure export only.
 
 Never invent syntax for these. If an operation is essential to the
 result, report the gap honestly and pick the closest supported

@@ -96,6 +96,8 @@ export interface EvalResult {
   /** D182: baris light dari source (belum diresolusi — butuh az/el kamera). */
   lights: LightDef[];
   parts: PartResult[];
+  /** D196: joint graph metadata (TANPA efek geometri — rig data only). */
+  joints: import("./model.js").JointDef[];
   warnings: string[];
 }
 
@@ -528,5 +530,5 @@ export async function evalSculpt(doc: SculptDoc): Promise<EvalResult> {
   // D182: light defs mentah — resolusi ke arah/warna/int terjadi di
   // render time (az/el default kamera-relatif, kamera bisa di-override
   // per panggilan asset3d_render).
-  return { title: doc.title, render, lights: doc.lights ?? [], parts, warnings };
+  return { title: doc.title, render, lights: doc.lights ?? [], parts, joints: doc.joints ?? [], warnings };
 }
