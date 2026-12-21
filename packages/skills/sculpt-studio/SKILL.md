@@ -26,6 +26,19 @@ Write a `.sculpt` file with `asset3d_eval`. It evaluates in-process
 The response returns geometry facts (volume, bbox, triangle count) and
 warnings. Fix every warning before calling the asset done.
 
+## Workspace hygiene (D198)
+
+Every save writes three files at once, so iterating by saving pollutes
+the workspace fast. Iterate with `asset3d_eval` `probe: true` - it
+validates and evaluates the source and returns the same facts and
+warnings WITHOUT writing anything. Save exactly once per asset at ONE
+stable path (e.g. `assets/robot.sculpt`) when the result is good:
+re-evaluating the same path overwrites the three files in place.
+Never create versioned copies (`robot-v2.sculpt`, `probe-*.png`) -
+if stale files from earlier work exist, remove them with
+`delete_file` (old text content is snapshotted to revisions, so it
+stays recoverable from the Files tab).
+
 ## When to use this
 
 Stylized STATIC 3D assets: props, robots, mascots, product mockups,

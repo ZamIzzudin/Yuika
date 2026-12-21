@@ -112,6 +112,27 @@ describe("asset3d_eval (D173)", () => {
     const ok = await registry.dispatch("asset3d_eval", { path: "assets/x.sculpt", source: BOT }, ctx());
     expect(ok.isError).toBeFalsy();
   });
+
+  it("D198 probe=true: facts lengkap TANPA menulis file apa pun", async () => {
+    const r = await registry.dispatch("asset3d_eval", { probe: true, source: BOT }, ctx());
+    expect(r.isError).toBeFalsy();
+    const res = r.result as Record<string, unknown>;
+    expect(res["probed"]).toBe(true);
+    expect(res["parts"]).toBe(2);
+    expect(res["path"]).toBeUndefined();
+    expect(String(res["note"])).toContain("tidak ada file yang ditulis");
+    // workspace tetap kosong total
+    expect(fs.readdirSync(ws)).toEqual([]);
+  });
+
+  it("D198: path wajib saat probe tidak di-set (error English actionable)", async () => {
+    const r = await registry.dispatch("asset3d_eval", { source: BOT }, ctx());
+    expect(r.isError).toBe(true);
+    // refine zod: message hidup di issues (pola "invalid args" + issues).
+    const issues = ((r.result as { issues?: Array<{ message?: string }> }).issues ?? []).map((i) => i.message ?? "");
+    expect(issues.join("; ")).toContain("probe=true");
+    expect(fs.readdirSync(ws)).toEqual([]);
+  });
 });
 
 describe("asset3d_inspect (D173)", () => {

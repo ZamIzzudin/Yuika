@@ -8,6 +8,7 @@ tools:
   - search_files
   - doc_read
   - write_file
+  - delete_file
   - attach_artifact
   - list_files
   - run_command

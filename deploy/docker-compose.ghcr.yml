@@ -36,6 +36,11 @@ services:
       # D151: Android QA via redroid (service di bawah) — butuh binder host.
       # D158: redroid opt-in — aktif via env deployment (Dokploy / .env):
       #   COMPOSE_PROFILES=redroid  YUI_EMULATOR_REMOTE=redroid:5555
+      # D198: UI Settings (provider/vision) persist ke volume
+      # (/data/provider.env) - bertahan lintas rebuild/upgrade image; file
+      # itu MENIMPA nilai environment ini saat boot (UI = tulisan
+      # terbaru). Hapus file untuk memaksa environment kembali.
+      YUI_ENV_PERSIST_FILE: /data/provider.env
       YUI_EMULATOR_REMOTE: ${YUI_EMULATOR_REMOTE:-}
       HOME: /data
     healthcheck:

@@ -61,6 +61,9 @@ services:
       YUI_API_PORT: "3211"
       YUI_DB_PATH: /data/yui.db
       YUI_WORKSPACE_DIR: /data/workspace
+      # D198: UI Settings (provider/vision) persist ke volume;
+      # file itu MENIMPA env_file saat boot. Hapus untuk paksa env host.
+      YUI_ENV_PERSIST_FILE: /data/provider.env
       YUI_AUTH_DB: /data/auth.db
       YUI_LOG_PRETTY: "0"
       YUI_AUTH_REQUIRED: "1"

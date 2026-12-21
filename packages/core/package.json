@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./env-file": "./src/env-file.ts",
     "./project/diff": "./src/project/diff.ts",
     "./project/files": "./src/project/files.ts",
     "./design": "./src/design/index.ts",

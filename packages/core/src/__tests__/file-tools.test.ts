@@ -89,6 +89,36 @@ describe("file tools, path safety", () => {
     await registry.dispatch("write_file", { path: "tmp/nope.md", content: "x" }, ctxAsk);
     expect(approvalAsked).toBe(true);
   });
+
+  it("D198 delete_file: hapus + direktori kosong ikut terbuang; approval prefix; snapshot revisi", async () => {
+    resetRegistryForTests();
+    const saved: Array<[string, string]> = [];
+    registerFileTools({ saveRevision: (p: string, c: string) => void saved.push([p, c]) } as never);
+    fs.mkdirSync(path.join(ctx.workspacePath, "assets", "old"), { recursive: true });
+    fs.writeFileSync(path.join(ctx.workspacePath, "assets", "old", "robot-v2.sculpt"), "scene \"x\"\n");
+    // prefix assets/ bebas-approval
+    let approvalAsked = false;
+    const ctxAsk = { ...ctx, requestApproval: async () => { approvalAsked = true; return false; } };
+    const r = await registry.dispatch("delete_file", { path: "assets/old/robot-v2.sculpt" }, ctxAsk);
+    expect(approvalAsked).toBe(false);
+    expect(r.isError).toBeFalsy();
+    const res = r.result as Record<string, unknown>;
+    expect(res["deleted"]).toBe(true);
+    expect(res["restored"]).toBe(true); // teks → ada snapshot revisi
+    expect(saved.length).toBe(1); // isi lama masuk revisi (bisa dipulihkan)
+    expect(fs.existsSync(path.join(ctx.workspacePath, "assets", "old", "robot-v2.sculpt"))).toBe(false);
+    expect(fs.existsSync(path.join(ctx.workspacePath, "assets", "old"))).toBe(false); // rmdir best-effort
+    // file hilang → error English, bukan crash
+    const gone = await registry.dispatch("delete_file", { path: "assets/old/robot-v2.sculpt" }, ctxAsk);
+    expect(gone.isError).toBe(true);
+    // path traversal ditolak
+    const esc = await registry.dispatch("delete_file", { path: "../evil.txt" }, ctxAsk);
+    expect(esc.isError).toBe(true);
+    // di luar prefix standar → minta persetujuan
+    fs.writeFileSync(path.join(ctx.workspacePath, "root.txt"), "x");
+    await registry.dispatch("delete_file", { path: "root.txt" }, ctxAsk);
+    expect(approvalAsked).toBe(true);
+  });
 });
 
 describe("file tools, isolasi project ()", () => {

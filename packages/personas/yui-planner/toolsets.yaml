@@ -5,6 +5,7 @@ tools:
   - read_file
   - search_files
   - write_file
+  - delete_file
   - attach_artifact
   - list_files
   - doc_read

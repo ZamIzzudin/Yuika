@@ -195,4 +195,54 @@ export function registerFileTools(revisions?: import("../project/revisions.js").
       };
     },
   });
+
+  // D198: delete_file — cleanup workspace (probe/iterasi aset 3D, artefak
+  // usang). Snapshot isi LAMA ke revisi dulu (tab File bisa restore), lalu
+  // hapus. Direktori dihapus bila kosong pasca-hapus (best-effort, senyap).
+  registry.register({
+    name: "delete_file",
+    description:
+      "Hapus file di workspace (relative path). Isi lama di-snapshot ke revisi lebih dulu (bisa dipulihkan lewat tab File). Gunakan untuk membersihkan file iterasi/probe yang usang (mis. aset 3D versi lama) — jangan hapus file yang masih dipakai; rujuk path final yang dikembalikan tool penulis file.",
+    parameters: z.object({ path: z.string().min(1) }),
+    handler: async (args: { path: string }, ctx) => {
+      const rel = args.path.replace(/\\/g, "/");
+      const p = safeResolve(ctx.workspacePath, rel);
+      let bytes = 0;
+      let restored = false;
+      try {
+        // Snapshot hanya untuk file teks (NUL byte = biner: .glb/.png tak
+        // bisa dipulihkan dari snapshot utf-8 lossy — jangan janji restore).
+        const buf = await fs.readFile(p);
+        bytes = buf.byteLength;
+        if (revisions && bytes > 0 && !buf.subarray(0, 8192).includes(0)) {
+          revisions.saveRevision(p, buf.toString("utf-8"));
+          restored = true;
+        }
+      } catch {
+        /* tak terbaca — tetap hapus, tanpa snapshot */
+      }
+      try {
+        await fs.unlink(p);
+      } catch (e) {
+        return {
+          result: { error: `gagal menghapus ${rel}: ${e instanceof Error ? e.message : String(e)}` },
+          isError: true,
+        };
+      }
+      // Best-effort: buang direktori kosong yang tertinggal (probe dir).
+      try {
+        await fs.rmdir(path.dirname(p));
+      } catch {
+        /* belum kosong / root — biarkan */
+      }
+      return { result: { path: rel, deleted: true, bytes, restored } };
+    },
+    // Sama seperti write_file: direktori kerja standar bebas-approval,
+    // di luar itu minta persetujuan.
+    approvalPolicy: (args: { path: string }) => {
+      const rel = args.path.replace(/\\/g, "/");
+      const ok = ["code/", "docs/", "reports/", "assets/"].some((p) => rel.startsWith(p));
+      return ok ? null : `Menghapus file di luar code|docs|reports|assets (${rel.split("/")[0] ?? "root"})`;
+    },
+  });
 }

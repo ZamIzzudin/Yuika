@@ -1223,7 +1223,11 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
       /** D184: slot vision (semua opsional; apiKey kosong/undefined = keep). */
       vision?: { kind?: string; baseUrl?: string | null; apiKey?: string; model?: string | null };
     }) => {
-      const envFile = path.join(resolveRepoRoot(), ".env");
+      // D198: target persist bisa dialihkan (Docker: volume /data, bukan
+      // layer image container yang hilang saat rebuild). Default dev tetap
+      // <repoRoot>/.env — env-boot dev memuatnya saat boot.
+      const envFile =
+        process.env.YUI_ENV_PERSIST_FILE?.trim() || path.join(resolveRepoRoot(), ".env");
       const toWrite: Record<string, string | null> = {};
       if (input.kind && (input.kind === "openai-compat" || input.kind === "anthropic" || input.kind === "gemini") && input.kind !== providerKind) {
         providerKind = input.kind;
@@ -1328,6 +1332,8 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
  // smoke ulang di background, model baru gagal smoke → fallback otomatis
         void runModelSmoke();
       }
+      // (D198: bila YUI_ENV_PERSIST_FILE di-set, "diperbarui" merujuk file
+      // itu — di Docker /data/provider.env di volume, survive rebuild.)
       return { ok: true, note: "Sesi baru & turn berikutnya memakai config baru (loopCache dikosongkan; .env diperbarui)." };
     },
  // ---- Skills : draf → validasi → siap pakai ----

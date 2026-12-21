@@ -37,6 +37,10 @@ services:
       YUI_API_PORT: "3211"
       YUI_DB_PATH: /data/demo.db
       YUI_WORKSPACE_DIR: /data/workspace
+      # D198: Settings UI (provider/vision) persist ke volume, bukan layer
+      # image — hilang tiap rebuild dulu (bug vision reset). File di volume
+      # MENIMPA env_file .env saat boot; hapus untuk paksa env host.
+      YUI_ENV_PERSIST_FILE: /data/provider.env
       # container = "production": JSON-lines (grep per field, agregator log)
       YUI_LOG_PRETTY: "0"
       # D151: Android QA via redroid — aktifkan service-nya dengan profile:
@@ -103,6 +107,8 @@ services:
       YUI_API_PORT: "3213"
       YUI_DB_PATH: /data/demo.db # project/memory/skills masih SQLite (v1)
       YUI_WORKSPACE_DIR: /data/workspace
+      # D198: Settings UI persist ke volume (lihat service api).
+      YUI_ENV_PERSIST_FILE: /data/provider.env
       YUI_LOG_PRETTY: "0"
       YUI_DB_DRIVER: postgres
       DATABASE_URL: postgres://yui:yui@db:5432/yui

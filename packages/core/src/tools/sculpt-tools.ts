@@ -21,8 +21,16 @@ const evalSchema = z.object({
   path: z
     .string()
     .min(1)
-    .describe("path relatif workspace, harus berakhir .sculpt (mis. assets/robot.sculpt)"),
+    .optional()
+    .describe("path relatif workspace, harus berakhir .sculpt (mis. assets/robot.sculpt); wajib kecuali probe=true"),
   source: z.string().min(1).describe("isi file .sculpt (DSL yui-sculpt v1)"),
+  /** D198: probe = iterasi tanpa menulis file (workspace bersih). */
+  probe: z
+    .boolean()
+    .optional()
+    .describe("true = validasi+eval TANPA menulis file (iterasi cepat, workspace tetap bersih); path diabaikan"),
+}).refine((a) => a.probe === true || (a.path !== undefined && a.path.length > 0), {
+  message: "path wajib untuk mode simpan (atau set probe=true untuk iterasi tanpa menulis file)",
 });
 
 const readSchema = z.object({
@@ -43,14 +51,19 @@ export function registerSculptTools(): void {
   registry.register({
     name: "asset3d_eval",
     description:
-      "Bangun aset 3D dari source DSL yui-sculpt v1 (clean-room Yuika, in-process). Menulis 3 file di workspace: source .sculpt (teks, bisa di-edit ulang), .glb (glTF 2.0 Y-up, PBR factors — siap dipakai kode three.js/game/web), .png (render studio deterministik, zero-GPU — thumbnail/kartu artefak). Grammar: part NAME = prim(...) + prim(...) - prim(...) dengan postfix .move(x,y,z) .rot(deg) .scale(s) .mirror(x=1) .on(part, face, gap=) .repeat(n, r=) ; primitif: box(w,h,d) cyl(r,h,r2,seg) sphere(r,seg) torus(R,r,seg) revolve(pts,deg,seg) extrude(pts,h) ; atribut part: mat color=#rrggbb metal=0..1 rough=0..1 emissive= alpha= name=, pivot x y z, parent otherPart. Konvensi: Y-up, satuan METER, primitif bottom-anchored (berdiri di lantai). Response menyertakan facts (volume, bbox, tris) + warning — perbaiki lalu tulis ulang bila ada warning. Satuan meter: objek stylized biasanya 0.2-3 m.",
+      "Bangun aset 3D dari source DSL yui-sculpt v1 (clean-room Yuika, in-process). Menulis 3 file di workspace: source .sculpt (teks, bisa di-edit ulang), .glb (glTF 2.0 Y-up, PBR factors — siap dipakai kode three.js/game/web), .png (render studio deterministik, zero-GPU — thumbnail/kartu artefak). probe=true (D198): validasi+eval TANPA menulis file — iterasi cepat, workspace tetap bersih; simpan final sekali saja di SATU path per aset. Grammar: part NAME = prim(...) + prim(...) - prim(...) dengan postfix .move(x,y,z) .rot(deg) .scale(s) .mirror(x=1) .on(part, face, gap=) .repeat(n, r=) ; primitif: box(w,h,d) cyl(r,h,r2,seg) sphere(r,seg) torus(R,r,seg) revolve(pts,deg,seg) extrude(pts,h) ; atribut part: mat color=#rrggbb metal=0..1 rough=0..1 emissive= alpha= name=, pivot x y z, parent otherPart. Konvensi: Y-up, satuan METER, primitif bottom-anchored (berdiri di lantai). Response menyertakan facts (volume, bbox, tris) + warning — perbaiki lalu tulis ulang bila ada warning. Satuan meter: objek stylized biasanya 0.2-3 m.",
     parameters: evalSchema,
     approvalPolicy: (args: z.infer<typeof evalSchema>) =>
-      sculptPrefix(args.path.replace(/\\/g, "/")),
+      // D198: probe tak menulis apa pun — bebas-approval; path kosong
+      // di-fail di handler (bukan di sini) agar pesannya jelas.
+      args.probe === true || !args.path
+        ? null
+        : sculptPrefix(args.path.replace(/\\/g, "/")),
     handler: async (args: z.infer<typeof evalSchema>, ctx) => {
-      const rel = args.path.replace(/\\/g, "/");
-      if (!rel.toLowerCase().endsWith(".sculpt")) {
-        return { result: { error: "path harus berakhiran .sculpt" }, isError: true };
+      const probe = args.probe === true;
+      const rel = (args.path ?? "").replace(/\\/g, "/");
+      if (!probe && (!rel || !rel.toLowerCase().endsWith(".sculpt"))) {
+        return { result: { error: "path wajib dan harus berakhiran .sculpt (atau set probe=true untuk iterasi tanpa menulis file)" }, isError: true };
       }
       const res = await buildSculpt(args.source);
       if (!res.ok) {
@@ -59,21 +72,21 @@ export function registerSculptTools(): void {
           .map((i) => (i.line > 0 ? `line ${i.line}: ${i.message}` : i.message));
         return { result: { error: `sculpt invalid: ${issues.join("; ")}` }, isError: true };
       }
-      const abs = safeProjectPath(ctx.workspacePath, rel);
-      await fs.promises.mkdir(path.dirname(abs), { recursive: true });
       const { glb, png } = stemOf(rel);
-      await fs.promises.writeFile(abs, args.source, "utf-8");
-      await fs.promises.writeFile(safeProjectPath(ctx.workspacePath, glb), res.glb);
-      await fs.promises.writeFile(safeProjectPath(ctx.workspacePath, png), res.png);
-      log.info({ path: rel, parts: res.facts.parts.length, tris: res.facts.totalTris }, "sculpt built");
+      if (!probe) {
+        const abs = safeProjectPath(ctx.workspacePath, rel);
+        await fs.promises.mkdir(path.dirname(abs), { recursive: true });
+        await fs.promises.writeFile(abs, args.source, "utf-8");
+        await fs.promises.writeFile(safeProjectPath(ctx.workspacePath, glb), res.glb);
+        await fs.promises.writeFile(safeProjectPath(ctx.workspacePath, png), res.png);
+      }
+      log.info({ path: rel, probe, parts: res.facts.parts.length, tris: res.facts.totalTris }, "sculpt built");
       // D190 (Batch 4): quality gate kernel - severity jujur (critical blokir PASS).
       const q = qualityReport(res.eval);
       const critical = q.issues.filter((i) => i.severity === "critical");
       return {
         result: {
-          path: rel,
-          glb,
-          png,
+          ...(probe ? { probed: true } : { path: rel, glb, png }),
           parts: res.facts.parts.length,
           totalTris: res.facts.totalTris,
           quality: q.gate,
@@ -93,8 +106,9 @@ export function registerSculptTools(): void {
                 j.bboxOverlap ? `${j.parts[0]} + ${j.parts[1]}: bboxes overlap` : `${j.parts[0]} + ${j.parts[1]}: gap ${j.gapM} m`,
               )
             : undefined,
-          note:
-            q.gate === "fail"
+          note: probe
+            ? "probe: tidak ada file yang ditulis — panggil lagi tanpa probe (path tetap) untuk menyimpan aset final"
+            : q.gate === "fail"
               ? `aset tersimpan (tab Files: .glb/.png/.sculpt) TAPI quality gate FAIL (${q.critical} critical): perbaiki dulu sebelum dipakai`
               : res.eval.warnings.length
                 ? "aset 3D tersimpan (tab Files: .glb/.png/.sculpt), TAPI ada warning di atas - perbaiki lalu eval ulang"

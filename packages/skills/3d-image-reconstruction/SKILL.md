@@ -163,6 +163,14 @@ report recommendation (pass / refine / manual_review) as the quality
 gate: do not deliver on refine without one more iteration, and never
 deliver on manual_review without human input.
 
+Workspace hygiene during refinement (D198): iterate with
+`asset3d_eval` `probe: true` (full facts and warnings, nothing
+written) while you tune the source, and save exactly once at a single
+stable path (for example `assets/robot.sculpt`) when the iteration is
+good - re-evaluating the same path overwrites its three files in
+place. Never leave versioned probe copies behind; if any exist from
+earlier work, clean them up with `delete_file`.
+
 Camera-matched silhouette check (D192): after evaluating, render one
 validation image from the reference camera (the plan primaryCamera)
 with a CONTRAST background color (for example #ff00ff) and compare

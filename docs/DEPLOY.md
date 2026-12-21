@@ -110,6 +110,13 @@ at minimum; `YUI_PROVIDER_KIND` if you use Anthropic or Gemini). Keys live
 only in `.env` on your server and are passed to the api container at runtime;
 they are never baked into images.
 
+Settings changed through the web UI (Settings, Provider and Model, including
+the vision slot) are written by the api container to
+`/data/provider.env` inside the `yui-data` volume
+(`YUI_ENV_PERSIST_FILE`), so they survive image rebuilds and upgrades. At
+boot that file OVERRIDES the values from `.env`; delete it (or the stale
+lines in it) to hand control back to the deployment `.env`.
+
 No registration is needed: the portal accepts sign-in callbacks from any
 self-hosted studio at `https://<host>/auth/callback` (open redirect policy).
 If a specific portal runs in strict mode, its operator will ask you for your

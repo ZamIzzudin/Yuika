@@ -165,6 +165,9 @@ junction bbox-level, checklist delivery.
   D197: + chamfer terbatas `bevel w` (statement blok part, pasca
   boolean; box 12 tepi / cyl 2 rim; eligibility ketat + warning
   jujur). TIER 2 lengkap: UV + joint + bevel.
+  D198: + higiene workspace 3D - iterasi via probe=true
+  (eval tanpa tulis file), simpan final sekali di SATU path,
+  delete_file untuk bersih-bersih (snapshot revisi teks).
 - `3d-geometry-unity` (GUIT, BARU D185, self-authored dari plan v1.1
   section 25, bukan port bank): disiplin menyatukan vs memisahkan
   geometri sebelum menulis source - bagian semantik != mesh final;
