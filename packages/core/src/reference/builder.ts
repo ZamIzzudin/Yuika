@@ -109,6 +109,16 @@ function termForPrimitive(
       return `cyl(${fmt(Math.max(w, d) / 2)}, ${fmt(h)})${at(y0)}`;
     case "sphere": {
       const r = Math.max(w, h, d) / 2;
+      // D191: fitur permukaan = ellipsoid via .scale (bounds konsisten:
+      // scale_i = boundsSize_i / maxBoundsSize -> sphere isotropik radius
+      // max/2 mengisi bounds tepat). y-scale = 1 menjaga anchoring bottom.
+      const sc = prim.flattenScale;
+      if (
+        sc !== undefined &&
+        (Math.abs(sc.x - 1) > 1e-4 || Math.abs(sc.y - 1) > 1e-4 || Math.abs(sc.z - 1) > 1e-4)
+      ) {
+        return `sphere(${fmt(r)}).scale(x=${fmt(sc.x)}, y=${fmt(sc.y)}, z=${fmt(sc.z)})${at(y0)}`;
+      }
       return `sphere(${fmt(r)})${at(y0)}`;
     }
     case "torus": {
@@ -215,7 +225,10 @@ export function buildSculptSource(plan: ModelingPlan, opts: BuildOptions = {}): 
   lines.push(`# ${scale.assumption}`);
   lines.push("");
   lines.push(`scene "${plan.referenceId}"`);
-  lines.push(`render w=960 h=720 az=35 el=18`);
+  // D191: render pertama MENCOCOKKAN view referensi (plan.primaryCamera),
+  // bukan default hero - aset front-facing dirender front (upgrade v1.2
+  // section 8). Rute fast: render presentation tidak ditambah planner.
+  lines.push(`render w=960 h=720 az=${fmt(plan.primaryCamera.az)} el=${fmt(plan.primaryCamera.el)}`);
   lines.push("");
 
   let prevEmitted: string | undefined;

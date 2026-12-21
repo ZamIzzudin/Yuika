@@ -86,9 +86,20 @@ describe("asset3d_reconstruct (D188)", () => {
     expect((r.result as { error: string }).error).toContain(".sculpt");
   });
 
-  it("deterministik: output tool identik untuk manifest sama", async () => {
+  it("deterministik: output tool identik untuk manifest sama (timing dikecualikan)", async () => {
     const a = await registry.dispatch("asset3d_reconstruct", { manifest: JSON.stringify(lampManifest()) }, ctx());
     const b = await registry.dispatch("asset3d_reconstruct", { manifest: JSON.stringify(lampManifest()) }, ctx());
-    expect(JSON.stringify(b)).toBe(JSON.stringify(a));
+    // D191: timingsMs sengaja NON-deterministik (durasi nyata per run,
+    // upgrade v1.2 section 8.1) - determinisme artefak = sisanya.
+    const strip = (r: unknown) => {
+      const o = JSON.parse(JSON.stringify(r)) as { result: { timingsMs?: unknown } };
+      delete o.result.timingsMs;
+      return o;
+    };
+    expect(JSON.stringify(strip(b))).toBe(JSON.stringify(strip(a)));
+    // sumber tetap identik byte-per-byte.
+    const sa = (a.result as { source: string }).source;
+    const sb = (b.result as { source: string }).source;
+    expect(sb).toBe(sa);
   });
 });

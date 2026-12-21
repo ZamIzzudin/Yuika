@@ -28,12 +28,12 @@
 | F4 Persona training & QA | 100% | CLOSED 2026-11-14: blind test dihapus (konsep), Forge v2 + share jadi penutup |
 | F5 Publish prep (GERBANG) | 60% | 9/15 gerbang; sisa: PUB-2 lisensi, smoke rutin, sandbox run staging, 10 user, mobile push, analytics, feedback, sec-review |
 | F6 Diagram Maker (visual workspace) | 70% | v2 core selesai (D174); sisa roadmap: sankey/network/geo/cohort, export SVG/PDF, interaksi hover/drill |
-| F7 Sculpt Studio (3D assets) | 75% | v1 lengkap: kernel + tools + skill + tab viewer + persona Angelo 3D + forge kategori 3D assets (D173-D175); sisa tangga TIER 2/3: rig/texture/light (PLAN-DIAGRAM-3D) |
+| F7 Sculpt Studio (3D assets) | 80% | v1 + pipeline reference-to-3D END-TO-END (D184-D191: vision -> manifest -> plan -> builder -> tool -> eval gate) + diagnostik topologi/quality gate + klasifikasi kompleksitas C0-C4 + jalur cepat + placement permukaan + peran warna; sisa: comparison pixel, resep pattern lengkap, rig/texture/bevel (PLAN-DIAGRAM-3D) |
 
 ```
 F1 [##########] 100%  F2 [##########] 100%  F3 [##########] 100%
 F4 [##########] 100%  F5 [######····] 60%  F6 [#######···] 70%
-F7 [#######···] 75%
+F7 [########··] 80%
 ```
 
 Urutan eksekusi yang disarankan: **F1 → F2 → F4 → F5** (F3 selesai D86).
@@ -444,7 +444,7 @@ Sisa (roadmap, prioritas rendah sampai ada permintaan):
       skill).
 
 
-## F7 · Sculpt Studio (3D assets) — 75%
+## F7 · Sculpt Studio (3D assets) — 80%
 
 Aset 3D stylized statis untuk project web/game/video, ditulis
 persona lewat DSL dan dihasilkan in-process (deterministik,

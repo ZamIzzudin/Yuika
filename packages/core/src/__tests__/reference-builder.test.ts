@@ -111,7 +111,10 @@ describe("buildSculptSource (D187 Batch 3)", () => {
       buildSculptSource({
         schemaVersion: "1.0", referenceId: "x", profile: "stylized", modelingUnits: "meters",
         coordinateSystem: "Y_UP", anchor: "bottom", parts: [], materials: [], renderViews: [],
-        assumptions: [], unsupportedRequirements: [], estimatedComplexity: "low",
+        primaryCamera: { az: 35, el: 18, basis: "default hero preset" },
+        assumptions: [], unsupportedRequirements: [], findings: [],
+        complexityClass: "C1", route: "fast", routeReason: "test fixture", maxRefinements: 2,
+        estimatedComplexity: "low",
       }),
     ).toThrow(/no parts/i);
   });

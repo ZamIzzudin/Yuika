@@ -69,10 +69,22 @@ best; list them under unsupported requirements when they matter.
 
 ## 6. Plan render views
 
-Plan renders that answer questions: one per reference view for
-comparison, a three-quarter hero for presentation, and a coverage
-render of the least-seen side (typically rear) so unseen geometry is
-exposed to review instead of hiding.
+The FIRST render matches the reference view, not a hero angle: a
+front-facing icon is rendered front. The plan's primaryCamera comes
+from the primary view type (front az 0 el 10, three-quarter az 35 el
+18, side az 90, rear az 180, top az 35 el 80). Fast path (C0/C1):
+ONE render, matching the reference, and that is enough for comparison.
+Structured and advanced routes add a three-quarter hero for
+presentation and a coverage render of the least-seen side (typically
+rear) so unseen geometry is exposed to review instead of hiding.
+
+Fast-path surface placement (D191): when the manifest carries
+imageRegion on small features over a sphere body, positions are
+computed deterministically on the body surface facing the reference
+camera, as flattened embedded ellipsoids, not free-floating or
+sticking out of the top. Image-space height is never world-space
+height. Trust the tool output here; do not hand-place eyes on the
+Y axis because they look high in the photo.
 
 ## 7. Assumptions and unsupported requirements
 
@@ -83,13 +95,22 @@ recovery from a single image). Do not promise exact recovery from
 ambiguous input; deliver a plausible reconstruction with its
 uncertainties visible.
 
-## 8. Complexity budget
+## 8. Complexity budget and routing
 
-Estimate complexity from part count, strategies, and importance
-weighting: low / medium / high / very_high. If very_high, propose
-simplification (merge parts, defer micro detail) before building.
-Excessive part count slows evaluation and refinement; complexity is a
-budget, not a badge.
+The plan classifies complexity C0-C4 from structural signals (part
+count, materials, organic features, views) and routes accordingly:
+fast (C0/C1: direct deterministic construction, at most 1-2
+refinements), structured (C2: semantic decomposition, at most 3),
+advanced (C3/C4: full planning plus multi-view checks, 4-6). Respect
+the refinement budget: spend complexity only where the reference
+requires it. A three-part mascot never needs the dragon treatment;
+a winged creature never gets the fast path. If a critical check
+fails when the budget is exhausted, report it: never ignore a
+critical failure to stay inside budget. Early stopping is allowed
+on pass; looping forever is not. Also estimate the legacy label
+(low / medium / high / very_high) and propose simplification for
+very_high before building. Excessive part count slows evaluation
+and refinement; complexity is a budget, not a badge.
 
 ## 9. Output contract
 
@@ -97,22 +118,36 @@ The modeling plan carries: schemaVersion, referenceId, profile,
 modelingUnits (meters), coordinateSystem (Y_UP), anchor (bottom),
 parts (with geometryStrategy, primitivePlan, refinementPriority,
 materialId, notes), materials (with supportedFields and limitations),
-renderViews, assumptions, unsupportedRequirements, and
-estimatedComplexity. Determinism: the same validated manifest and
-planner version produce the same plan.
+renderViews, primaryCamera (az/el matching the reference view),
+findings (color-role and placement findings), complexityClass,
+route (fast / structured / advanced) with routeReason, maxRefinements,
+assumptions, unsupportedRequirements, and estimatedComplexity.
+Determinism: the same validated manifest and planner version produce
+the same plan. Stage timings appear only in tool output, never in
+artifacts.
 
 ## 10. Executing the loop
 
 The pipeline has a tool: submit the validated manifest JSON to
 asset3d_reconstruct and get a deterministic blockout source plus
-honest warnings. Then: refine the source by hand (planning and
-advanced-modeling discipline), run asset3d_inspect BEFORE
-asset3d_eval to verify proportions and sizes, evaluate to produce
-GLB and PNG, render additional angles for the views you planned
-(asset3d_render or render lines in source), and treat the report
-recommendation (pass / refine / manual_review) as the quality
-gate: do not deliver on refine without one more iteration, and
-never deliver on manual_review without human input.
+honest warnings, plus route info, findings, and stage timings.
+Then: refine the source by hand (planning and advanced-modeling
+discipline), run asset3d_inspect BEFORE asset3d_eval to verify
+proportions and sizes, evaluate to produce GLB and PNG, render
+additional angles for the views you planned (asset3d_render or
+render lines in source), and treat the report recommendation
+(pass / refine / manual_review) as the quality gate: do not deliver
+on refine without one more iteration, and never deliver on
+manual_review without human input.
+
+Targeted repair (D191): when something is wrong, change ONLY the
+thing that is wrong. Wrong material color means a material swap,
+not a regeneration. Wrong feature position means recomputing that
+position from its image region, not rebuilding the body. Low
+componentPlacement means fixing part positions; low proportions
+means fixing the body scale. A full regeneration for a one-property
+error wastes the budget and re-rolls dice on everything else that
+was already correct.
 
 ## Must not
 
@@ -120,3 +155,7 @@ never deliver on manual_review without human input.
 - Use unsupported kernel features or invent directives.
 - Omit uncertainty annotations.
 - Bypass the manifest and reconstruct from memory of the image alone.
+- Regenerate a whole asset to fix one material, one position, or one
+  transform.
+- Exceed the refinement budget, or bury a critical failure that
+  happened after the budget ran out.

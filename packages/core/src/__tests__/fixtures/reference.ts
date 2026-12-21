@@ -1,5 +1,8 @@
 // D186/D187: fixture manifest referensi bersama (lamp single-image +
 // robot multi-view) - dipakai test planner/builder/compare/e2e-lite.
+// D191: + mascot fast-path (upgrade v1.2 section 10.2 Benchmark A:
+// sphere putih + dua mata gelap; peran warna benar, imageRegion
+// terisi, mata di muka depan ATAS-BAWAH tengah, TIDAK di puncak).
 import type { ReferenceManifest } from "../../reference/types.js";
 
 export function lampManifest(): ReferenceManifest {
@@ -41,6 +44,59 @@ export function lampManifest(): ReferenceManifest {
     constraints: [{ id: "c_height", description: "lamp must be 35 cm tall", appliesToPartIds: ["stem"], source: "user_specified" }],
     uncertainties: [{ id: "u_rear", subjectId: "shade", description: "rear of the shade is not visible", reason: "not_visible", impact: "low", suggestedResolution: "mirror the visible profile" }],
     sourceNotes: ["one front photo supplied"],
+  };
+}
+
+/** D191 (Benchmark A): maskot depan - badan sphere PUTIH dominan,
+ *  dua mata gelap kecil di permukaan depan; dominantColorHex
+ *  konsisten dengan material badan. */
+export function mascotManifest(): ReferenceManifest {
+  return {
+    schemaVersion: "1.0",
+    referenceId: "ref_mascot",
+    mode: "single_image",
+    requestedProfile: "auto",
+    selectedProfile: "stylized",
+    object: {
+      label: "mascot",
+      category: "character",
+      description: "round white mascot with two dark eyes",
+      styleNotes: ["flat colors", "front-facing icon"],
+      dominantColorHex: "#f5f5f0",
+    },
+    views: [
+      { id: "v_front", imageAssetId: "m1.png", viewType: "front", visiblePartIds: ["body", "eye_l", "eye_r"], occludedPartIds: [], confidence: "high" },
+    ],
+    estimatedDimensions: { heightM: 1, widthM: 1, depthM: 1, scaleBasis: "user_provided", confidence: "medium", notes: ["icon-style mascot, one meter normalized"] },
+    parts: [
+      {
+        id: "body", name: "body", semanticType: "primary_mass", visibleInViews: ["v_front"],
+        shapeHypotheses: [{ primitive: "sphere", confidence: "high", rationale: "round white head-body" }],
+        relativeBounds: { min: [0.15, 0.1, 0.15], max: [0.85, 1, 0.85] },
+        importance: "critical", evidence: "observed", confidence: "high", notes: [],
+      },
+      {
+        id: "eye_l", name: "eye_l", semanticType: "feature", parentId: "body", visibleInViews: ["v_front"],
+        shapeHypotheses: [{ primitive: "sphere", confidence: "high", rationale: "dark round eye, flattened onto the face" }],
+        imageRegion: { u: 0.4, v: 0.55, w: 0.14, h: 0.14 },
+        relativeBounds: { min: [0.33, 0.48, 0.62], max: [0.47, 0.62, 0.7] },
+        importance: "medium", evidence: "observed", confidence: "high", notes: [],
+      },
+      {
+        id: "eye_r", name: "eye_r", semanticType: "feature", parentId: "body", visibleInViews: ["v_front"],
+        shapeHypotheses: [{ primitive: "sphere", confidence: "high", rationale: "dark round eye, flattened onto the face" }],
+        imageRegion: { u: 0.6, v: 0.55, w: 0.14, h: 0.14 },
+        relativeBounds: { min: [0.53, 0.48, 0.62], max: [0.67, 0.62, 0.7] },
+        importance: "medium", evidence: "observed", confidence: "high", notes: [],
+      },
+    ],
+    materials: [
+      { id: "mat_body", partIds: ["body"], appearance: "matte white", baseColorHex: "#f5f5f0", roughnessEstimate: 0.85, confidence: "high", evidence: "observed", limitations: ["flat color estimate"] },
+      { id: "mat_eyes", partIds: ["eye_l", "eye_r"], appearance: "glossy black", baseColorHex: "#1a1a1a", roughnessEstimate: 0.25, confidence: "high", evidence: "observed", limitations: [] },
+    ],
+    constraints: [],
+    uncertainties: [{ id: "u_back", subjectId: "ref_mascot", description: "back of the mascot is not visible", reason: "not_visible", impact: "low", suggestedResolution: "keep the sphere body plain" }],
+    sourceNotes: ["single front-facing icon"],
   };
 }
 

@@ -1889,3 +1889,31 @@ test quality.test.ts BARU + reference-e2e + sculpt-tools + pretrain-
 roster; docs ANGELO-3D-SKILLS, LICENSE-AUDIT, PLAN-DIAGRAM-3D, TASKS,
 BATCHES, FEATURES.
 
+### Batch D191 - Upgrade v1.2: reference accuracy + performance (klasifikasi C0-C4 + jalur cepat + placement permukaan + kamera referensi) (2026-12-23)
+
+Scope: jawab dua failure spesifikasi v1.2 (mascot putih/hitam terbalik
++ performa aset sederhana). File set: core reference types.ts (opsional
+imageRegion/dominantColorHex/flattenScale/plan baru), classify.ts BARU
+(C0-C4 + colorRoleFindings), placement.ts BARU (preset kamera +
+placeOnSphere + surfaceFeatureGeom), planner.ts (routing + placement +
+render 1 view di fast), builder.ts (render kamera primer + .scale
+ellipsoid), report.ts (route/budget/timings/reparasi terarah),
+validate.ts (region 0..1), tools reference-tools.ts (timings + field),
+patterns.ts (mascot + simpleProp); skills 3d-reference-analysis +
+3d-image-reconstruction; fixture mascotManifest; test classify 12 +
+placement 12 + e2e Benchmark A + planner + tools; docs spec v1.2
+diimpor + TASKS/BATCHES/FEATURES/PLAN-DIAGRAM-3D/ANGELO-3D-SKILLS.
+
+Hasil: (1) peran warna terverifikasi (dominantColorHex vs part
+terbesar, jarak > 0.55 -> finding - inversi mascot TERDETEKSI);
+(2) mata mascot diposisikan di PERMUKAAN depan via imageRegion
+(u,v object-relative, v bottom-up) + kamera referensi - bukan
+puncak kepala, bukan tonjolan (ellipsoid pipih .scale); (3) kelas
+kompleksitas C0-C4 + rute fast/structured/advanced + budget iterasi
+(C1=2); (4) render pertama MENCOCOKKAN referensi (front az=0);
+jalur cepat = 1 render (lamp: 3 -> 1); (5) timings per-stage di
+tool output (terpisah dari artefak deterministik); (6) saran
+reparasi terarah (ubah hanya yang salah, material swap tanpa
+regenerasi). Benchmark A e2e: mata z > body z+20%, top mata <=
+top body, mirror simetris, pipih, genus 0, warna benar, az=0,
+budget 2, deterministik.

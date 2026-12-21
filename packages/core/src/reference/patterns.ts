@@ -126,6 +126,45 @@ export function layeredApproxPattern(name = "hill"): string {
 }
 
 /** Semua pola (id stabil untuk listing/testing). */
+/** D191: pola mascot fast-path (upgrade v1.2 section 5.1 Stage E +
+ *  section 10.2 Benchmark A) - badan sphere putih + dua mata gelap
+ *  sebagai ELLIPSOID PIPIH ter-tanam di permukaan menghadap kamera
+ *  (bukan tonjolan). Kontrak placement: sphere bottom-anchored (pusat
+ *  y = min.y + R); fitur pada gambar depan ditempatkan di permukaan
+ *  hemisphere kamera, TIDAK di puncak world-Y. Mata r = mirror mata l. */
+export function mascotPattern(name = "mascot"): string {
+  return [
+    `scene "Mascot fast-path pattern"`,
+    `render w=640 h=480 az=0 el=10`,
+    ``,
+    `part ${name}_body = sphere(0.5)`,
+    `mat color=#f5f5f0 name="body"`,
+    ``,
+    `part ${name}_eye_l = sphere(0.14).scale(x=0.7, y=1, z=0.45).move(0.18, 0.55, 0.42)`,
+    `mat color=#1a1a1a name="eyes"`,
+    ``,
+    `part ${name}_eye_r = ${name}_eye_l.mirror(x=1)`,
+    `mat color=#1a1a1a name="eyes"`,
+    ``,
+  ].join("\n");
+}
+
+/** D191: pola C1 simple prop (upgrade v1.2 section 6.4 fast path) -
+ *  botol stylized sederhana: badan cyl + tutup box, dua material. */
+export function simplePropPattern(name = "bottle"): string {
+  return [
+    `scene "Simple prop pattern"`,
+    `render w=640 h=480 az=35 el=18`,
+    ``,
+    `part ${name}_body = cyl(0.35, 1.0)`,
+    `mat color=#d9e2ea name="body"`,
+    ``,
+    `part ${name}_cap = box(0.4, 0.25, 0.4).on(${name}_body, top)`,
+    `mat color=#f2b136 name="cap"`,
+    ``,
+  ].join("\n");
+}
+
 export const GEOMETRY_PATTERNS: PatternInfo[] = [
   { id: "stack", purpose: "vertical assembly stacked via .on(part, top)", source: stackPattern() },
   { id: "radial_repeat", purpose: "elements around an axis via .repeat(n, r, a0)", source: radialRepeatPattern() },
@@ -135,4 +174,6 @@ export const GEOMETRY_PATTERNS: PatternInfo[] = [
   { id: "revolve_profile", purpose: "lathe shape from a 2D profile via revolve(pts)", source: revolveProfilePattern() },
   { id: "extrude_footprint", purpose: "prism from a 2D footprint via extrude(pts, h)", source: extrudePattern() },
   { id: "layered_approx", purpose: "complex shape approximated by stacked primitives", source: layeredApproxPattern() },
+  { id: "mascot_fast_path", purpose: "D191 mascot: flattened ellipsoid eyes embedded on the body sphere facing the camera", source: mascotPattern() },
+  { id: "simple_prop", purpose: "D191 C1 fast path: two-part stylized prop with flat materials", source: simplePropPattern() },
 ];

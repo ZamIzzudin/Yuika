@@ -107,7 +107,13 @@ describe("planModeling (D186 Batch 2)", () => {
     // prioritas: critical dulu, lalu high.
     expect(plan.parts.map((p) => p.importance)).toEqual(["critical", "critical", "high"]);
     expect(plan.renderViews.some((v) => v.purpose === "reference_comparison" && v.viewType === "front")).toBe(true);
-    expect(plan.renderViews.some((v) => v.purpose === "presentation")).toBe(true);
+    // D191 (upgrade v1.2 section 8.5): lamp = C1 fast path -> SATU render
+    // yang mencocokkan referensi; presentation/coverage tidak ditambah.
+    expect(plan.renderViews.some((v) => v.purpose === "presentation")).toBe(false);
+    expect(plan.complexityClass).toBe("C1");
+    expect(plan.route).toBe("fast");
+    expect(plan.maxRefinements).toBe(2);
+    expect(plan.primaryCamera).toEqual({ az: 0, el: 10, basis: "front view preset (reference-matched)" });
     expect(plan.assumptions.some((x) => x.includes("provided by user"))).toBe(true);
     expect(plan.assumptions.some((x) => x.includes("uncertainty u_rear"))).toBe(true);
   });

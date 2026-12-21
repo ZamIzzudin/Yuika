@@ -7,7 +7,13 @@
 // asumsi tercatat - tidak ada yang dihilangkan diam-diam.
 import { z } from "zod";
 import { registry } from "../registry.js";
-import { validateManifest, planModeling, resolveScalePolicy, buildSculptSource } from "../reference/index.js";
+import {
+  validateManifest,
+  planModeling,
+  resolveScalePolicy,
+  buildSculptSource,
+  type StageTimings,
+} from "../reference/index.js";
 import type { ReferenceManifest } from "../reference/index.js";
 import { safeProjectPath } from "../project/files.js";
 import { moduleLogger } from "../logger.js";
@@ -47,7 +53,9 @@ export function registerReferenceTools(): void {
       } catch (e) {
         return { result: { error: `manifest is not valid JSON: ${(e as Error).message}` }, isError: true };
       }
+      const tValidate0 = performance.now();
       const validation = validateManifest(manifest);
+      const tValidate1 = performance.now();
       if (!validation.valid) {
         const errors = validation.errors.slice(0, 12).map((x) => `${x.path}: ${x.message}`);
         return {
@@ -58,11 +66,16 @@ export function registerReferenceTools(): void {
           isError: true,
         };
       }
+      const tPlan0 = performance.now();
       const plan = planModeling(manifest);
       const scale = resolveScalePolicy(manifest);
+      const tPlan1 = performance.now();
+      const tBuild0 = performance.now();
       const build = buildSculptSource(plan, { scale });
+      const tBuild1 = performance.now();
 
       let savedPath: string | undefined;
+      const tWrite0 = performance.now();
       if (args.path !== undefined) {
         const rel = args.path.replace(/\\/g, "/");
         if (!rel.toLowerCase().endsWith(".sculpt")) {
@@ -74,18 +87,39 @@ export function registerReferenceTools(): void {
         savedPath = rel;
         log.info({ path: rel, parts: plan.parts.length, reference: plan.referenceId }, "reference blockout built");
       }
+      const tWrite1 = performance.now();
+      // D191 (upgrade v1.2 section 8.1): timings per-stage hanya di output
+      // tool (TIDAK masuk source/artefact deterministik).
+      const timings: StageTimings = {
+        validateMs: tValidate1 - tValidate0,
+        planMs: tPlan1 - tPlan0,
+        buildMs: tBuild1 - tBuild0,
+        writeMs: savedPath !== undefined ? tWrite1 - tWrite0 : undefined,
+      };
 
       return {
         result: {
           referenceId: plan.referenceId,
           profile: plan.profile,
           complexity: plan.estimatedComplexity,
+          complexityClass: plan.complexityClass,
+          route: plan.route,
+          routeReason: plan.routeReason,
+          maxRefinements: plan.maxRefinements,
+          findings: plan.findings.length > 0 ? plan.findings : undefined,
+          primaryCamera: plan.primaryCamera,
           parts: plan.parts.length,
           primitives: plan.parts.reduce((s, p) => s + p.primitivePlan.length, 0),
           scale: { heightM: scale.heightM, normalized: scale.normalized, assumption: scale.assumption },
           assumptions: plan.assumptions.length > 0 ? plan.assumptions : undefined,
           warnings: build.warnings.length > 0 ? build.warnings : undefined,
           partNames: build.partNames,
+          timingsMs: {
+            validate: Math.round((timings.validateMs ?? 0) * 10) / 10,
+            plan: Math.round((timings.planMs ?? 0) * 10) / 10,
+            build: Math.round((timings.buildMs ?? 0) * 10) / 10,
+            write: timings.writeMs !== undefined ? Math.round(timings.writeMs * 10) / 10 : 0,
+          },
           source: build.source,
           savedPath,
           note: savedPath

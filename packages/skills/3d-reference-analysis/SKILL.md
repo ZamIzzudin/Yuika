@@ -71,6 +71,24 @@ roughness estimates in 0..1, all with confidence. State the limitation
 every time: lighting, grading, and exposure distort apparent color and
 roughness; these are estimates, not measurements.
 
+Color roles (D191): pick the DOMINANT color from the largest coherent
+region (usually the body), never from generation order or the part you
+happened to draw first, and record it as object.dominantColorHex. Then
+assign every feature color relative to it. The classic failure is a
+white mascot body with two black eyes coming back as a black body with
+white protrusions: if you catch yourself inverting body and feature
+colors, re-read the largest region. Color distance is checked by the
+planner; an inversion will surface as a finding, so get it right here.
+
+Image regions (D191): for each small feature on a round body, record
+imageRegion {u, v, w, h} in the object-relative 0..1 frame. u and v are
+the CENTER of the feature; v runs BOTTOM-UP (v above 0.5 = upper part
+of the image). w and h are feature width and height relative to the
+object bounding box. These drive deterministic surface placement in
+the fast path: a front-facing image with eyes at u 0.4/0.6, v 0.55
+places them on the front of the body sphere, near the middle height,
+NEVER on top of the head. Image-space height is not world-space height.
+
 ## 7. Shape hypotheses
 
 For each part, list plausible kernel primitives (box, cyl, sphere, torus,
@@ -100,13 +118,15 @@ Conflicts between views must be reported, not hidden.
 
 Produce the reference manifest: schemaVersion, referenceId, mode
 (single_image or multi_view), requested and selected profile, object
-block, views (with visible and occluded part lists), estimated
-dimensions with scale basis, parts (with shape hypotheses, evidence,
-confidence, importance), materials, constraints, uncertainties, and
-source notes. Validate it before use: unknown references, duplicate
-ids, inverted bounds, enums out of range, parts both visible and
-occluded in one view, and unknown-scale-with-measured-dimensions are
-all invalid and must be fixed, not ignored.
+block (with dominantColorHex when you can see a dominant region), views
+(with visible and occluded part lists), estimated dimensions with scale
+basis, parts (with shape hypotheses, evidence, confidence, importance,
+and optional imageRegion for small surface features), materials,
+constraints, uncertainties, and source notes. Validate it before use:
+unknown references, duplicate ids, inverted bounds, imageRegion values
+outside 0..1, enums out of range, parts both visible and occluded in one
+view, and unknown-scale-with-measured-dimensions are all invalid and
+must be fixed, not ignored.
 
 ## Must not
 
@@ -114,4 +134,6 @@ all invalid and must be fixed, not ignored.
 - Treat hidden geometry as observed.
 - Invent details as if visible.
 - Ignore conflicting views.
+- Swap body and feature colors (dominant color owns the largest region).
+- Map image-space height to world-space height for surface features.
 - Skip validation and hand a malformed manifest forward.

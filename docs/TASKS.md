@@ -3749,4 +3749,109 @@ benar - fixture genus adalah yang membuka bug revolve 48 derajat.
 Verifikasi: sculpt 42+15 (quality + sculpt/lights); reference-e2e 5;
 sculpt-tools 12; pretrain roster 2; turbo/biome/boundary/build/e2e
 lihat BATCHES.
+## D191 - Upgrade v1.2: reference accuracy + performance (klasifikasi C0-C4, jalur cepat, placement permukaan, kamera referensi)
 
+Spec: docs/ANGELO-REFERENCE-ACCURACY-PERFORMANCE-UPGRADE-v1.2.md (diimpor
+sanitized dari D:/download, 0 em dash). Dua failure yang dijawab: (1) mascot
+putih + mata hitam terbalik jadi badan hitam + tonjolan putih di atas kepala;
+(2) aset sederhana memakan waktu/tool call berlebih. Prinsip inti: spend
+complexity only where the reference requires it.
+
+1. types.ts: manifest += opsional parts[].imageRegion {u,v,w,h,angleDeg?}
+   (u,v = pusat; RELATIF bbox objek, v BAWAH->ATAS menyamai kernel Y-up;
+   tahan crop/margin) + object.dominantColorHex; ModelingPlan +=
+   primaryCamera {az,el,basis} + findings[] + complexityClass C0-C4 +
+   route fast/structured/advanced + routeReason + maxRefinements;
+   PlannedPrimitive += flattenScale {x,y,z}. Semua opsional (backward
+   kompatibel; schemaVersion tetap 1.0).
+2. classify.ts BARU: classifyComplexity dari SINYAL STRUKTURAL (jumlah
+   part/material, pasangan mirror, multi-view, kata organic di
+   semanticType/notes - BUKAN kata user semata; organic = minimal C3).
+   Budget refinement: C0=1 C1=2 C2=3 C3=4 C4=6. colorRoleFindings:
+   warna part TERBESAR (volume bounds) vs dominantColorHex, jarak RGB
+   ternormalisasi > 0.55 -> finding (failure mascot terbalik kini
+   TERDETEKSI, bukan lolos senyap); dominantColorHex absen -> finding
+   minta diisi. Finding TIDAK memblokir (anti false positive), muncul
+   di plan + report + tool output.
+3. placement.ts BARU (kalibrasi Batch 2): viewTypeCamera (front az=0
+   el=10; 3q 35/18; side 90/10; rear 180/10; top 35/80) - render PERTAMA
+   mencocokkan view referensi, bukan hero default. cameraDirection +
+   placeOnSphere: fitur imageRegion diposisikan DI PERMUKAAN sphere
+   menghadap kamera (embed <= 18% R), image-space height TIDAK
+   ditafsir world-Y; hemisphere kamera dijaga (fitur tidak pernah
+   melesat ke puncak). surfaceFeatureGeom: bounds + flattenScale
+   KONSISTEN (scale_i = boundsSize_i/max; ellipsoid pipih di sumbu
+   arah kamera). BUG teratasi saat menulis: up = fwd x right (bukan
+   right x fwd - hasil terbalik ke bawah). Kontrak bottom-anchor
+   sphere terdokumentasi: pusat y = min.y + R.
+4. planner.ts: classify + applySurfacePlacement (jalur fast saja;
+   fitur volume <= 30% body + imageRegion + body sphere terbesar ->
+   bounds/flattenScale di-OVERRIDE dengan math placement + note
+   English); renderViewsFor(route): fast = SATU render (presentation/
+   coverage hanya structured/advanced - render budget section 8.5);
+   plan baru membawa complexityClass/route/routeReason/maxRefinements/
+   findings/primaryCamera.
+5. builder.ts: render pakai plan.primaryCamera (fixture lamp kini
+   az=0 el=10); sphere dengan flattenScale -> sphere(r).scale(x=,y=,z=)
+   (extent 2r*scale mengisi bounds tepat; y-scale=1 jaga anchoring).
+6. report.ts: baris route/class/budget + primaryCamera; StageTimings
+   opsional (validateMs/planMs/buildMs/writeMs/modelLatencyMs - hanya
+   tool output, TIDAK pernah masuk artefak deterministik); saran
+   reparasi TERARAH (section 9.3: perbaiki HANYA properti yang salah,
+   material swap tanpa regenerasi; kernel fail dulu sebelum visual).
+7. reference-tools.ts: timings per-stage di output (performance.now);
+   += complexityClass/route/routeReason/maxRefinements/findings/
+   primaryCamera. Determinisme TOOL diuji dengan timingsMs dikecualikan.
+8. patterns.ts: + mascotPattern (mata ellipsoid pipih di muka depan;
+   Benchmark A) + simplePropPattern (C1 botol); GEOMETRY_PATTERNS kini
+   10 (>= 5 tetap). Fixture mascotManifest BARU (Benchmark A lengkap:
+   dominantColorHex putih, imageRegion mata, bounds, material putih/
+   hitam benar).
+9. Skills: 3d-reference-analysis += Stage C dominant color rules +
+   imageRegion (v bottom-up) + must-not swap body/feature color &
+   image-height ke world-Y; 3d-image-reconstruction += routing C0-C4 +
+   render view pertama = kamera referensi + budget iterasi + targeted
+   repair (must-not: regenerasi aset utk satu material/transform;
+   bury critical failure setelah budget habis).
+10. validate.ts: imageRegion 0..1 + angleDeg finite + dominantColorHex
+    #rrggbb (path-based English).
+
+Test: reference-classify.test.ts BARU 12 (C0/C1/C2/C3/C4, organic naik
+kelas, multi-view, budget, determinisme, colorRole 4 kasus +
+colorDistance) + reference-placement.test.ts BARU 12 (preset kamera,
+arah +Z front, mata di muka depan BUKAN puncak, simetri mirror,
+kamera side pindah sumbu, embed menempel, kontrak bounds+scale,
+sumbu pipih ikut kamera) + reference-e2e.test.ts += Benchmark A
+end-to-end (mata z > body z + 20%, eye top <= body top, mirror
+simetris 4 desimal, mata pipih depth < width*0.75, kamera az=0, 1
+render view, genus 0, warna linear benar, route fast C1 budget 2,
+tanpa finding peran warna, deterministik) + planner (lamp fast =
+tanpa presentation; primaryCamera front) + tools determinisme
+strip timings. Core 122 file / 765 test hijau; sculpt 57 hijau;
+turbo typecheck 7/7; biome 0; boundary export core=7.
+
+Trap D191: (da) up vector cross product fwd x right, bukan right x
+fwd (v=0.8 malah turun ke bawah - gejala: test v tinggi gagal,
+kamera side nyaris benar karena up ikut tertukar tanda); (db) warna
+ResolvedMat LINEAR (sRGB^2.2: #f5f5f0 -> 0.913, bukan 0.961) -
+assert pakai nilai linear atau ambang relasi; (dc) warna gelap
+dekat SEMUA warna jenuh dalam jarak RGB 0.55 (hitam 0.1 vs biru
+murni = 0.526) - fixture 'dominan tak cocok' harus warna terang
+berjarak jauh dari dua-duanya (#ff8000); (dd) PartResult pakai
+volume (bukan volumeM3 - itu bentuk serialisasi facts.json); (de)
+tambahkan field WAJIB ke interface = semua fixture plan minimal
+test builder harus ikut diberi field itu (TS2740 massal; fixture
+minimal + primaryCamera/findings/dsb).
+
+Status lintas batch: Batch 0 recon + Batch 1 (spec referensi + warna)
++ Batch 2 (kalibrasi kamera + placement) + Batch 3 (classifier +
+router) + sebagian Batch 4 (2 resep pattern; library resep penuh
+menyusul sesuai kebutuhan) + Batch 5 (timings stage di tool; p50/
+p90/p95 agregat benchmark menyusul) + sebagian Batch 7 (saran
+reparasi terarah + early stopping budget di plan; comparison pixel
+penuh masih menyusul - keputusan segmentasi). Jalur cepat mengurangi
+render: lamp 3 render -> 1.
+
+Verifikasi penuh: core 765 PASS, sculpt 57 PASS, turbo 7/7, biome 0,
+boundary 7. e2e browser tidak disentuh (pipeline headless; sculpt
+spec 5/5 dari D182 tetap).

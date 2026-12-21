@@ -9,7 +9,7 @@ import { buildSculptSource } from "../reference/builder.js";
 import { compareAgainstPlan } from "../reference/compare.js";
 import { buildReport } from "../reference/report.js";
 import { parseSculpt, evalSculpt, writeGlb, renderScene } from "@yuika/sculpt";
-import { lampManifest, robotManifest } from "./fixtures/reference.js";
+import { lampManifest, robotManifest, mascotManifest } from "./fixtures/reference.js";
 import type { ReferenceManifest } from "../reference/types.js";
 
 async function runPipeline(manifest: ReferenceManifest) {
@@ -107,6 +107,61 @@ describe("reference reconstruction end-to-end (D187, sprint exit)", () => {
       // gate review (mis. junction bbox) → pass turun ke refine, TIDAK pernah lebih tinggi
       expect(report.recommendation).not.toBe("pass");
     }
+  });
+
+  it("D191 (upgrade v1.2 Benchmark A): mascot fast path - mata di muka depan, kamera front, budget 2", async () => {
+    const out = await runPipeline(mascotManifest());
+    // kelas + rute + kamera: front icon dirender front, bukan hero.
+    expect(out.plan.complexityClass).toBe("C1");
+    expect(out.plan.route).toBe("fast");
+    expect(out.plan.maxRefinements).toBe(2);
+    expect(out.plan.primaryCamera.az).toBe(0);
+    expect(out.evaluation.render.az).toBe(0);
+    expect(out.plan.renderViews.length).toBe(1);
+    // 3 part: body + dua mata, semua mesh valid.
+    expect(out.evaluation.parts.length).toBe(3);
+    expect(out.evaluation.parts.every((p) => p.tris > 0 && p.volume > 0)).toBe(true);
+    // MATA DI MUKA DEPAN (failure mode asli): pusat mata z > pusat body z;
+    // puncak mata <= puncak body (bukan tonjolan di atas kepala).
+    const body = out.evaluation.parts.find((p) => p.name === "body")!;
+    const eyeL = out.evaluation.parts.find((p) => p.name === "eye_l")!;
+    const eyeR = out.evaluation.parts.find((p) => p.name === "eye_r")!;
+    const bodyCenterZ = (body.bboxMin[2] + body.bboxMax[2]) / 2;
+    const bodyTop = body.bboxMax[1];
+    for (const eye of [eyeL, eyeR]) {
+      const eyeCenterZ = (eye.bboxMin[2] + eye.bboxMax[2]) / 2;
+      expect(eyeCenterZ, eye.name).toBeGreaterThan(bodyCenterZ + (body.bboxMax[2] - body.bboxMin[2]) * 0.2);
+      expect(eye.bboxMax[1], eye.name).toBeLessThanOrEqual(bodyTop + 1e-6);
+    }
+    // simetris kiri/kanan (mirror).
+    const lCx = (eyeL.bboxMin[0] + eyeL.bboxMax[0]) / 2;
+    const rCx = (eyeR.bboxMin[0] + eyeR.bboxMax[0]) / 2;
+    const bodyCx = (body.bboxMin[0] + body.bboxMax[0]) / 2;
+    expect(rCx - bodyCx).toBeCloseTo(bodyCx - lCx, 4);
+    // mata PIPIH: kedalaman (z) jauh lebih kecil dari lebar (x).
+    const eyeDepth = eyeL.bboxMax[2] - eyeL.bboxMin[2];
+    const eyeWidth = eyeL.bboxMax[0] - eyeL.bboxMin[0];
+    expect(eyeDepth).toBeLessThan(eyeWidth * 0.75);
+    // badan putih dominan + mata gelap: peran warna benar di source
+    // (ResolvedMat.color = LINEAR RGB, sRGB^2.2; #f5f5f0 -> 0.913).
+    expect(body.mat.color[0]).toBeCloseTo(0.913, 2);
+    expect(body.mat.color[1]).toBeCloseTo(0.913, 2);
+    expect(body.mat.color[2]).toBeCloseTo(0.871, 2);
+    expect(eyeL.mat.color[0]).toBeLessThan(0.05);
+    expect(eyeL.mat.color[1]).toBeLessThan(0.05);
+    // kontras peran warna nyata (mata jauh lebih gelap dari badan).
+    expect(eyeL.mat.color[0]).toBeLessThan(body.mat.color[0] - 0.5);
+    // single genus solid body (sphere genus 0) + gate kernel lulus minimal review.
+    expect(body.genus).toBe(0);
+    expect(["pass", "review"]).toContain(out.report.kernelGate);
+    // report membawa route + budget + tidak ada finding peran warna.
+    const text = out.report.lines.join("\n");
+    expect(text).toContain("route: fast (class C1");
+    expect(text).toContain("refinement budget: at most 2 iterations");
+    expect(text).not.toContain("largest part \"body\"");
+    // deterministik di dalam batch D191 juga (sumber identik).
+    const again = await runPipeline(mascotManifest());
+    expect(again.build.source).toBe(out.build.source);
   });
 
   it("pipeline deterministik end-to-end (source + PNG byte-identical)", async () => {

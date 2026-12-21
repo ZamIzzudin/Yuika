@@ -5,7 +5,9 @@
 // dilaporkan, bukan dirata-rata; parameter hipotesis = planning
 // metadata, BUKAN input parser (builder = Batch 3).
 import type {
+  ComplexityClass,
   GeometryStrategy,
+  ImageRegion,
   KernelPrimitive,
   ModelingPlan,
   PlannedPart,
@@ -14,9 +16,12 @@ import type {
   ReferenceManifest,
   ReferencePart,
   ReferenceView,
+  RoutePolicy,
   ShapeHypothesis,
   VisualProfile,
 } from "./types.js";
+import { classifyComplexity, colorRoleFindings } from "./classify.js";
+import { placeOnSphere, sphereFromBodyBounds, surfaceFeatureGeom, viewTypeCamera } from "./placement.js";
 
 const PRIMITIVE_MAP: Partial<Record<string, KernelPrimitive>> = {
   box: "box",
@@ -213,7 +218,7 @@ function complexityFor(parts: PlannedPart[]): ModelingPlan["estimatedComplexity"
   return "very_high";
 }
 
-function renderViewsFor(m: ReferenceManifest): PlannedRenderView[] {
+function renderViewsFor(m: ReferenceManifest, route: RoutePolicy): PlannedRenderView[] {
   const views: PlannedRenderView[] = m.views
     .filter((v) => v.viewType !== "detail" && v.viewType !== "unknown")
     .map((v) => ({
@@ -223,6 +228,15 @@ function renderViewsFor(m: ReferenceManifest): PlannedRenderView[] {
       imageAssetId: v.imageAssetId,
       purpose: "reference_comparison" as const,
     }));
+  // D191 (upgrade v1.2 section 8.5): jalur cepat = SATU render yang
+  // mencocokkan referensi; render presentation/coverage hanya untuk
+  // rute structured/advanced (asets kompleks butuh pengecekan ekstra).
+  if (route === "fast") {
+    if (views.length === 0) {
+      views.push({ id: "render_primary", label: "front", viewType: "front", purpose: "reference_comparison" });
+    }
+    return views;
+  }
   views.push({ id: "render_presentation", label: "three-quarter hero", viewType: "front_three_quarter", purpose: "presentation" });
   views.push({ id: "render_coverage_opposite", label: "unseen coverage check", viewType: oppositeOf(m.views), purpose: "coverage_check" });
   return views;
@@ -234,6 +248,80 @@ function oppositeOf(views: ReferenceView[]): PlannedRenderView["viewType"] {
   if (types.has("side") && !types.has("rear")) return "rear";
   if (!types.has("side")) return "side";
   return "top";
+}
+
+// ---- D191: placement permukaan jalur cepat (upgrade v1.2 section 7.2) ----
+
+function boundsVolume(b: { min: [number, number, number]; max: [number, number, number] }): number {
+  return (b.max[0]! - b.min[0]!) * (b.max[1]! - b.min[1]!) * (b.max[2]! - b.min[2]!);
+}
+
+function topPrim(part: ReferencePart): string | undefined {
+  return topHypothesis(part)?.primitive;
+}
+
+/** Volume relative part (relativeBounds*1) atau undefined. */
+function partVolume(p: ReferencePart): number | undefined {
+  return p.relativeBounds !== undefined ? boundsVolume(p.relativeBounds) : undefined;
+}
+
+/** Fitur "kecil di atas badan": bounds jauh lebih kecil + ada
+ *  imageRegion + bukan badan sphere sendiri. */
+function isSmallSurfaceFeature(p: ReferencePart, body: ReferencePart, bodyVol: number): boolean {
+  if (p.id === body.id || p.imageRegion === undefined || p.relativeBounds === undefined) return false;
+  const v = partVolume(p);
+  return v !== undefined && v <= bodyVol * 0.3;
+}
+
+const SURFACE_PLACEMENT_NOTE =
+  "surface placement applied from the image region: the position was computed on the parent body sphere facing the reference camera (image-space height is NOT world-space height); refine the embedding depth in Sculpt Studio if needed";
+
+/**
+ * Terapkan placement permukaan untuk fitur kecil di atas badan sphere
+ * (HANYA jalur cepat; rute advanced menulis bounds manual + refine).
+ * Bounds + flattenScale part di-OVERRIDE dengan hasil math
+ * placement.ts; kontrak bottom-anchor sphere dijaga (pusat y = min.y+R).
+ */
+function applySurfacePlacement(
+  plannedParts: PlannedPart[],
+  m: ReferenceManifest,
+  route: RoutePolicy,
+): string[] {
+  if (route !== "fast") return [];
+  const bodyCandidates = m.parts
+    .filter((p) => topPrim(p) === "sphere" && p.relativeBounds !== undefined)
+    .map((p) => ({ part: p, vol: partVolume(p) ?? 0 }))
+    .sort((a, b) => b.vol - a.vol || (a.part.id < b.part.id ? -1 : 1));
+  const body = bodyCandidates[0]?.part;
+  if (body === undefined || body.relativeBounds === undefined) return [];
+  const bodyVol = boundsVolume(body.relativeBounds);
+  if (bodyVol <= 0) return [];
+
+  const camera = viewTypeCamera(m.views[0]?.viewType);
+  const sphere = sphereFromBodyBounds(body.relativeBounds);
+  const applied: string[] = [];
+
+  for (const part of m.parts) {
+    if (!isSmallSurfaceFeature(part, body, bodyVol)) continue;
+    const region = part.imageRegion;
+    if (region === undefined) continue;
+    const b = part.relativeBounds!;
+    const size = {
+      w: b.max[0]! - b.min[0]!,
+      h: b.max[1]! - b.min[1]!,
+      d: b.max[2]! - b.min[2]!,
+    };
+    const placement = placeOnSphere(sphere, region, camera);
+    const geom = surfaceFeatureGeom(placement, size);
+    const planned = plannedParts.find((x) => x.id === part.id);
+    const prim = planned?.primitivePlan[0];
+    if (planned === undefined || prim === undefined) continue;
+    prim.estimatedBounds = geom.bounds;
+    prim.flattenScale = geom.flattenScale;
+    if (!planned.notes.includes(SURFACE_PLACEMENT_NOTE)) planned.notes.push(SURFACE_PLACEMENT_NOTE);
+    applied.push(part.id);
+  }
+  return applied;
 }
 
 /** Deteksi konflik lintas view (section 5.4): hipotesis teratas part
@@ -278,6 +366,23 @@ export function planModeling(m: ReferenceManifest): ModelingPlan {
   parts.sort((a, b) => b.refinementPriority - a.refinementPriority || (a.id < b.id ? -1 : 1));
 
   const assumptions: string[] = [scale.assumption, `profile ${profile} selected: ${basis}`];
+
+  // D191 (upgrade v1.2): klasifikasi kompleksitas + rute + budget iterasi
+  // + placement permukaan jalur cepat + pemeriksaan peran warna.
+  const complexity = classifyComplexity(m);
+  const appliedSurface = applySurfacePlacement(parts, m, complexity.route);
+  if (appliedSurface.length > 0) {
+    assumptions.push(
+      `fast-path surface placement applied to ${appliedSurface.length} feature(s) (${appliedSurface.slice(0, 6).join(", ")}); positions computed on the body sphere facing the reference camera`,
+    );
+  }
+  const findings = [...colorRoleFindings(m)];
+  if (complexity.route === "fast" && appliedSurface.length === 0 && m.parts.some((p) => p.imageRegion !== undefined)) {
+    findings.push(
+      "fast path: parts carry image regions but no small feature was placed on the body surface; a body part with a sphere hypothesis and bounds larger than the features is required for surface placement",
+    );
+  }
+  const primaryCamera = viewTypeCamera(m.views[0]?.viewType);
   for (const u of m.uncertainties) {
     assumptions.push(`uncertainty ${u.id} (${u.reason}) on ${u.subjectId}: ${u.description}${u.impact === "high" ? "; HIGH impact, resolve before refinement" : ""}`);
   }
@@ -326,9 +431,15 @@ export function planModeling(m: ReferenceManifest): ModelingPlan {
     anchor: "bottom",
     parts,
     materials,
-    renderViews: renderViewsFor(m),
+    renderViews: renderViewsFor(m, complexity.route),
+    primaryCamera: { az: primaryCamera.az, el: primaryCamera.el, basis: primaryCamera.basis },
     assumptions,
     unsupportedRequirements,
+    findings,
+    complexityClass: complexity.complexityClass,
+    route: complexity.route,
+    routeReason: `${complexity.routeReason}; signals: ${complexity.signals.join(", ")}`,
+    maxRefinements: complexity.maxRefinements,
     estimatedComplexity: complexityFor(parts),
   };
 }

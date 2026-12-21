@@ -111,6 +111,22 @@ export function validateManifest(m: ReferenceManifest): ManifestValidationResult
       if (!h.rationale) err(errors, `${p}.shapeHypotheses[${j}].rationale`, "each hypothesis needs a rationale string");
     }
     if (part.relativeBounds) checkBounds(errors, `${p}.relativeBounds`, part.relativeBounds);
+    // D191 (upgrade v1.2 section 5.1 Stage D): region gambar opsional per
+    // part. u,v,w,h 0..1; angleDeg finite. Konvensi v BAWAH->ATAS.
+    if (part.imageRegion !== undefined) {
+      const r = part.imageRegion;
+      const rp = `${p}.imageRegion`;
+      for (const k of ["u", "v", "w", "h"] as const) {
+        const v = r[k];
+        if (!isFiniteNumber(v) || v < 0 || v > 1) {
+          err(errors, `${rp}.${k}`, `${k} must be a number within 0..1 (region is object-relative; v is bottom-up)`);
+        }
+      }
+      if (r.w === 0 || r.h === 0) err(errors, `${rp}`, "region w and h must be positive");
+      if (r.angleDeg !== undefined && !isFiniteNumber(r.angleDeg)) {
+        err(errors, `${rp}.angleDeg`, "angleDeg must be a finite number when present");
+      }
+    }
   }
   for (const [i, part] of (m.parts ?? []).entries()) {
     if (part.parentId !== undefined && !partIds.has(part.parentId)) {
@@ -147,6 +163,10 @@ export function validateManifest(m: ReferenceManifest): ManifestValidationResult
   }
 
   // materials
+  // D191 (section 5.1 Stage C): warna dominan opsional di object.
+  if (m.object.dominantColorHex !== undefined && !HEX.test(m.object.dominantColorHex)) {
+    err(errors, "object.dominantColorHex", `dominantColorHex "${m.object.dominantColorHex}" is not a #rrggbb hex value`);
+  }
   const materialIds = new Set<string>();
   for (const [i, mat] of (m.materials ?? []).entries()) {
     const p = `materials[${i}]`;

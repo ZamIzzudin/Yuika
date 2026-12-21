@@ -108,7 +108,9 @@ misinya memang butuh.
 - `asset3d_reconstruct` (tool, BARU D188): manifest JSON -> blockout
 source .sculpt deterministik + warning jujur - jembatan eksekusi
 skill 3d-reference-analysis/3d-image-reconstruction (validasi
-manifest -> modeling plan -> builder D187).
+manifest -> modeling plan -> builder D187). D191: output +
+route/complexityClass/maxRefinements/findings/primaryCamera +
+timings per-stage (ms; tidak pernah masuk artefak deterministik).
 - `3d-quality-control` (BARU D190, plan v1.1 section 12.5): disiplin
 quality gate kernel - pass/review/fail, severity (critical blokir
 PASS), topology facts jujur (NOT_AVAILABLE tak difabrikasi),
@@ -124,17 +126,27 @@ junction bbox-level, checklist delivery.
   revolve/extrude, repeat/mirror sadar-desain, panel berlapis skala
   nyata, detail mekanis, disiplin proporsi, simplifikasi, tabel
   operasi unsupported + alternatif aman (bevel -> wedge cut, dsb.).
-- `3d-reference-analysis` (BARU D186, self-authored dari plan v1.1
-  section 12.1, Batch 2): analisis gambar referensi -> manifest
-  ber-bukti - inventaris input, klasifikasi view, dekomposisi part,
-  disiplin skala (unknown tidak pernah diklaim terukur), material
-  ber-limitasi, hipotesis bentuk, register uncertainty, validasi.
-- `3d-image-reconstruction` (BARU D186, self-authored dari plan v1.1
-  section 12.2, Batch 2): manifest tervalidasi -> modeling plan
-  part-based - korrespondensi view, kebijakan skala Y-up/meter,
-  strategi geometri per part (primitive/boolean/revolve/extrude/
-  mirrored/repeated/layered), render views, asumsi + kebutuhan
-  unsupported tercatat, budget kompleksitas.
+- `3d-reference-analysis` (BARU D186, plan v1.1 section 12.1 Batch 2;
+  D191 upgrade v1.2): analisis gambar referensi -> manifest ber-bukti
+  - inventaris input, klasifikasi view, dekomposisi part, disiplin
+  skala (unknown tidak pernah diklaim terukur), material ber-limitasi,
+  hipotesis bentuk, register uncertainty, validasi. D191: + warna
+  dominan dari region koheren TERBESAR (dominantColorHex; must-not
+  tukar warna badan/fitur - inversi mascot), + imageRegion per fitur
+  kecil (u,v pusat object-relative, v BAWAH-ATAS, w,h relatif bbox
+  objek) yang menggerakkan placement permukaan deterministik.
+- `3d-image-reconstruction` (BARU D186, plan v1.1 section 12.2 Batch 2;
+  D191 upgrade v1.2): manifest tervalidasi -> modeling plan part-based
+  - korrespondensi view, kebijakan skala Y-up/meter, strategi geometri
+  per part (primitive/boolean/revolve/extrude/mirrored/repeated/
+  layered), render views, asumsi + kebutuhan unsupported tercatat,
+  budget kompleksitas. D191: + routing C0-C4 (fast/structured/
+  advanced, budget iterasi C1=2; spend complexity only where the
+  reference requires it), render PERTAMA = kamera view referensi
+  (front az 0), placement permukaan imageRegion (image-space height
+  bukan world-Y), reparasi TERARAH (ubah hanya yang salah; material
+  swap tanpa regenerasi; critical failure tidak dikubur saat budget
+  habis).
 - `3d-geometry-unity` (GUIT, BARU D185, self-authored dari plan v1.1
   section 25, bukan port bank): disiplin menyatukan vs memisahkan
   geometri sebelum menulis source - bagian semantik != mesh final;
