@@ -4,6 +4,20 @@
 import { describe, expect, it } from "vitest";
 import { ReferenceCache, canonicalJson, manifestCacheKey } from "../reference/cache.js";
 import { lampManifest, mascotManifest } from "./fixtures/reference.js";
+import type { RefineSummary } from "../reference/refine.js";
+
+/** Refinement dummy (cache test tidak peduli isi; tipe harus cocok). */
+function fakeRefinement(): RefineSummary {
+  return {
+    iterations: [],
+    stoppedReason: "gate-pass",
+    repairsApplied: 0,
+    bestIteration: 0,
+    bestMinScore: 100,
+    bestGate: "pass",
+    remainingIssues: [],
+  };
+}
 
 describe("canonicalJson (D192)", () => {
   it("urutan kunci objek tidak memengaruhi bentuk kanonik", () => {
@@ -43,6 +57,7 @@ describe("ReferenceCache (D192, LRU + statistik)", () => {
       plan: { referenceId: "x" } as never,
       scale: { heightM: 1, normalized: false, assumption: "a" },
       build: { source: "scene", warnings: [], partNames: {} },
+      refinement: fakeRefinement(),
     };
     expect(cache.get("k")).toBeUndefined();
     expect(cache.stats()).toEqual({ hits: 0, misses: 1, evictions: 0, entries: 0 });
@@ -57,6 +72,7 @@ describe("ReferenceCache (D192, LRU + statistik)", () => {
       plan: { referenceId: id } as never,
       scale: { heightM: 1, normalized: false, assumption: "a" },
       build: { source: `scene ${id}`, warnings: [], partNames: {} },
+      refinement: fakeRefinement(),
     });
     cache.set("a", v("a"));
     cache.set("b", v("b"));
@@ -73,6 +89,7 @@ describe("ReferenceCache (D192, LRU + statistik)", () => {
       plan: { referenceId: id } as never,
       scale: { heightM: 1, normalized: false, assumption: "a" },
       build: { source: `scene ${id}`, warnings: [], partNames: {} },
+      refinement: fakeRefinement(),
     });
     cache.set("a", v("a"));
     cache.set("b", v("b"));
@@ -88,6 +105,7 @@ describe("ReferenceCache (D192, LRU + statistik)", () => {
       plan: {} as never,
       scale: { heightM: 1, normalized: false, assumption: "a" },
       build: { source: "s", warnings: [], partNames: {} },
+      refinement: fakeRefinement(),
     });
     cache.get("k");
     cache.clear();

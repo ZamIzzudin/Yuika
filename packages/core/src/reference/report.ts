@@ -25,6 +25,8 @@ export interface StageTimings {
   planMs?: number;
   buildMs?: number;
   writeMs?: number;
+  /** D194: durasi loop reparasi terarah (ms; non-deterministik, tool only). */
+  refineMs?: number;
   modelLatencyMs?: number;
 }
 

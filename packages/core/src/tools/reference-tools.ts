@@ -12,8 +12,10 @@ import {
   planModeling,
   resolveScalePolicy,
   buildSculptSource,
+  refineReconstruction,
   type StageTimings,
 } from "../reference/index.js";
+import type { BuildSculptResult, ModelingPlan, ScalePolicyResult, RefineSummary } from "../reference/index.js";
 import { manifestCacheKey, sharedReferenceCache } from "../reference/cache.js";
 import type { ReferenceManifest } from "../reference/index.js";
 import { safeProjectPath } from "../project/files.js";
@@ -38,7 +40,7 @@ export function registerReferenceTools(): void {
   registry.register({
     name: "asset3d_reconstruct",
     description:
-      "Validasi manifest referensi lalu bangun blockout `.sculpt` DETERMINISTIK (pipeline D184-D187: manifest -> modeling plan -> source). Input: manifest JSON dari skill 3d-reference-analysis (gambar referensi dibaca via lampiran chat). Proses: (1) validasi kontrak - error actionable per path bila manifest invalid; (2) modeling plan - profil stylized/realistic, kebijakan skala (skala tak diketahui TIDAK diklaim terukur), strategi geometri per part; (3) builder source - hanya direktif kernel yang didukung, kebutuhan tak terpenuhi dilaporkan di warnings (fallback konservatif, bukan sintaks karangan). Hasil: source siap di-refine manual lalu di-eval asset3d_eval; partNames = peta id part -> nama di source. Selalu baca warnings sebelum lanjut.",
+      "Validasi manifest referensi lalu bangun blockout `.sculpt` DETERMINISTIK (pipeline D184-D187: manifest -> modeling plan -> source) + loop reparasi TERARAH otomatis (D194, upgrade v1.2 section 9 + Batch 7): satu properti salah = satu reparasi (warna material, offset mirror, snap kontak), early stopping saat semua cek lolos, checkpoint best-known-good (hasil memburuk = ditolak + kembali ke terbaik), budget iterasi per kelas kompleksitas, kegagalan critical tetap dilaporkan di remainingIssues. Input: manifest JSON dari skill 3d-reference-analysis (gambar referensi dibaca via lampiran chat). Proses: (1) validasi kontrak - error actionable per path bila manifest invalid; (2) modeling plan - profil stylized/realistic, kebijakan skala (skala tak diketahui TIDAK diklaim terukur), strategi geometri per part; (3) builder source - hanya direktif kernel yang didukung, kebutuhan tak terpenuhi dilaporkan di warnings (fallback konservatif, bukan sintaks karangan); (4) loop reparasi - tiap iterasi parse/eval/render kontras/compare lalu terapkan SATU reparasi bila membaik. Hasil: source siap di-refine manual lalu di-eval asset3d_eval; partNames = peta id part -> nama di source; refinement = jejak iterasi + remainingIssues. Selalu baca warnings + refinement.remainingIssues sebelum lanjut.",
     parameters: reconstructSchema,
     approvalPolicy: (args: z.infer<typeof reconstructSchema>) => {
       if (args.path === undefined) return null;
@@ -72,19 +74,38 @@ export function registerReferenceTools(): void {
       // otomatis). Validasi kontrak tetap dijalankan TIAP panggilan.
       const cacheKey = manifestCacheKey(manifest);
       const cached = sharedReferenceCache.get(cacheKey);
-      let plan = cached?.plan;
-      let scale = cached?.scale;
-      let build = cached?.build;
       let tBuild = 0;
+      let tRefine = 0;
+      let plan: ModelingPlan;
+      let scale: ScalePolicyResult;
+      let build: BuildSculptResult;
+      let refinement: RefineSummary;
       const tPlan0 = performance.now();
-      if (plan === undefined || scale === undefined || build === undefined) {
+      if (cached === undefined) {
         plan = planModeling(manifest);
         scale = resolveScalePolicy(manifest);
         const tBuild0 = performance.now();
-        build = buildSculptSource(plan, { scale });
+        const initialBuild = buildSculptSource(plan, { scale });
         const tBuild1 = performance.now();
         tBuild = tBuild1 - tBuild0;
-        sharedReferenceCache.set(cacheKey, { plan, scale, build });
+        // D194 (Batch 7 sisa, section 9): loop reparasi TERARAH + early
+        // stopping + checkpoint best-known-good. Loop jalan pada salinan;
+        // hasil TERBAIK (bukan terakhir) yang di-cache supaya cache-hit
+        // dan fresh-compute mengembalikan output identik (summary =
+        // fungsi murni konten manifest).
+        const tRefine0 = performance.now();
+        const outcome = await refineReconstruction({ manifest, plan, scale, build: initialBuild });
+        const tRefine1 = performance.now();
+        tRefine = tRefine1 - tRefine0;
+        plan = outcome.plan;
+        build = outcome.build;
+        refinement = outcome.summary;
+        sharedReferenceCache.set(cacheKey, { plan, scale, build, refinement });
+      } else {
+        plan = cached.plan;
+        scale = cached.scale;
+        build = cached.build;
+        refinement = cached.refinement;
       }
       const tPlan1 = performance.now();
 
@@ -109,6 +130,7 @@ export function registerReferenceTools(): void {
         planMs: tPlan1 - tPlan0,
         buildMs: tBuild,
         writeMs: savedPath !== undefined ? tWrite1 - tWrite0 : undefined,
+        refineMs: tRefine,
       };
       const cacheStats = sharedReferenceCache.stats();
 
@@ -133,6 +155,7 @@ export function registerReferenceTools(): void {
             validate: Math.round((timings.validateMs ?? 0) * 10) / 10,
             plan: Math.round((timings.planMs ?? 0) * 10) / 10,
             build: Math.round((timings.buildMs ?? 0) * 10) / 10,
+            refine: Math.round((timings.refineMs ?? 0) * 10) / 10,
             write: timings.writeMs !== undefined ? Math.round(timings.writeMs * 10) / 10 : 0,
           },
           cache: {
@@ -144,13 +167,24 @@ export function registerReferenceTools(): void {
           },
           source: build.source,
           savedPath,
+          refinement: {
+            iterations: refinement.iterations,
+            stoppedReason: refinement.stoppedReason,
+            repairsApplied: refinement.repairsApplied,
+            bestKnownGood: {
+              iteration: refinement.bestIteration,
+              minScore: refinement.bestMinScore,
+              gate: refinement.bestGate,
+            },
+            remainingIssues: refinement.remainingIssues.length > 0 ? refinement.remainingIssues : undefined,
+          },
           note: savedPath
-            ? `blockout tersimpan di ${savedPath}; refine source lalu asset3d_eval untuk GLB/PNG, atau asset3d_inspect dulu untuk facts`
-            : "source dikembalikan tanpa menulis file; refine lalu asset3d_eval; sertakan path bila ingin blockout disimpan",
+            ? `blockout tersimpan di ${savedPath}; targeted repairs auto-applied (best-known-good kept; budget ${plan.maxRefinements} for class ${plan.complexityClass}); refine source lalu asset3d_eval untuk GLB/PNG, atau asset3d_inspect dulu untuk facts`
+            : "source dikembalikan tanpa menulis file; targeted repairs auto-applied (best-known-good kept); refine lalu asset3d_eval; sertakan path bila ingin blockout disimpan",
           cacheNote:
             cached !== undefined
-              ? "plan and source reused from the in-process cache (manifest content hash unchanged; validation still ran)"
-              : "computed fresh and stored in the in-process cache (keyed by manifest content hash)",
+              ? "plan, source, and refinement outcome reused from the in-process cache (manifest content hash unchanged; validation still ran)"
+              : "computed fresh (including the targeted repair loop) and stored in the in-process cache (keyed by manifest content hash)",
         },
       };
     },

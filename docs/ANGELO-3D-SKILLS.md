@@ -153,6 +153,10 @@ junction bbox-level, checklist delivery.
   reuse di output tool.
   D193: + reuse-first resep deterministik 7.3 (11 resep C0/C1,
   metadata lengkap + versi) - mulai dari resep saat bentuk cocok.
+  D194: + loop reparasi terarah otomatis di asset3d_reconstruct
+  (3 reparasi: warna dominan / mirror pair / snap kontak; early
+  stopping + checkpoint best-known-good; baca refinement block
+  tool; remainingIssues tak boleh dikubur).
 - `3d-geometry-unity` (GUIT, BARU D185, self-authored dari plan v1.1
   section 25, bukan port bank): disiplin menyatukan vs memisahkan
   geometri sebelum menulis source - bagian semantik != mesh final;

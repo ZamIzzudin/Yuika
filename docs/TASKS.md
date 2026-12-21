@@ -4016,3 +4016,75 @@ bounds.min/max) - 6 test sempat TypeError undefined.
 Ritual: core 125 file / 803 test PASS (+19); turbo typecheck 7/7;
 biome 0; boundary 9/web=91/core=7. Probe terukur: 11 resep
 parse+eval sehat (tris 36-1548, volume > 0 semua).
+## D194 - Batch 7 tuntas: loop reparasi terarah otomatis + early stopping + checkpoint best-known-good
+
+Item mekanis terakhir dari daftar D193+ (spec section 9 + Batch 7
+sisa; dua ceklis akhir: "Add early stopping" + "Keep a
+best-known-good source checkpoint"). Eksekusi tanpa keputusan
+design. Lihat PLAN-DIAGRAM-3D D194 untuk detail.
+
+1. NEW packages/core/src/reference/refine.ts: refineReconstruction
+   - tiap iterasi = SATU reparasi terarah (section 9.3):
+     assign-dominant-color (material part terbesar membawa warna
+     dominan manifest; hanya properti color), align-mirrored-pair
+     (bounds counterpart = mirror master tentang sumbu x scene;
+     "counterpart stays a mirror, never a re-planned part"),
+     snap-to-contact (part ber-parent-link digeser menutup gap
+     sambungan bbox).
+   - bukti tiap iterasi diperoleh in-process: parse -> eval ->
+     render kontras #ff00ff -> compare (regenerasi net D192).
+   - acceptance = sinyal TARGET reparasi membaik + guard tak
+     memburuk (gate kernel, recommendation, color role, jumlah gap
+     parent-linked). Skor metrik comparison SENGAJA bukan guard:
+     metrik self-referential (rencana vs emisi rencana yang sama),
+     normalisasi relatif scene bisa turun-naik tanpa regresi nyata
+     (bukti: snap tutup kettle menurunkan componentPlacement
+     84->80 padahal reparasinya benar).
+   - early stopping (9.2): berhenti saat allGood; budget =
+     plan.maxRefinements per kelas C0-C4; budget habis DIBEDAKAN
+     dari tak-ada-reparasi (probe nextRepair saat budget 0) dan
+     kegagalan tersisa WAJIB dilaporkan di remainingIssues +
+     catch-all jujur (gate != pass / recommendation != pass
+     dilaporkan eksplisit walau tak ada "issue" spesifik).
+   - checkpoint best-known-good: reparasi ditolak -> state kembali
+     ke kondisi diterima terakhir; input plan/build tak pernah
+     dimutasi (loop bekerja pada salinan structuredClone).
+   - deterministik: tanpa timestamp/RNG; manifest sama = summary
+     identik (test 2x run).
+2. Tool asset3d_reconstruct menjalankan loop pasca-build: output +
+   refinement {iterations, stoppedReason, repairsApplied,
+   bestKnownGood, remainingIssues}; cache kini menyimpan hasil
+   TERBAIK post-loop + summary (summary = fungsi murni konten
+   manifest; cache-hit = fresh-compute identik; validasi tetap
+   tiap panggilan). timingsMs + refineMs (distrtrip oleh test
+   determinisme). CachedReconstruction +field refinement (trap de:
+   semua fixture cache test diberi field).
+3. Test: reference-refine.test.ts 7 test (early stop bersih 0
+   iterasi; color role swap mascot; mirror wheel_r robot; snap lid
+   kettle + guard no-regresi; budget 1 = budget-exhausted + sisa
+   dilaporkan; input tak termutasi; determinisme 2x) +
+   reference-tools 2 test D194 (loop di tool + cache-hit identik;
+   manifest bersih 0 iterasi + strip determinisme). Core 126 file
+   / 812 test PASS.
+4. Skill 3d-image-reconstruction section 10 += "Automatic targeted
+   repair loop (D194)": perilaku loop, cara baca refinement block,
+   remainingIssues tak boleh dikubur; lanjutkan refine manual dari
+   source yang dikembalikan (jangan ulangi yang sudah difix loop).
+
+Trap D194: (do) skenario test color MASCOT: jarak warna #8a8f94
+vs #f5f5f0 hanya 0.394 < threshold 0.55 (hitung ulang jangan
+mental-math; pakai #1a1a1a utk melewati ambang); (dp) pasangan
+mirror kecil (mata mascot) TIDAK menurunkan symmetry di bawah 90
+(area mask terlalu kecil) - skenario mirror pakai part BESAR
+(wheel robot); (dq) sumbu mirror = pusat bbox scene plan, BUKAN
+0.5 - asersi harus menghitung axis dari plan final; (dr) acceptance
+berbasis minScore menolak reparasi yang benar (metrik
+self-referential turun oleh artefak normalisasi) - acceptance
+harus berbasis sinyal target + guard; (ds) field refinement baru
+di CachedReconstruction = semua entry cache test butuh field.
+
+Ritual: core 126 file / 812 test (+9); turbo typecheck 7/7; biome 0
+(8 infos); boundary 9/web=91/core=7. Probe: robot mirror accepted
+(symmetry 87->100), kettle snap handle+lid accepted (gap 32.9mm +
+16.8mm tertutup), mascot color-swap accepted, clean manifest 0
+iterasi.

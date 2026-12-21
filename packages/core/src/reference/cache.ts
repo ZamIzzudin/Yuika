@@ -12,11 +12,14 @@ import { createHash } from "node:crypto";
 import type { ModelingPlan, ReferenceManifest } from "./types.js";
 import type { ScalePolicyResult } from "./planner.js";
 import type { BuildSculptResult } from "./builder.js";
+import type { RefineSummary } from "./refine.js";
 
 export interface CachedReconstruction {
   plan: ModelingPlan;
   scale: ScalePolicyResult;
   build: Pick<BuildSculptResult, "source" | "warnings" | "partNames">;
+  /** D194 (Batch 7): hasil loop reparasi (deterministik by content). */
+  refinement: RefineSummary;
 }
 
 export interface CacheStats {

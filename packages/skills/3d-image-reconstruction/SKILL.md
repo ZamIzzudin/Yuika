@@ -173,6 +173,26 @@ means fixing the body scale. A full regeneration for a one-property
 error wastes the budget and re-rolls dice on everything else that
 was already correct.
 
+Automatic targeted repair loop (D194): asset3d_reconstruct now runs
+the repair loop itself. After the first build it parses, evaluates,
+renders a contrast-background validation image, and compares; then,
+while the state is not clean and the class budget (maxRefinements:
+C0 one, C1 two, C2 three, higher classes more) is not spent, it
+applies exactly ONE targeted repair per iteration: the dominant
+color assigned to the largest part's material, a mirrored
+counterpart re-mirrored from its master about the scene axis, or a
+parent-linked part snapped to contact. A repair is kept ONLY when
+its own target signal improves and no guard (kernel gate,
+recommendation, color roles, junction gaps) gets worse; otherwise
+it is rejected and the best-known-good source is kept. Read the
+refinement block in the tool output: iterations (what changed and
+whether it was kept), stoppedReason (gate-pass, budget-exhausted,
+no-actionable-repair, no-improvement), and remainingIssues. A
+budget-exhausted stop lists what is still failing: those failures
+are real and must reach the user, never be buried. Continue the
+hand refinement from the returned source; do not redo what the
+loop already fixed.
+
 ## Must not
 
 - Promise exact recovery from ambiguous input.

@@ -1950,3 +1950,15 @@ PLAN-DIAGRAM-3D/ANGELO-3D-SKILLS. Kalibrasi berbasis probe:
 cyl bottom-anchored, .repeat named args (trap radial), profil
 revolve wajib simple polygon (lip melebar = loop atas lenyap
 senyap), telinga kepala keluar dari permukaan sphere.
+
+### Batch D194 - Loop reparasi terarah otomatis: early stopping + best-known-good (2026-12-23)
+
+Scope: dua ceklis terakhir Batch 7 spec v1.2. refine.ts baru (3
+reparasi deterministik: warna dominan, mirror pair, snap kontak;
+acceptance sinyal-target + guard; budget per kelas; checkpoint
+best-known-good; remainingIssues jujur termasuk catch-all). Tool
+asset3d_reconstruct menjalankan loop + output refinement; cache
+menyimpan hasil terbaik post-loop. Test 9 baru (7 unit + 2 tool).
+Skill 3d-image-reconstruction += perilaku loop. Kalibrasi:
+acceptance minScore menolak reparasi benar (metrik
+self-referential) - redesign ke target-signal + guard.

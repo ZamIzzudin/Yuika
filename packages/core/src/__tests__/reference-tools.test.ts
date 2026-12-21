@@ -8,7 +8,7 @@ import path from "node:path";
 import { registerReferenceTools } from "../tools/reference-tools.js";
 import { resetSharedReferenceCache } from "../reference/index.js";
 import { registry, resetRegistryForTests } from "../registry.js";
-import { lampManifest, robotManifest } from "./fixtures/reference.js";
+import { lampManifest, robotManifest, mascotManifest } from "./fixtures/reference.js";
 
 let ws = "";
 
@@ -107,6 +107,48 @@ describe("asset3d_reconstruct (D188)", () => {
     const sa = (a.result as { source: string }).source;
     const sb = (b.result as { source: string }).source;
     expect(sb).toBe(sa);
+  });
+
+  it("D194 (Batch 7): loop reparasi terarah jalan di tool; cache-hit identik", async () => {
+    // mascot dengan peran warna terbalik: tool memperbaiki SATU
+    // properti (warna material body) + melaporkan iterasinya.
+    const m = mascotManifest();
+    m.materials[0]!.baseColorHex = "#1a1a1a";
+    const a = await registry.dispatch("asset3d_reconstruct", { manifest: JSON.stringify(m) }, ctx());
+    expect(a.isError).toBeFalsy();
+    const ra = a.result as { source: string; refinement: { iterations: { repair: string; target: string; accepted: boolean }[]; stoppedReason: string; repairsApplied: number; remainingIssues?: string[] } };
+    expect(ra.refinement.iterations[0]!.repair).toBe("assign-dominant-color");
+    expect(ra.refinement.iterations[0]!.target).toBe("mat_body");
+    expect(ra.refinement.iterations[0]!.accepted).toBe(true);
+    expect(ra.refinement.repairsApplied).toBe(1);
+    expect(ra.source).toContain('mat color=#f5f5f0 rough=0.85 name="mat_body"');
+    // panggilan kedua = cache hit; blok refinement identik (summary
+    // adalah fungsi murni konten manifest; loop tidak diulang).
+    const b = await registry.dispatch("asset3d_reconstruct", { manifest: JSON.stringify(m) }, ctx());
+    const rb = b.result as typeof ra & { cache: { hit: boolean } };
+    expect(rb.cache.hit).toBe(true);
+    expect(rb.refinement).toEqual(ra.refinement);
+    expect(rb.source).toBe(ra.source);
+  });
+
+  it("D194 (Batch 7): manifest bersih = 0 iterasi; refinement tetap deterministik", async () => {
+    const a = await registry.dispatch("asset3d_reconstruct", { manifest: JSON.stringify(mascotManifest()) }, ctx());
+    const b = await registry.dispatch("asset3d_reconstruct", { manifest: JSON.stringify(mascotManifest()) }, ctx());
+    expect(a.isError).toBeFalsy();
+    const ra = a.result as { refinement: { repairsApplied: number; iterations: unknown[]; remainingIssues?: string[] } };
+    expect(ra.refinement.repairsApplied).toBe(0);
+    expect(ra.refinement.iterations).toEqual([]);
+    // kondisi tidak sepenuhnya "gate-pass" tetap dilaporkan jujur
+    // (mascot bersih masih membawa warning overlap mata).
+    expect(ra.refinement.remainingIssues?.length ?? 0).toBeGreaterThan(0);
+    const strip = (r: unknown) => {
+      const o = JSON.parse(JSON.stringify(r)) as { result: { timingsMs?: unknown; cache?: unknown; cacheNote?: unknown } };
+      delete o.result.timingsMs;
+      delete o.result.cache;
+      delete o.result.cacheNote;
+      return o;
+    };
+    expect(JSON.stringify(strip(b))).toBe(JSON.stringify(strip(a)));
   });
 
   it("D192 (Batch 6): panggilan kedua = cache HIT, artefak identik, validasi tetap jalan", async () => {

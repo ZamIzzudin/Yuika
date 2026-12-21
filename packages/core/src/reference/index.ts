@@ -3,7 +3,7 @@
 // publik menyusul saat tool Angelo membutuhkannya (boundary stabil).
 export * from "./types.js";
 export { validateManifest } from "./validate.js";
-export { planModeling, selectProfile, resolveScalePolicy, NORMALIZED_MODEL_HEIGHT_M } from "./planner.js";
+export { planModeling, selectProfile, resolveScalePolicy, NORMALIZED_MODEL_HEIGHT_M, type ScalePolicyResult } from "./planner.js";
 export { classifyComplexity, colorRoleFindings, colorDistance, COLOR_ROLE_THRESHOLD, type ComplexityResult } from "./classify.js";
 export {
   viewTypeCamera,
@@ -20,3 +20,4 @@ export { GEOMETRY_PATTERNS, RECIPES, stackPattern, radialRepeatPattern, linearRe
 export { compareAgainstPlan, analyzeSilhouette, projectedSilhouetteBBox, plannedPartSize, type ComparisonLite, type ViewComparisonLite, type SilhouetteMetrics, type SilhouetteRender } from "./compare.js";
 export { ReferenceCache, sharedReferenceCache, resetSharedReferenceCache, manifestCacheKey, canonicalJson, type CachedReconstruction, type CacheStats } from "./cache.js";
 export { buildReport, type ReconstructionReport, type StageTimings } from "./report.js";
+export { refineReconstruction, type RefineInput, type RefineOutput, type RefineIteration, type RefineSummary, type RefineGate } from "./refine.js";
