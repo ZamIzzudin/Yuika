@@ -101,6 +101,19 @@ renderViews, assumptions, unsupportedRequirements, and
 estimatedComplexity. Determinism: the same validated manifest and
 planner version produce the same plan.
 
+## 10. Executing the loop
+
+The pipeline has a tool: submit the validated manifest JSON to
+asset3d_reconstruct and get a deterministic blockout source plus
+honest warnings. Then: refine the source by hand (planning and
+advanced-modeling discipline), run asset3d_inspect BEFORE
+asset3d_eval to verify proportions and sizes, evaluate to produce
+GLB and PNG, render additional angles for the views you planned
+(asset3d_render or render lines in source), and treat the report
+recommendation (pass / refine / manual_review) as the quality
+gate: do not deliver on refine without one more iteration, and
+never deliver on manual_review without human input.
+
 ## Must not
 
 - Promise exact recovery from ambiguous input.

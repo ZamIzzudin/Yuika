@@ -174,3 +174,6 @@ P0-INF-1, keduanya MIT, tidak mengubah kesimpulan)._
   plan v1.1 milik user (section 12.3/12.4).
 - Modul `packages/core/src/reference/` bertambah builder/patterns/
   compare/report: kode original Yuika.
+## Catatan konten baru (D188, 2026-12-23)- Tool `asset3d_reconstruct` (packages/core/src/tools/reference-
+  tools.ts): kode original Yuika (validasi manifest + builder
+  D187). Tanpa dependensi/konten eksternal baru.

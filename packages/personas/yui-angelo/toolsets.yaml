@@ -19,3 +19,4 @@ tools:
   - asset3d_eval
   - asset3d_inspect
   - asset3d_render
+  - asset3d_reconstruct

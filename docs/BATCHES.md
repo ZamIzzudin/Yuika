@@ -1859,4 +1859,18 @@ modeling (bundled Angelo 14). File set: core src/reference/{builder,
 patterns, compare, report, types, planner, index}.ts; skills 2 baru;
 personas wiring; core pretrain-roster; fixtures shared; docs 4 + ini.
 Regression: turbo --force, biome, boundary (core=7), e2e web.
+### Batch D188 - Tool asset3d_reconstruct: pipeline eksekusi (2026-12-23)
+
+Scope: jembatan eksekusi pipeline reference-to-3D. Tool core
+asset3d_reconstruct (manifest JSON validasi -> plan -> builder blockout
+-> tulis .sculpt opsional; error actionable; deterministik), wiring
+Angelo toolset, skill 3d-image-reconstruction section eksekusi loop
+(inspect->eval->multi-angle->gate), test 6 (dispatch API, penulisan
+file identik, approval prefix). DoD section 22 kini terpenuhi untuk
+seluruh jalur non-kernel; sisa = Batch 4/5 (kernel reliability +
+comparison visual penuh). File set: core tools/reference-tools.ts BARU
++ runtime.ts register; personas toolsets.yaml; skill 3d-image-
+reconstruction; core persona-roster.test + reference-tools.test BARU;
+docs ANGELO-3D-SKILLS, LICENSE-AUDIT, PLAN-DIAGRAM-3D, TASKS, BATCHES,
+FEATURES.
 

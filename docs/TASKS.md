@@ -3625,4 +3625,50 @@ sed konteks, bukan grep kata.
 
 Verifikasi: builder 11/11 + e2e 3/3 + roster 2/2 (bundled 14);
 turbo/biome/boundary/e2e web lihat BATCHES.
+## D188 - Angelo pipeline tuntas: tool asset3d_reconstruct + skill DoD loop
+
+Jembatan eksekusi terakhir pipeline reference-to-3D (section 22 DoD):
+modul reference D186-D187 kini BISA DIPANGGIL persona, bukan hanya
+library internal.
+
+1. Tool BARU packages/core/src/tools/reference-tools.ts:
+   asset3d_reconstruct (registerReferenceTools; dipasang runtime.ts
+   setelah registerSculptTools). Input: manifest JSON (skill
+   3d-reference-analysis) + path .sculpt opsional. Proses: JSON parse
+   (error ramah) -> validateManifest (invalid -> isError + maks 12
+   error path-scoped English, TIDAK lanjut setengah jalan) ->
+   planModeling -> resolveScalePolicy -> buildSculptSource -> tulis
+   file via safeProjectPath (prefix assets/code/docs/reports dijaga
+   approvalPolicy, ekstensi .sculpt dijaga). Output: referenceId,
+   profile, complexity, parts, primitives, scale (heightM, normalized,
+   assumption), assumptions, warnings, partNames, source, savedPath,
+   note alur lanjutan (refine -> inspect -> eval).
+2. Wiring: Angelo toolsets.yaml += asset3d_reconstruct; persona-roster
+   test D175 diperluas (toolset + registry). Skill 3d-image-
+   reconstruction += section "Executing the loop": submit manifest ke
+   tool, refine manual, asset3d_inspect SEBELUM asset3d_eval, render
+   multi-angle, rekomendasi report (pass/refine/manual_review) =
+   quality gate (jangan deliver pada refine tanpa iterasi; manual_review
+   butuh input manusia).
+3. Test BARU 6 (reference-tools.test.ts): manifest valid -> source +
+   summary; invalid -> daftar error actionable; bukan-JSON -> error
+   jelas; path valid -> file tertulis identik (mirror pair di dalam);
+   path non-.sculpt ditolak; determinisme output tool.
+4. Status DoD section 22 pasca-D188: submit gambar 1/banyak DONE
+   (D184), klasifikasi view + uncertainty DONE (skill), manifest DONE
+   (D186), evidence 3 jenis DONE, profil DONE, plan part-based DONE,
+   builder hanya sintaks kernel DONE (D187), inspect-sebelum-eval +
+   eval outputs + render multi-angle DONE (skill loop + tools D173),
+   comparison lite DONE (proporsi/placement; pixel silhouette =
+   Batch 5, TIDAK difabrikasi), refinement prioritas DONE (report),
+   quality gate lite DONE (rekomendasi), paket akhir (source+GLB+PNG+
+   facts+report) DONE via tools. Sisa gap = kerja kernel Batch 4
+   (fixture keandalan + warning severity) dan Batch 5 (comparison
+   visual penuh) - bukan kebutuhan pipeline Angelo hari ini.
+
+Trap D188: (ct) API test tool = registry.dispatch + ctx() helper +
+resetRegistryForTests (bukan tool.invoke; pattern sculpt-tools.test).
+
+Verifikasi: reference-tools 6/6 + persona-roster 8/8; turbo/biome/
+boundary/e2e lihat BATCHES.
 

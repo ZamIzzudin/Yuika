@@ -105,6 +105,10 @@ misinya memang butuh.
 
 ## 5. Skill pendukung non-craft dalam bundle
 
+- `asset3d_reconstruct` (tool, BARU D188): manifest JSON -> blockout
+source .sculpt deterministik + warning jujur - jembatan eksekusi
+skill 3d-reference-analysis/3d-image-reconstruction (validasi
+manifest -> modeling plan -> builder D187).
 - `3d-geometry-planning` (BARU D187, self-authored dari plan v1.1
   section 12.3, Batch 3): modeling plan -> urutan build .sculpt -
   prioritas part critical-first, vocabulary kernel lengkap, dimensi

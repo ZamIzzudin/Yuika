@@ -67,6 +67,7 @@ import { registerDocTools } from "./tools/doc-tools.js";
 import { registerDesignTools } from "./tools/design-tools.js";
 import { registerDiagramTools } from "./tools/diagram-tools.js";
 import { registerSculptTools } from "./tools/sculpt-tools.js";
+import { registerReferenceTools } from "./tools/reference-tools.js";
 import { runPostTurnRubric } from "./personas/post-turn.js";
 import { resolvePaths, resolveRepoRoot, type YuiPaths } from "./paths.js";
 
@@ -286,6 +287,7 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
   registerDesignTools(paths.workspacePath); // P3-CANVAS: designer menggambar ke editor embedded
   registerDiagramTools(); // D172: SEMUA persona bisa menulis .diagram.json (tab Diagram); root = ctx per sesi
   registerSculptTools(); // D173: Sculpt Studio v1 (in-process @yuika/sculpt) — designer dulu; Angelo = D175
+  registerReferenceTools(); // D188: manifest referensi -> blockout .sculpt deterministik (pipeline D184-D187)
   registerRunCommandTool();
   // Credential vault: an encrypted store separate from the main DB
   // (vault.db + vault.key in the data dir). Values never cross the model path.

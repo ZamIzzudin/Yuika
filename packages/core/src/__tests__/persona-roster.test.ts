@@ -7,6 +7,7 @@ import { listPersonas } from "../personas/loader.js";
 import { registry } from "../registry.js";
 import { registerQaTools } from "../tools/qa-tools.js";
 import { registerSculptTools } from "../tools/sculpt-tools.js";
+import { registerReferenceTools } from "../tools/reference-tools.js";
 
 const personasDir = path.resolve(__dirname, "../../../../packages/personas");
 
@@ -82,7 +83,7 @@ describe("persona roster  ()", () => {
 
   it("D175: Angelo, persona 3D; asset3d_* + diagram_write; leaf executor; sculpt-studio bundled (diagram-maker tetap pertama)", () => {
     const angelo = personas.find((p) => p.manifest.id === "yui-angelo")!;
-    for (const t of ["asset3d_eval", "asset3d_inspect", "asset3d_render"]) {
+    for (const t of ["asset3d_eval", "asset3d_inspect", "asset3d_render", "asset3d_reconstruct"]) {
       expect(angelo.manifest.tools, `angelo toolset -> ${t}`).toContain(t);
     }
     // D172: diagram_write milik SEMUA persona
@@ -99,7 +100,8 @@ describe("persona roster  ()", () => {
     expect(angelo.manifest.skills.bundled).toContain("sculpt-studio");
     // Sculpt tools terdaftar di registry (terpasang runtime)
     registerSculptTools();
-    for (const t of ["asset3d_eval", "asset3d_inspect", "asset3d_render"]) {
+    registerReferenceTools();
+    for (const t of ["asset3d_eval", "asset3d_inspect", "asset3d_render", "asset3d_reconstruct"]) {
       expect(registry.has(t), `registry -> ${t}`).toBe(true);
     }
   });
