@@ -104,8 +104,13 @@ skill, not a compromise.
   panels; a small negative union approximates a chamfer.
 - smooth shading / subdivision: more segments on cyl and sphere (up to
   256); revolve with more profile points.
-- textures / UVs: layered panel geometry, or handoff to a three.js
-  scene outside the kernel.
+- textures / UVs: every exported GLB now carries TEXCOORD_0 planar
+  UVs (one projection per part along its dominant bounding-box axis,
+  deterministic; facts report uv: planar), so external tools can paint
+  the asset without unwrapping. The kernel itself still has NO bitmap
+  textures: material stays flat PBR factors, and the tex/uv keywords
+  stay reserved. For visible surface detail, layer panel geometry or
+  hand off to a three.js scene outside the kernel.
 - soft bodies / cloth: approximate silhouettes with revolve and
   extrude; do not fake it with booleans.
 - animation / rigging: reserved keywords (anim, bone, skin) exist for

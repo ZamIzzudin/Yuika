@@ -89,6 +89,14 @@ identical meshes, identical topology numbers, and byte-identical GLB and
 PNG output. If you ever observe different bytes for the same source, that
 is a defect worth reporting, not noise to hide.
 
+Export carries planar UVs (D195): each part's mesh includes a
+TEXCOORD_0 attribute, a deterministic planar projection along the
+part's dominant bounding-box axis, normalized to 0..1. There is no
+bitmap texture in the file: materials stay flat PBR factors, and facts
+report uv: planar. When a consumer asks about texture-readiness, this
+is the honest answer: the mapping exists and is stable across runs,
+but painting and baking happen in external tools, not in the kernel.
+
 Preview and export use the same evaluator. The PNG you see is rendered
 from the same geometry that lands in the GLB. Do not promise anything
 about a different renderer unless you verified it.

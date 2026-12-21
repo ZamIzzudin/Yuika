@@ -223,6 +223,40 @@ describe("eval", () => {
 });
 
 describe("glb", () => {
+  it("D195: BIN chunk membawa UV float32 valid (urutan segmen pos, uv, idx)", async () => {
+    // box tunggal: verts = 8, uv segmen = 64 byte setelah positions.
+    const r = await buildSculpt("part a = box(1, 1, 1)\n");
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const glb = r.glb;
+    const dv = new DataView(glb.buffer, glb.byteOffset, glb.byteLength);
+    const jsonLen = dv.getUint32(12, true);
+    const json = JSON.parse(new TextDecoder().decode(glb.slice(20, 20 + jsonLen)));
+    const nVerts = json.accessors[0].count;
+    expect(nVerts).toBe(8);
+    const uvAcc = json.accessors[2];
+    const uvView = json.bufferViews[uvAcc.bufferView];
+    // bin chunk mulai setelah header + JSON chunk (dipad spasi).
+    const binStart = 20 + jsonLen + 8;
+    // baca uv vertex pertama & cari (0,0) dan (1,1) di segmen UV.
+    let saw00 = false;
+    let saw11 = false;
+    const f = new Float32Array(nVerts * 2);
+    for (let i = 0; i < nVerts * 2; i++) {
+      f[i] = dv.getFloat32(binStart + uvView.byteOffset + i * 4, true);
+    }
+    for (let i = 0; i < nVerts; i++) {
+      if (f[i * 2] === 0 && f[i * 2 + 1] === 0) saw00 = true;
+      if (f[i * 2] === 1 && f[i * 2 + 1] === 1) saw11 = true;
+    }
+    expect(saw00).toBe(true);
+    expect(saw11).toBe(true);
+    // urutan segmen: positions, indices, uvs (mengikuti urutan alokasi
+    // bufferView) — byteOffset uv = verts*12 + idxCount*4.
+    const idxCount = json.accessors[1].count;
+    expect(uvView.byteOffset).toBe(nVerts * 12 + idxCount * 4);
+  });
+
   it("writes a valid glTF 2.0 binary with one node/mesh/material per part", async () => {
     const r = await buildSculpt(BOT);
     expect(r.ok).toBe(true);
@@ -246,12 +280,20 @@ describe("glb", () => {
     expect(json.nodes).toHaveLength(3);
     expect(json.meshes).toHaveLength(3);
     expect(json.materials).toHaveLength(3);
-    expect(json.accessors).toHaveLength(6);
+    expect(json.accessors).toHaveLength(9); // D195: 3 part x (POSITION, INDICES, TEXCOORD_0)
     expect(json.scenes[0].nodes).toHaveLength(2); // base + column (knob → child column)
     const pos = json.accessors[0];
     expect(pos.type).toBe("VEC3");
     expect(pos.min.length).toBe(3);
     expect(pos.max.length).toBe(3);
+    // D195: tiap primitive membawa TEXCOORD_0 (UV planar per part).
+    const uvAcc = json.accessors[2];
+    expect(uvAcc.type).toBe("VEC2");
+    expect(uvAcc.componentType).toBe(5126);
+    expect(uvAcc.count).toBe(json.accessors[0].count);
+    const prim = json.meshes[0].primitives[0];
+    expect(prim.attributes.TEXCOORD_0).toBe(2);
+    expect(prim.attributes.POSITION).toBe(0);
     const mat = json.materials[0];
     expect(mat.pbrMetallicRoughness.metallicFactor).toBe(0.2);
     expect(mat.pbrMetallicRoughness.baseColorFactor.length).toBe(4);
@@ -323,6 +365,8 @@ describe("facts", () => {
     expect(f.heightM).toBeGreaterThan(1);
     expect(f.heightM).toBeLessThan(2.5);
     expect(f.boundsMin?.[1]).toBeCloseTo(0, 4);
+    // D195: kontrak mode UV eksplisit di facts.
+    expect(f.uv).toBe("planar");
   });
 });
 

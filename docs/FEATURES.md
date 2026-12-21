@@ -28,12 +28,12 @@
 | F4 Persona training & QA | 100% | CLOSED 2026-11-14: blind test dihapus (konsep), Forge v2 + share jadi penutup |
 | F5 Publish prep (GERBANG) | 60% | 9/15 gerbang; sisa: PUB-2 lisensi, smoke rutin, sandbox run staging, 10 user, mobile push, analytics, feedback, sec-review |
 | F6 Diagram Maker (visual workspace) | 70% | v2 core selesai (D174); sisa roadmap: sankey/network/geo/cohort, export SVG/PDF, interaksi hover/drill |
-| F7 Sculpt Studio (3D assets) | 86% | v1 + pipeline reference-to-3D END-TO-END (D184-D193) + diagnostik topologi/quality gate + klasifikasi C0-C4 + jalur cepat + placement permukaan + peran warna + validasi siluet camera-matched + cache rekonstruksi + benchmark agregat + library resep C0/C1 lengkap (11) + loop reparasi terarah otomatis (early stopping + best-known-good); sisa: comparison foto nyata, rig/texture/bevel menunggu keputusan design (DESIGN-KERNEL-TIER2) |
+| F7 Sculpt Studio (3D assets) | 88% | v1 + pipeline reference-to-3D END-TO-END (D184-D194) + diagnostik topologi/quality gate + klasifikasi C0-C4 + jalur cepat + placement permukaan + peran warna + validasi siluet camera-matched + cache rekonstruksi + benchmark agregat + library resep C0/C1 lengkap (11) + loop reparasi terarah otomatis + UV planar TEXCOORD_0 (GLB texture-ready); sisa: joint graph (D196), chamfer (D197), comparison foto nyata |
 
 ```
 F1 [##########] 100%  F2 [##########] 100%  F3 [##########] 100%
 F4 [##########] 100%  F5 [######····] 60%  F6 [#######···] 70%
-F7 [#########·] 86%
+F7 [#########·] 88%
 ```
 
 Urutan eksekusi yang disarankan: **F1 → F2 → F4 → F5** (F3 selesai D86).
@@ -444,7 +444,7 @@ Sisa (roadmap, prioritas rendah sampai ada permintaan):
       skill).
 
 
-## F7 · Sculpt Studio (3D assets) — 86%
+## F7 · Sculpt Studio (3D assets) — 88%
 
 Aset 3D stylized statis untuk project web/game/video, ditulis
 persona lewat DSL dan dihasilkan in-process (deterministik,

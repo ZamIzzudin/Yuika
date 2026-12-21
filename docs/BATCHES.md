@@ -1962,3 +1962,14 @@ menyimpan hasil terbaik post-loop. Test 9 baru (7 unit + 2 tool).
 Skill 3d-image-reconstruction += perilaku loop. Kalibrasi:
 acceptance minScore menolak reparasi benar (metrik
 self-referential) - redesign ke target-signal + guard.
+
+### Batch D195 - TIER 2 fase 1: UV planar + TEXCOORD_0 (2026-12-23)
+
+Keputusan design review TIER 2: ketiga item disetujui product
+owner, urutan UV -> joint graph -> chamfer. D195: planarUvs murni
+deterministik per part (proyeksi sumbu dominan, normalisasi bbox,
+degenerate guard 0.5); GLB primitive + TEXCOORD_0; facts uv:
+planar; tanpa bitmap (tex/uv grammar tetap reserved). Test 5 unit
++ assertion GLB lama diperbarui (accessor 9). Trap: urutan
+bufferView vs BIN harus identik (UV salah region = float denormal
+senyap).

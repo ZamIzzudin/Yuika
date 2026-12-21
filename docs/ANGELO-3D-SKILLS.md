@@ -157,6 +157,8 @@ junction bbox-level, checklist delivery.
   (3 reparasi: warna dominan / mirror pair / snap kontak; early
   stopping + checkpoint best-known-good; baca refinement block
   tool; remainingIssues tak boleh dikubur).
+  D195: + UV planar TEXCOORD_0 di GLB (texture-ready, tanpa bitmap;
+  tex/uv grammar tetap reserved; facts uv: planar).
 - `3d-geometry-unity` (GUIT, BARU D185, self-authored dari plan v1.1
   section 25, bukan port bank): disiplin menyatukan vs memisahkan
   geometri sebelum menulis source - bagian semantik != mesh final;

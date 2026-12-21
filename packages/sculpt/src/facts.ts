@@ -36,6 +36,10 @@ export interface SceneFacts {
   boundsMax: Vec3 | null;
   heightM: number | null;
   footprintM: number | null;
+  /** D195 (TIER 2 fase 1): mode UV pada export GLB — "planar" (per
+   *  part, proyeksi sumbu dominan; tanpa tekstur bitmap). Kontrak
+   *  eksplisit: viewer tahu cara membaca TEXCOORD_0 dari file ini. */
+  uv: "planar";
 }
 
 const r4 = (v: number): number => Math.round(v * 1e4) / 1e4;
@@ -110,5 +114,6 @@ export function sceneFacts(res: EvalResult): SceneFacts {
     heightM: boundsMin && boundsMax ? r4(boundsMax[1] - boundsMin[1]) : null,
     footprintM:
       boundsMin && boundsMax ? r4((boundsMax[0] - boundsMin[0]) * (boundsMax[2] - boundsMin[2])) : null,
+    uv: "planar",
   };
 }

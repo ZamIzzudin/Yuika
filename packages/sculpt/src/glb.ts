@@ -1,9 +1,13 @@
 // @yuika/sculpt, D173: penulis GLB (glTF 2.0 binary) minimal & deterministik.
 // Satu node per part (hierarki parent), satu mesh+material per part,
-// POSITION float32 + indeks uint32. PBR factors (baseColor/metallic/
-// roughness/emissive). Y-UP meter native glTF — koordinat evaluator dipakai
-// apa adanya. Byte output stabil: urutan field fix, tanpa timestamp.
+// POSITION float32 + indeks uint32. D195 (TIER 2 fase 1): tiap mesh
+// juga membawa TEXCOORD_0 = UV planar deterministik per part (proyeksi
+// sumbu dominan; lihat uv.ts). PBR factors (baseColor/metallic/
+// roughness/emissive), tanpa tekstur bitmap. Y-UP meter native glTF —
+// koordinat evaluator dipakai apa adanya. Byte output stabil: urutan
+// field fix, tanpa timestamp.
 import { type PartResult } from "./eval.js";
+import { planarUvs } from "./uv.js";
 
 interface GlbNode {
   name: string;
@@ -55,6 +59,8 @@ export function writeGlb(parts: PartResult[], title?: string): Uint8Array {
 
   const rootIndices: number[] = [];
   const nodeIndexByName = new Map<string, number>();
+  /** D195: UV per part, ditulis ke BIN sesuai urutan bufferView. */
+  const partUvBytes: Float32Array[] = [];
 
   // node per part; parent → children di-resolve setelah semua index ada.
   const pendingChildren: { parent: number; child: number }[] = [];
@@ -81,9 +87,28 @@ export function writeGlb(parts: PartResult[], title?: string): Uint8Array {
       count: part.indices.length,
       type: "SCALAR",
     });
+    // D195: accessor TEXCOORD_0 (UV planar per part, 2 float/vertex).
+    // min/max tidak wajib di spec untuk TEXCOORD; dilewati supaya byte
+    // tetap minimal-deterministik.
+    const { uvs } = planarUvs(part.positions, part.bboxMin, part.bboxMax);
+    const uvView = addBufferView(uvs.length * 4, 34962);
+    const uvAccessor = (json.accessors as unknown[]).length;
+    (json.accessors as unknown[]).push({
+      bufferView: uvView,
+      componentType: 5126,
+      count: uvs.length / 2,
+      type: "VEC2",
+    });
+    partUvBytes.push(uvs);
     (json.meshes as unknown[]).push({
       name: part.name,
-      primitives: [{ attributes: { POSITION: posAccessor }, indices: idxAccessor, material: (json.materials as unknown[]).length }],
+      primitives: [
+        {
+          attributes: { POSITION: posAccessor, TEXCOORD_0: uvAccessor },
+          indices: idxAccessor,
+          material: (json.materials as unknown[]).length,
+        },
+      ],
     });
     // material (PBR factors)
     const mat = part.mat;
@@ -134,7 +159,10 @@ export function writeGlb(parts: PartResult[], title?: string): Uint8Array {
 
   // binary: float32 positions + uint32 indices per part (addBufferView sudah
   // mengalokasikan byte persis; keduanya selalu 4-byte aligned sehingga
-  // segmen berurutan tanpa padding antar-segmen).
+  // segmen berurutan tanpa padding antar-segmen). D195: urutan segmen per
+  // part = positions, indices, uvs — WAJIB identik dengan urutan alokasi
+  // bufferView di atas (trap dt: urutan tulis yang berbeda membuat UV
+  // tertulis di region indeks, nilai float sampah tanpa error).
   let binCursor = 0;
   for (const part of parts) {
     const f = new Float32Array(part.positions.length);
@@ -149,6 +177,12 @@ export function writeGlb(parts: PartResult[], title?: string): Uint8Array {
     );
     for (let i = 0; i < idxBytes.length; i++) bin[binCursor + i] = idxBytes[i] ?? 0;
     binCursor += idxBytes.length;
+    const uv = partUvBytes.shift();
+    if (uv !== undefined) {
+      const uvBytes = new Uint8Array(uv.buffer, uv.byteOffset, uv.byteLength);
+      for (let i = 0; i < uvBytes.length; i++) bin[binCursor + i] = uvBytes[i] ?? 0;
+      binCursor += uvBytes.length;
+    }
   }
   const binPadded = bin.length;
   (json.buffers as unknown[]).push({ byteLength: binPadded });

@@ -426,6 +426,7 @@ export async function createSculptViewer(
           boundsMax: [bmax.x, bmax.y, bmax.z],
           heightM: null,
           footprintM: null,
+          uv: "planar",
         });
       } else {
         controls.target.set(0, 0, 0);

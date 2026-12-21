@@ -4088,3 +4088,44 @@ Ritual: core 126 file / 812 test (+9); turbo typecheck 7/7; biome 0
 (symmetry 87->100), kettle snap handle+lid accepted (gap 32.9mm +
 16.8mm tertutup), mascot color-swap accepted, clean manifest 0
 iterasi.
+## D195 - TIER 2 fase 1: UV planar + TEXCOORD_0 di GLB (keputusan design review: ketiganya disetujui)
+
+Product owner menyetujui KETIGA item design review TIER 2 (bevel,
+UV, joint graph) dengan urutan rekomendasi section 4: UV -> joint
+graph -> chamfer. D195 = item 1.
+
+1. NEW packages/sculpt/src/uv.ts: planarUvs() murni deterministik -
+   proyeksi planar per part: sumbu dominan (extent bbox terbesar,
+   tie-break indeks terkecil) jadi normal bidang; dua sumbu sisa
+   dipetakan u/v 0..1 ter-normalisasi bbox part; extent degenerate
+   (<1e-9, sheet) -> koordinat 0.5 (bukan NaN); clamp defensif
+   [0,1]; konvensi v bottom-up terdokumentasi di modul.
+2. glb.ts: tiap primitive mesh membawa TEXCOORD_0 (accessor VEC2
+   float32, count = vertex count; min/max tak wajib spec,
+   dilewati). Tanpa tekstur bitmap - material tetap faktor PBR
+   flat; kata grammar tex/uv TETAP reserved. Aset kini
+   texture-ready: viewer eksternal (three/Sketchfab/Blender/plugin
+   3D Figma) bisa menempel tekstur tanpa unwrap ulang.
+3. facts.ts: SceneFacts + field uv: "planar" (kontrak eksplisit
+   mode UV di file).
+4. Test: uv.test.ts 5 (tie-break axis; proyeksi u/v dari dua sumbu
+   sisa; silinder axis y semua nilai [0,1]; degenerate 0.5;
+   determinisme 2x) + sculpt.test: accessor 6->9 + TEXCOORD_0
+   assertion + BIN chunk read UV (0,0)/(1,1) + facts.uv. Sculpt 4
+   file / 63 test PASS; core reference 36 test PASS.
+5. Skill 3d-advanced-modeling section 10 + 3d-quality-control
+   section 5: kejujuran baru - TEXCOORD_0 planar ada & stabil,
+   TIDAK ada bitmap; painting/baking = tool eksternal, bukan
+   kernel.
+6. apps/web viewer.ts literal facts + uv: planar (trap de).
+
+Trap D195: (dt) urutan alokasi bufferView (pos, idx, uv) WAJIB
+identik dengan urutan penulisan BIN - tulis (pos, uv, idx) membuat
+UV tertulis di region indeks, dibaca sebagai float denormal TANPA
+error (probe: 8.4e-45); (du) sudut box(1,1,1) = x/z TERPUSAT
+[-0.5,0.5] (hanya y bottom-anchored 0..1) - asersi sudut jangan
+asumsikan [0,1]; (dv) ParseResult tak punya field error - pakai
+issues[0].message.
+
+Ritual: turbo typecheck 7/7; biome 0; boundary 9/web=91/core=7;
+sculpt 63 test; core 36 reference+tool test.
