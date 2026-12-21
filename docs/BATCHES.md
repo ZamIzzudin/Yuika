@@ -1843,4 +1843,20 @@ PLAN-DIAGRAM-3D, TASKS, BATCHES, FEATURES. Test BARU:
 reference-validate 9 + reference-planner 9. Regression: turbo
 --force, biome, boundary (export core=7 tetap), e2e chat-slash +
 smoke + sculpt.
+### Batch D187 - Angelo Batch 3: reference-to-source builder (2026-12-23)
+
+Scope: plan v1.1 Batch 3 + item sprint section 20. Modul reference
+bertambah builder (plan -> .sculpt deterministik, sanitasi nama, order
+topologis, mirror pair ber-koreksi, fallback konservatif + warning
+jujur, material flat-PBR dari estimasi manifest), patterns (8 pola
+geometri parse+eval teruji), compare lite (proportions +
+componentPlacement saja; metrik lain unavailable, tidak difabrikasi),
+report ber-uncertainty. PlannedMaterial kini membawa color/metal/
+rough/alpha. Test BARU 14 (builder 11 + e2e 3: stylized lamp +
+mechanical robot, GLB magic + PNG signature + determinisme
+byte-identical). Skill BARU: 3d-geometry-planning + 3d-advanced-
+modeling (bundled Angelo 14). File set: core src/reference/{builder,
+patterns, compare, report, types, planner, index}.ts; skills 2 baru;
+personas wiring; core pretrain-roster; fixtures shared; docs 4 + ini.
+Regression: turbo --force, biome, boundary (core=7), e2e web.
 

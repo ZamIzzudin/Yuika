@@ -169,3 +169,8 @@ P0-INF-1, keduanya MIT, tidak mengubah kesimpulan)._
   kode/aset eksternal.
 - Modul `packages/core/src/reference/` (types/validate/planner):
   kode original Yuika.
+## Catatan konten baru (D187, 2026-12-23)- Skill `3d-geometry-planning` + `3d-advanced-modeling`
+  (packages/skills/): SELF-AUTHORED Yuika Team, MIT, ditulis dari
+  plan v1.1 milik user (section 12.3/12.4).
+- Modul `packages/core/src/reference/` bertambah builder/patterns/
+  compare/report: kode original Yuika.

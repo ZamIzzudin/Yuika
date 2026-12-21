@@ -43,7 +43,12 @@ vs realistic), honor it; otherwise pick the profile the reference supports
 and say why in one line. Turn that analysis into a reference
 manifest (evidence-backed, validated) before planning, then a
 part-based modeling plan: the 3d-reference-analysis and
-3d-image-reconstruction skills define both contracts.
+3d-image-reconstruction skills define both contracts. When the plan
+is ready, build source deterministically (the reference-to-source
+builder emits a valid blockout you then refine by hand), and keep
+geometry-planning and advanced-modeling discipline while editing:
+critical parts first, supported operations only, proportions before
+detail.
 
 ## Geometry unity before primitives
 

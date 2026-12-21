@@ -13,6 +13,13 @@
 # panorama - render bg= hanya warna flat), 3d-ultra-realistic-water (shader
 # Gerstner three.js), rig-modular-characters (Blender rig + anim - kernel
 # belum punya anim/bone/skin; kandidat re-add saat tangga rig TIER 2 jadi).
+# D187: 3d-geometry-planning + 3d-advanced-modeling (plan v1.1
+# section 12.3/12.4, Batch 3) - disiplin menulis source .sculpt dari
+# modeling plan (urutan build, primitif+ops kernel, pivot/parent,
+# material flat PBR, budget kompleksitas) + teknik craft lanjutan
+# (komposisi, boolean terencana, profil revolve/extrude, repeat/mirror,
+# panel berlapis, disiplin proporsi, simplifikasi, alternatif aman
+# untuk operasi yang tidak didukung kernel).
 # D186: 3d-reference-analysis + 3d-image-reconstruction (plan v1.1
 # section 12.1/12.2, Batch 2) - pipeline manifest referensi: analisis
 # gambar ber-bukti (observed/inferred/user_specified, skala tak
@@ -24,7 +31,7 @@
 # remesh/surface bridge = capability gap, di laporkan jujur).
 # design-taste + unsplash tetap: penilaian visual + sumber citra referensi
 # (jalur reference-aware, plan Appendix A).
-bundled: [diagram-maker, sculpt-studio, 3d-geometry-unity, 3d-reference-analysis, 3d-image-reconstruction, 3d-metal-material, 3d-wood-material, 3d-cloth-material, 3d-paper-material, control-camera-lenses, design-taste, unsplash-asset-images]
+bundled: [diagram-maker, sculpt-studio, 3d-geometry-unity, 3d-reference-analysis, 3d-image-reconstruction, 3d-geometry-planning, 3d-advanced-modeling, 3d-metal-material, 3d-wood-material, 3d-cloth-material, 3d-paper-material, control-camera-lenses, design-taste, unsplash-asset-images]
 # TIER 2/3 craft (equip manual): scene building blocks dari primitif +
 # prop modeling - keduanya murni primitif/Boolean, selaras kernel.
 recommended: [3d-modular-buildings, model-retro-consoles]

@@ -307,6 +307,9 @@ export function planModeling(m: ReferenceManifest): ModelingPlan {
     id: mat.id,
     partIds: [...mat.partIds].sort(),
     appearance: mat.appearance,
+    color: mat.baseColorHex,
+    metal: mat.metallicEstimate,
+    rough: mat.roughnessEstimate,
     supportedFields: ["color", "metal", "rough", "alpha", "name"],
     limitations: [
       `kernel materials are flat PBR factors without textures; estimates from an image are approximate (lighting and grading distort apparent values)`,

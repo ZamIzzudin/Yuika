@@ -105,6 +105,17 @@ misinya memang butuh.
 
 ## 5. Skill pendukung non-craft dalam bundle
 
+- `3d-geometry-planning` (BARU D187, self-authored dari plan v1.1
+  section 12.3, Batch 3): modeling plan -> urutan build .sculpt -
+  prioritas part critical-first, vocabulary kernel lengkap, dimensi
+  dari skala plan, stacking .on vs .move, mirror/repeat, pivot+parent,
+  mat flat PBR, budget kompleksitas, determinisme source.
+- `3d-advanced-modeling` (BARU D187, self-authored dari plan v1.1
+  section 12.4, Batch 3): craft lanjutan - komposisi primitif,
+  boolean terencana (urutan kiri-ke-kanan, anti-degenerate), profil
+  revolve/extrude, repeat/mirror sadar-desain, panel berlapis skala
+  nyata, detail mekanis, disiplin proporsi, simplifikasi, tabel
+  operasi unsupported + alternatif aman (bevel -> wedge cut, dsb.).
 - `3d-reference-analysis` (BARU D186, self-authored dari plan v1.1
   section 12.1, Batch 2): analisis gambar referensi -> manifest
   ber-bukti - inventaris input, klasifikasi view, dekomposisi part,

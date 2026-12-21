@@ -3542,4 +3542,87 @@ trap ci (mangle output test-failure) tetap: baca file log via read.
 
 Verifikasi: reference 18/18 + roster 2/2 (bundled 12); turbo/biome/
 boundary/e2e lihat BATCHES.
+## D187 - Angelo Batch 3: builder source + pola + comparison lite + report
+
+Batch 3 plan v1.1 section 14 (reference-to-source builder) + item
+sprint section 20 (pola geometri teruji, comparison minimal, report
+ber-uncertainty, 2 fixture end-to-end). Pipeline lengkap Angelo kini:
+gambar (D184 vision) -> manifest (D186) -> plan (D186) -> SOURCE
+(D187) -> eval/GLB/PNG -> comparison -> report.
+
+1. Core packages/core/src/reference/ bertambah (boundary core=7 tetap):
+   - builder.ts: buildSculptSource(plan, {scale}) -> { source,
+     warnings, partNames }. Deterministik (plan sama = source identik,
+     test mengunci; format angka fixed-4 tanpa eksponen, tanpa
+     Date/random). Konvensi bounds relative 0..1: x kiri->kanan,
+     y BAWAH->ATAS, z depan->belakang; faktor skala dari
+     resolveScalePolicy (fx=w/h, fz=d/h; lateral unknown -> warning
+     jujur). Sanitasi nama part deterministik (non-ident -> _,
+     digit-awal -> prefix p_, tabrakan keyword/primitif/reserved ->
+     suffix _2, _3...; peta partNames dikembalikan). Urutan emisi
+     topologis: parent sebelum child, counterpart mirror SETELAH
+     master. Emisi per strategi: bounds -> primitif kernel dengan
+     penempatan absolut; multi-primitif -> boolean union ber-baris;
+     revolve/extrude tanpa profil -> fallback konservatif cyl/box +
+     WARNING (tidak mengarang profil); tanpa bounds/primitivePlan ->
+     blockout box bertumpuk (.on(prev, top)); mirrored_pair ->
+     master normal + counterpart "master.mirror(x=1).move(dx,0,0)"
+     dengan koreksi pusat bounds sendiri; repeated_detail -> instance
+     tunggal + warning (jumlah repetisi tidak ada di plan). Material:
+     mat color= metal= rough= alpha= name= dari estimasi manifest
+     (via PlannedMaterial yang kini membawa color/metal/rough/alpha);
+     tanpa warna -> warning, bukan warna karangan. Header komentar:
+     generated-by, asumsi skala, daftar assumptions +
+     unsupportedRequirements (artifact jujur).
+   - patterns.ts: 8 pola geometri teruji (stack, radial repeat,
+     linear repeat, mirrored pair, boolean fuse+subtract, revolve
+     profile, extrude footprint, layered approximation) - semua
+     parse+eval dilock test, angka literal, Angelo pakai sebagai
+     batakan refine manual.
+   - compare.ts: compareAgainstPlan (section 4.4 LITE) - skor
+     proportions (rasio extents scene vs bounds rencana) dan
+     componentPlacement (pusat relatif part vs rencana), skala
+     0..100; silhouette/majorGeometry/details/colorAndMaterial
+     DITANDAI unavailable, TIDAK difabrikasi jadi nol; rekomendasi
+     pass/refine/manual_review dari skor terburuk.
+   - report.ts: buildReport(plan, build, evaluation, comparison) ->
+     laporan English ber-uncertainty (statistik evaluasi, skor NYATA,
+     unavailable eksplisit, asumsi, warning builder, kebutuhan
+     unsupported, next action).
+   - types.ts: PlannedMaterial += color/metal/rough/alpha (data flow
+     estimasi flat-PBR dari manifest ke builder); planner mengisinya.
+2. Test BARU 14: reference-builder 11 (determinisme source, parse
+   bersih + eval mesh nyata (tinggi scene 0.35 m lamp; mirror pair
+   robot simetris pusat scene 0.6 m; head boolean union multi-baris;
+   sanitasi nama; parent sebelum child; warning revolve fallback +
+   rasio lateral unknown; plan kosong -> error) + 8 pola parse+eval)
+   + reference-e2e 3 (fixture stylized lamp + realistic robot:
+   manifest -> validate -> plan -> build -> parse -> eval -> GLB
+   (magic glTF) + PNG (signature) -> comparison -> report; pipeline
+   deterministik end-to-end: source + PNG + GLB byte-identical).
+   Fixture bersama __tests__/fixtures/reference.ts (lamp + robot,
+   kini dengan relativeBounds).
+3. Skill BARU 2 (self-authored, MIT, plan section 12.3/12.4):
+   - 3d-geometry-planning: plan -> urutan build (critical-first,
+     vocabulary kernel, dimensi dari skala, .on vs .move, mirror/
+     repeat, pivot/parent, mat, budget kompleksitas, determinisme).
+   - 3d-advanced-modeling: craft lanjutan (komposisi, boolean
+     terencana, profil revolve/extrude 6-12 titik, repeat/mirror
+     sadar-desain, panel berlapis skala nyata, detail mekanis,
+     disiplin proporsi, simplifikasi, tabel operasi unsupported +
+     alternatif aman: bevel -> wedge cut dsb.).
+4. Wiring: skills.yaml bundled 12 -> 14 (diagram-maker PERTAMA);
+   pretrain-roster BIND += 2; PERSONA: alur plan -> builder
+   deterministik + refine manual dengan disiplin planning/advanced;
+   ANGELO-3D-SKILLS 2 baris; LICENSE-AUDIT; PLAN-DIAGRAM-3D D187.
+
+Trap D187: (cq) self-reference .on(nama_sendiri) di pola layered
+(parser: part belum terevaluasi) -> pola layered pakai .move absolut;
+(cr) asersi simetri mirror salah pusat (koreksi dx menempatkan di
+bounds sendiri, simetri terhadap PUSAT SCENE bukan origin); (cs)
+grep nama dengan pemenggalan baris (PERSONA wrap) -> verifikasi via
+sed konteks, bukan grep kata.
+
+Verifikasi: builder 11/11 + e2e 3/3 + roster 2/2 (bundled 14);
+turbo/biome/boundary/e2e web lihat BATCHES.
 

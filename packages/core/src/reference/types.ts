@@ -191,6 +191,11 @@ export interface PlannedMaterial {
   id: MaterialId;
   partIds: PartId[];
   appearance: string;
+  /** Estimasi flat-PBR dari manifest (opsional; image-derived = approximate). */
+  color?: string;
+  metal?: number;
+  rough?: number;
+  alpha?: number;
   supportedFields: string[];
   limitations: string[];
 }

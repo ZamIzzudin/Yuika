@@ -196,6 +196,13 @@ ber-error actionable + planner skala/profil/strategi deterministik)
 referensi -> manifest ber-bukti (observed/inferred/user_specified;
 skala tak diketahui tidak pernah diklaim terukur) -> modeling plan
 part-based dengan asumsi + kebutuhan unsupported tercatat.
+D187: Batch 3 builder - modeling plan -> source .sculpt
+deterministik (sanitasi nama, order topologis, mirror pair, fallback
+konservatif + warning jujur, mat flat PBR dari estimasi) + 8 pola
+geometri teruji + comparison lite (proportions/componentPlacement
+saja, metrik lain dinyatakan unavailable) + report ber-uncertainty;
+fixture e2e stylized + mechanical sampai GLB/PNG byte-identical;
+skill 3d-geometry-planning + 3d-advanced-modeling (bundled 14).
 D93: klik kanan shape → "Attach to chat" — komponen desain jadi
 context chat (chip + snapshot JSON, bisa dirujuk/diubah persona).
 D94: delete project bersih total (design files, browser_visits,

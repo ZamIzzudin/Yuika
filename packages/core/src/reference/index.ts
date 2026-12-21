@@ -4,3 +4,7 @@
 export * from "./types.js";
 export { validateManifest } from "./validate.js";
 export { planModeling, selectProfile, resolveScalePolicy, NORMALIZED_MODEL_HEIGHT_M } from "./planner.js";
+export { buildSculptSource, type BuildSculptResult, type BuildOptions } from "./builder.js";
+export { GEOMETRY_PATTERNS, stackPattern, radialRepeatPattern, linearRepeatPattern, mirroredPairPattern, booleanFusePattern, revolveProfilePattern, extrudePattern, layeredApproxPattern, type PatternInfo } from "./patterns.js";
+export { compareAgainstPlan, plannedPartSize, type ComparisonLite, type ViewComparisonLite } from "./compare.js";
+export { buildReport, type ReconstructionReport } from "./report.js";
