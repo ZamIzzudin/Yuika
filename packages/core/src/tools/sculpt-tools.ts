@@ -30,7 +30,7 @@ const evalSchema = z.object({
     .optional()
     .describe("true = validasi+eval TANPA menulis file (iterasi cepat, workspace tetap bersih); path diabaikan"),
 }).refine((a) => a.probe === true || (a.path !== undefined && a.path.length > 0), {
-  message: "path wajib untuk mode simpan (atau set probe=true untuk iterasi tanpa menulis file)",
+  message: "path is required in save mode (or set probe=true to iterate without writing files)",
 });
 
 const readSchema = z.object({
@@ -63,7 +63,7 @@ export function registerSculptTools(): void {
       const probe = args.probe === true;
       const rel = (args.path ?? "").replace(/\\/g, "/");
       if (!probe && (!rel || !rel.toLowerCase().endsWith(".sculpt"))) {
-        return { result: { error: "path wajib dan harus berakhiran .sculpt (atau set probe=true untuk iterasi tanpa menulis file)" }, isError: true };
+        return { result: { error: "path is required and must end with .sculpt (or set probe=true to iterate without writing files)" }, isError: true };
       }
       const res = await buildSculpt(args.source);
       if (!res.ok) {

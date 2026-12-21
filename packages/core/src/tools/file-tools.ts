@@ -225,7 +225,7 @@ export function registerFileTools(revisions?: import("../project/revisions.js").
         await fs.unlink(p);
       } catch (e) {
         return {
-          result: { error: `gagal menghapus ${rel}: ${e instanceof Error ? e.message : String(e)}` },
+          result: { error: `failed to delete ${rel}: ${e instanceof Error ? e.message : String(e)}` },
           isError: true,
         };
       }

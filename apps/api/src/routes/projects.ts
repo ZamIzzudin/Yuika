@@ -42,6 +42,28 @@ export function registerProjectRoutes(app: FastifyInstance, getRt: () => YuiRunt
     }
   });
 
+  /** DELETE /api/projects/:id/files (D199): hapus SATU file dari tab Files
+   *  (UI button). Body { path }. Semantik identik tool delete_file (D198):
+   *  isi teks lama di-snapshot ke revisi (restore via GET ?revisions=1,
+   *  restored:true), biner tanpa snapshot (restored:false — jujur), direktori
+   *  kosong pasca-hapus ikut terbuang. Konfirmasi ada di UI; auth gerbang
+   *  sama seperti semua route project. 404 bila file hilang, 400 path tidak
+   *  valid. */
+  app.delete("/api/projects/:id/files", async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = (req.body ?? {}) as { path?: unknown };
+    if (typeof body.path !== "string" || !body.path.trim()) {
+      return reply.code(400).send({ error: "path is required" });
+    }
+    try {
+      return getRt().deleteProjectFile(id, body.path.trim());
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      const code = /not found|tidak ditemukan|ENOENT/.test(msg) ? 404 : 400;
+      return reply.code(code).send({ error: msg });
+    }
+  });
+
   /** GET /api/projects/:id/delegations → semua edge delegasi lintas sesi
    *  (graf nyata: parent→child, termasuk delegasi cucu) + jobs persist. */
   app.get("/api/projects/:id/delegations", async (req, reply) => {

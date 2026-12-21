@@ -1991,4 +1991,12 @@ prisma subtract (penampang wajik 45°, bidang chamfer eksak offset w);
 cyl = 2 cincin revolve segitiga di rim. Eligibilitas dari struktur
 ekspresi (term tunggal box/cyl; move/scale/mirror/on saja). Warning
 jujur saat tidak eligibel. Trap: winding ring CCW (CW = subtract
-senyap no-op). TIER 2 LENGKAP: UV + joint + bevel semua hidup.### Batch D198 - settings persist volume + probe hygiene (2026-12-23)Bug user: vision settings hilang tiap rebuild container (root cause:.env ditulis di layer image, bukan volume /data). Fix: YUI_ENV_PERSIST_FILE+ boot override (semua compose). Plus: asset3d_eval probe=true (iterasitanpa menulis file) + delete_file (dengan snapshot revisi teks) +guidance skill + toolset 10 persona. CI lint fix 91755a4 (biomeper-package mencakup __tests__).
+senyap no-op). TIER 2 LENGKAP: UV + joint + bevel semua hidup.### Batch D198 - settings persist volume + probe hygiene (2026-12-23)Bug user: vision settings hilang tiap rebuild container (root cause:.env ditulis di layer image, bukan volume /data). Fix: YUI_ENV_PERSIST_FILE+ boot override (semua compose). Plus: asset3d_eval probe=true (iterasitanpa menulis file) + delete_file (dengan snapshot revisi teks) +guidance skill + toolset 10 persona. CI lint fix 91755a4 (biomeper-package mencakup __tests__).
+
+### Batch D199 - 3D test prompts + Files per-file actions (2026-12-23)
+
+Seksi H di TEST-ANGELO-PROMPTS (bevel/joint/UV/probe/cleanup/siluet/
+aksi manual). Tab Files: tombol Download + Delete per baris file (hover),
+ConfirmDialog dengan catatan restore revisi (teks) vs peringatan biner;
+DELETE /api/projects/:id/files dengan semantik snapshot identik tool
+delete_file D198. Error D198 di-English-kan. Core 828 test.

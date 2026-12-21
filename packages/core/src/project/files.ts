@@ -144,3 +144,47 @@ export function readProjectFile(root: string, rel: string): { content: string; s
   if (st.size > MAX_READ_BYTES) return { content: "", size: st.size, truncated: true };
   return { content: fs.readFileSync(abs, "utf-8"), size: st.size, truncated: false };
 }
+
+/** Revisi store minimal (struktural): runtime menyuntikkan FileRevisionStore
+ *  asli; test pakai fake. Dipakai deleteProjectFile (D199). */
+export interface RevisionSink {
+  saveRevision(absPath: string, oldContent: string): unknown;
+}
+
+/** D199: hapus file project dari UI tab Files. Semantik IDENTIK tool
+ *  delete_file (D198): isi lama file TEKS di-snapshot ke revisi dulu
+ *  (restore lewat panel Revisions), biner (NUL di 8KB pertama) tanpa
+ *  snapshot — restored:false, jujur. Direktori kosong pasca-hapus ikut
+ *  dibuang (best-effort, senyap). Throw bila file hilang (ENOENT →
+ *  route 404) atau path traversal (safeProjectPath). */
+export function deleteProjectFile(
+  root: string,
+  rel: string,
+  revisions?: RevisionSink,
+): { path: string; deleted: true; bytes: number; restored: boolean } {
+  const abs = safeProjectPath(root, rel);
+  if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+    throw new Error(`file not found: ${rel}`);
+  }
+  let bytes = 0;
+  let restored = false;
+  try {
+    const buf = fs.readFileSync(abs);
+    bytes = buf.byteLength;
+    // Snapshot hanya file teks — snapshot utf-8 untuk biner (glb/png) lossy
+    // dan menjanjikan restore yang tidak bisa dipenuhi.
+    if (revisions && bytes > 0 && !buf.subarray(0, 8192).includes(0)) {
+      revisions.saveRevision(abs, buf.toString("utf-8"));
+      restored = true;
+    }
+  } catch {
+    /* tak terbaca — tetap hapus, tanpa snapshot */
+  }
+  fs.unlinkSync(abs);
+  try {
+    fs.rmdirSync(path.dirname(abs)); // best-effort: buang dir kosong
+  } catch {
+    /* belum kosong / root — biarkan */
+  }
+  return { path: rel.replace(/\\/g, "/"), deleted: true, bytes, restored };
+}

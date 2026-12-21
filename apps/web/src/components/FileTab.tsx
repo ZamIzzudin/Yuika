@@ -32,10 +32,11 @@ import {
   FileTs,
   FolderOpen,
   FolderSimple,
+  Trash,
   UploadSimple,
 } from "@phosphor-icons/react";
 import { SkeletonRows } from "./Skeleton";
-import { Button, Select } from "./ui";
+import { Button, ConfirmDialog, Select } from "./ui";
 import { toastErr, toastOk } from "./ui/toast";
 import { diffLines, diffStat } from "@yuika/core/project/diff";
 import { Markdown } from "./Markdown";
@@ -230,25 +231,34 @@ function TreeRow({
   depth,
   selPath,
   onPick,
+  onDownload,
+  onDelete,
 }: {
   node: FileNode;
   depth: number;
   selPath: string | null;
   onPick: (n: FileNode) => void;
+  // D199: aksi per-file di tree: download (endpoint artifact) + delete
+  // (ConfirmDialog + DELETE /files). Muncul saat hover; aria-label exact
+  // (e2e): "Download <name>" / "Delete <name>".
+  onDownload?: (n: FileNode) => void;
+  onDelete?: (n: FileNode) => void;
 }) {
   const [open, setOpen] = useState(depth < 2);
   const isDir = node.dir;
   const selected = selPath === node.relPath;
   const kids = isDir ? sortNodes(node.children ?? []) : [];
+  const hasActions = !isDir && (onDownload !== undefined || onDelete !== undefined);
   return (
     <>
+      <div className="group relative flex w-full items-center">
       <button
         aria-selected={selected ? true : undefined}
-        className={`group flex w-full cursor-pointer items-center gap-1.5 rounded-md2 py-[3px] pr-1.5 text-left text-[13px] leading-5 transition-colors ease-[var(--ease-out-yui)] duration-[var(--yui-dur-fast)] ${
+        className={`flex w-full cursor-pointer items-center gap-1.5 rounded-md2 py-[3px] pr-1.5 text-left text-[13px] leading-5 transition-colors ease-[var(--ease-out-yui)] duration-[var(--yui-dur-fast)] ${
           selected
             ? "bg-accent-soft font-medium text-primary"
             : "text-secondary hover:bg-hover hover:text-primary"
-        }`}
+        } ${hasActions ? "pr-12" : ""}`}
         style={{ paddingLeft: 4 + depth * 14 }}
         onClick={() => (isDir ? setOpen(!open) : onPick(node))}
       >
@@ -301,6 +311,38 @@ function TreeRow({
           </small>
         )}
       </button>
+        {/* D199: aksi cepat per-file — muncul saat hover baris. */}
+        {hasActions && (
+          <span className="absolute right-1.5 top-1/2 hidden -translate-y-1/2 items-center gap-0.5 group-hover:flex">
+            {onDownload && (
+              <button
+                aria-label={`Download ${node.name}`}
+                title="Download"
+                className="cursor-pointer rounded-md2 p-1 text-dim transition-colors hover:bg-hover hover:text-primary"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDownload(node);
+                }}
+              >
+                <DownloadSimple size={13} aria-hidden />
+              </button>
+            )}
+            {onDelete && (
+              <button
+                aria-label={`Delete ${node.name}`}
+                title="Delete"
+                className="cursor-pointer rounded-md2 p-1 text-dim transition-colors hover:bg-hover hover:text-danger"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDelete(node);
+                }}
+              >
+                <Trash size={13} aria-hidden />
+              </button>
+            )}
+          </span>
+        )}
+      </div>
       {/* indent guide, garis vertikal tipis menandai kedalaman (editor-like) */}
       {isDir && open && (
         <div
@@ -315,6 +357,8 @@ function TreeRow({
               depth={depth + 1}
               selPath={selPath}
               onPick={onPick}
+              onDownload={onDownload}
+              onDelete={onDelete}
             />
           ))}
           {/* D126: folder ini dipotong cap per-direktori -> baris indikator
@@ -394,6 +438,46 @@ export function FileTab({
       toastErr(e instanceof Error ? e.message : String(e));
     } finally {
       setDownloading(false);
+    }
+  }
+
+  // D199: delete per-file dari tree (ConfirmDialog + DELETE /files).
+  const [delTarget, setDelTarget] = useState<FileNode | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  async function deleteFile(n: FileNode) {
+    if (deleting) return;
+    setDeleting(true);
+    try {
+      const r = await authFetch(apiUrl(`/api/projects/${projectId}/files`), {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ path: n.relPath }),
+      });
+      if (!r.ok) {
+        toastErr(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "delete failed");
+        return;
+      }
+      const res = (await r.json().catch(() => ({}))) as { restored?: boolean };
+      // Teks di-snapshot ke revisi (bisa di-restore); biner hilang permanen.
+      toastOk(
+        res.restored
+          ? `${n.name} deleted (previous version kept in revisions)`
+          : `${n.name} deleted`,
+      );
+      setDelTarget(null);
+      // file yang sedang dibuka terhapus → tutup viewer.
+      if (sel?.kind === "file" && sel.path === n.relPath) {
+        setSel(null);
+        setContent(null);
+        setBin(null);
+        setRevisions([]);
+        setDiff(null);
+      }
+      void loadTree();
+    } catch (e) {
+      toastErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -802,6 +886,8 @@ export function FileTab({
                   depth={0}
                   selPath={selPath}
                   onPick={pick}
+                  onDownload={(fn) => void downloadArtifact(fn.relPath)}
+                  onDelete={setDelTarget}
                 />
               ))}
             </>
@@ -1049,6 +1135,36 @@ export function FileTab({
           )}
         </div>
       </div>
+      {/* D199: konfirmasi delete file (pola ConfirmDialog seragam). */}
+      <ConfirmDialog
+        open={delTarget !== null}
+        title="Delete file"
+        message={
+          <>
+            Delete <b className="font-mono">{delTarget?.relPath}</b>?
+            {delTarget && !binPreviewOf(delTarget.relPath) && (
+              <span className="block pt-1">
+                The previous text content is snapshotted to revisions and
+                stays recoverable here.
+              </span>
+            )}
+            {delTarget && binPreviewOf(delTarget.relPath) && (
+              <span className="block pt-1">
+                Binary files cannot be restored from revisions. Download
+                first if you still need it.
+              </span>
+            )}
+          </>
+        }
+        confirmLabel="Delete"
+        busy={deleting}
+        onConfirm={() => {
+          if (delTarget) void deleteFile(delTarget);
+        }}
+        onClose={() => {
+          if (!deleting) setDelTarget(null);
+        }}
+      />
     </section>
   );
 }

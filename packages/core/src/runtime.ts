@@ -82,7 +82,7 @@ import { buildModelRouter, loadModelOverrides, saveModelOverride } from "./model
 import { smokeModel } from "./provider/smoke.js";
 import type { ModelSmokeResult } from "@yuika/contracts";
 import { acceptDraft, listDrafts, readUsage, rejectDraft, updateDraft } from "./skills/manager.js";
-import { buildFileTree, buildFileTreeEx, readProjectFile, safeProjectPath } from "./project/files.js";
+import { buildFileTree, buildFileTreeEx, deleteProjectFile, readProjectFile, safeProjectPath } from "./project/files.js";
 import { buildZip, collectZipEntries } from "./project/zip.js";
 import { readBrowserPolicy, readBrowserPage, writeBrowserPolicy } from "./browser/reader.js";
 import { FileRevisionStore } from "./project/revisions.js";
@@ -923,6 +923,15 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
       const p = projectStore.getProject(id);
       if (!p) throw new Error("project tidak ditemukan");
       return fileRevisions.getRevision(safeProjectPath(projectRoot(id), relPath), rev);
+    },
+    // D199: delete dari UI tab Files — semantik tool delete_file (D198):
+    // snapshot isi teks lama ke revisi (restore lewat panel Revisions),
+    // biner tanpa snapshot, rmdir best-effort. Konfirmasi di UI; user
+    // adalah otoritas (tanpa gate approval agent).
+    deleteProjectFile: (id: string, relPath: string) => {
+      const p = projectStore.getProject(id);
+      if (!p) throw new Error("project tidak ditemukan");
+      return deleteProjectFile(projectRoot(id), relPath, fileRevisions);
     },
     /** D88/D89: upload dokumen (endpoint tunggal POST /api/uploads +
      *  relay act session.upload). Target bebas-scope:

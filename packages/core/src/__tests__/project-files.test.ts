@@ -2,7 +2,7 @@ import { describe, expect, it, beforeEach } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { buildFileTree, buildFileTreeEx, readProjectFile, safeProjectPath } from "../project/files.js";
+import { buildFileTree, buildFileTreeEx, deleteProjectFile, readProjectFile, safeProjectPath } from "../project/files.js";
 
 let root: string;
 
@@ -141,5 +141,38 @@ describe("project files ( v0)", () => {
     }
     expect(node!.name).toBe("deep.md");
     expect(depth).toBe(10);
+  });
+});
+
+describe("deleteProjectFile (D199)", () => {
+  it("hapus + snapshot teks ke revisi + rmdir direktori kosong", () => {
+    fs.mkdirSync(path.join(root, "assets"));
+    fs.writeFileSync(path.join(root, "assets", "robot.sculpt"), "scene v1");
+    const saved: Array<[string, string]> = [];
+    const fake = { saveRevision: (p: string, c: string) => void saved.push([p, c]) };
+    const r = deleteProjectFile(root, "assets/robot.sculpt", fake);
+    expect(r.deleted).toBe(true);
+    expect(r.restored).toBe(true);
+    expect(r.bytes).toBe(8);
+    expect(saved).toHaveLength(1);
+    expect(saved[0]![1]).toBe("scene v1");
+    expect(fs.existsSync(path.join(root, "assets", "robot.sculpt"))).toBe(false);
+    expect(fs.existsSync(path.join(root, "assets"))).toBe(false); // rmdir best-effort
+  });
+
+  it("biner (NUL) tanpa snapshot — restored false, file tetap terhapus", () => {
+    fs.writeFileSync(path.join(root, "a.glb"), Buffer.from([0x67, 0x6c, 0x54, 0x46, 0x00, 0x02]));
+    const saved: unknown[] = [];
+    const r = deleteProjectFile(root, "a.glb", { saveRevision: () => void saved.push(1) });
+    expect(r.restored).toBe(false);
+    expect(saved).toHaveLength(0);
+    expect(fs.existsSync(path.join(root, "a.glb"))).toBe(false);
+  });
+
+  it("file hilang → error English; traversal ditolak; tanpa store tetap jalan", () => {
+    expect(() => deleteProjectFile(root, "nope.md")).toThrow(/file not found/);
+    expect(() => deleteProjectFile(root, "../evil.txt")).toThrow(/di luar project/);
+    fs.writeFileSync(path.join(root, "x.md"), "teks");
+    expect(deleteProjectFile(root, "x.md")).toMatchObject({ deleted: true, restored: false });
   });
 });

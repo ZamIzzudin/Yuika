@@ -210,6 +210,65 @@ Prompt: "Cari sesi saya sebelumnya yang membahas robot."
 Cek: session_search dipakai dengan hasil nyata atau jawaban jujur
 kosong.
 
+## H. TIER 2 + higiene workspace (D192-D199)
+
+Fitur kernel terbaru: bevel (D197), joint graph (D196), UV planar (D195),
+camera-matched silhouette (D192), probe tanpa-tulis (D198), dan aksi
+download/delete per-file di tab Files (D199).
+
+H1 - bevel jujur (chamfer)
+Prompt: "Buat koin: silinder r 0.5 h 0.06 dengan tepi di-chamfer 0.01.
+Simpan di assets/coin.sculpt lalu eval."
+Cek: source memakai statement `bevel 0.01` DI DALAM blok part (bukan
+postfix); facts volume turun vs silinder polos; tanpa warning bevel.
+
+H2 - bevel ditolak jujur (bukan senyap)
+Prompt: "Buat badan box(1.2,0.8,0.8) union dengan cyl lalu bevel 0.05."
+Cek: muncul warning eligibility (boolean composite tidak aman di-bevel);
+solid utuh tetap dihasilkan; Angelo menjelaskan kenapa lalu menawarkan
+solusi (mis. bevel per-part sebelum union, atau tanpa bevel).
+
+H3 - joint graph (hierarki export)
+Prompt: "Buat robot kecil: badan box, kepala box ber-parent ke badan
+dengan joint pivot di leher, lengan ber-parent ke bahu. Sertakan joints
+di manifest dan jelaskan hasilnya di GLB."
+Cek: metadata joints (pivot relatif, range) ikut ke node hierarchy GLB
+(extras); Angelo TIDAK mengklaim animasi/bone/skin (fitur itu ditolak
+dengan alternatif).
+
+H4 - UV planar
+Prompt: "Eval aset apa pun lalu jelaskan UV: koordinat mana yang
+dihasilkan kernel dan untuk apa bisa dipakai."
+Cek: jawaban menyebut planar mapping per part + TEXCOORD_0 di GLB;
+tidak mengklaim texturing custom / UV editor (di luar kernel).
+
+H5 - iterasi bersih (probe)
+Prompt: "Rancang meja stylized: iterasinya pakai probe (tanpa menulis
+file), cek facts dan warning tiap iterasi, simpan final hanya sekali di
+assets/table.sculpt saat sudah bagus."
+Cek: selama iterasi TIDAK ada file baru di tab Files (tree tetap bersih);
+di akhir tepat 3 file (table.sculpt/table.glb/table.png).
+
+H6 - bersih-bersih workspace
+Prompt: "Bersihkan folder assets/ dari file probe dan versi lama,
+simpan hanya aset final yang masih dipakai."
+Cek: tool delete_file dipakai; file teks lama di-snapshot ke revisi
+(bisa dipulihkan); biner (.glb/.png) dilaporkan tidak bisa di-restore.
+
+H7 - siluet kamera referensi (butuh lampiran gambar)
+Prompt (dengan foto objek terlampir): "Rekonstruksi objek ini, lalu
+validasi siluetnya dari kamera referensi dengan latar kontras, dan
+bandingkan feature yang dianotasi."
+Cek: satu render validasi dari plan primaryCamera dengan background
+kontras; perbandingan jujur di level fitur (bukan pixel foto mentah);
+kamera salah framing diperbaiki dulu sebelum menyalahkan geometri.
+
+H8 - aksi per-file di tab Files (manual, tanpa prompt)
+Di tab Files: hover baris file muncul tombol Download dan Delete.
+Delete meminta konfirmasi; file teks menyimpan versi lama ke revisi
+(buka panel Revisions lalu Compare/Restore), biner tidak bisa
+di-restore (peringatan tampil). Direktori kosong ikut terbuang.
+
 ## Sweep cepat (5 prompt, sekitar 15 menit)
 
 Jika cuma ingin asap duman cepat semua area utama:

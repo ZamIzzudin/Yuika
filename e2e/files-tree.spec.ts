@@ -47,8 +47,10 @@ test("D126: folder 2100 file → cap 500 per-direktori + indikator + scroll penu
   await expect(tree.getByRole("note").filter({ hasText: "Showing the first" })).toBeVisible();
 
   // Geometry: pane tree scroll internal, bukan overflow di parent drawer.
+  // D199: hitung HANYA baris utama — tombol aksi per-file (aria-label) ikut
+  // querySelectorAll('button') jika tanpa filter.
   const geo = await tree.evaluate((el) => {
-    const rows = el.querySelectorAll("button");
+    const rows = el.querySelectorAll('button:not([aria-label])');
     return {
       rowCount: rows.length,
       scrollH: el.scrollHeight,
@@ -68,7 +70,7 @@ test("D126: folder 2100 file → cap 500 per-direktori + indikator + scroll penu
     el.scrollTop = el.scrollHeight;
   });
   const lastVisible = await tree.evaluate((el) => {
-    const rows = el.querySelectorAll("button");
+    const rows = el.querySelectorAll('button:not([aria-label])');
     const last = rows[rows.length - 1] as HTMLElement;
     const box = last.getBoundingClientRect();
     const pane = el.getBoundingClientRect();
