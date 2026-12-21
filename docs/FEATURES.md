@@ -209,6 +209,9 @@ guard, file opsional); skill loop eksekusi (inspect sebelum eval,
 render multi-angle, rekomendasi report = quality gate); pipeline
 reference-to-3D Angelo end-to-end kini terevaluasi end to end
 (DoD section 22 pasca-kernel).
+D189: fix baseline composer chat (items-center; tombol kiri/kanan
+sejajar baseline teks, tetap rapi saat multi-baris); expertise
+Angelo artists (konsisten memory.domain).
 D93: klik kanan shape → "Attach to chat" — komponen desain jadi
 context chat (chip + snapshot JSON, bisa dirujuk/diubah persona).
 D94: delete project bersih total (design files, browser_visits,

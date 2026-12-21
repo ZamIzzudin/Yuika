@@ -3671,4 +3671,24 @@ resetRegistryForTests (bukan tool.invoke; pattern sculpt-tools.test).
 
 Verifikasi: reference-tools 6/6 + persona-roster 8/8; turbo/biome/
 boundary/e2e lihat BATCHES.
+## D189 - Composer baseline lurus + expertise Angelo artists
+
+1. Fix UI (laporan user): di tab Chat, baseline textarea tidak lurus
+   dengan tombol attach/send kiri-kanan. Akar: form flex items-end +
+   textarea min-h-10 (40px) vs tombol size-[34px] (34px) - ikon
+   turun ~4px di bawah baseline teks. Fix: form jadi items-center
+   (pola composer ala Slack: tombol tetap center saat textarea
+   multi-baris). Verifikasi dbg spec (dihapus setelah dipakai):
+   center teks 654 vs tombol 657/657 (delta 3px dari autosize
+   scroll, single-row presisi).
+2. Persona Angelo (ubah user): expertise 3d-assets -> artists. Field
+   free-form (tanpa enum), kini konsisten dengan memory.domain
+   artists yang sudah ada. 24 test persona (roster/rename/custom/
+   growth) hijau. Reformat baris expressions oleh editor = YAML
+   ekuivalen.
+
+Trap D189: (cv) dbg spec e2e: project harus dibuat via API POST dulu
+(nama unik), nama tombol persona = nama display "Angelo Yui" (bukan
+"Angelo"), proyek playwright default tanpa nama project filter
+(jangan --project=chromium).
 
