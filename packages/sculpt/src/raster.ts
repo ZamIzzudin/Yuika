@@ -42,6 +42,20 @@
 // supersampling rata-rata LINIER sebelum gamma; background tanpa
 // soft-clip. Report render terstruktur (spec 16.2) dikembalikan.
 //
+// D212 (konsultasi expert, "Perbaikan Render PNG 3D Studio"):
+//   * shadow bias slope-scaled dari ukuran texel (mengganti konstanta
+//     0.0022): shadow acne di permukaan miring hilang s.d. 60°;
+//     sisa hanya di 70°+. Efek samping: celah minimum bayangan kontak
+//     melebar di slope tinggi → default shadowRes kini 512 (256 opt-in).
+//   * SSAO acuan bidang (refAt): sampel dibandingkan terhadap kedalaman
+//     tangent-plane piksel, bukan kedalaman pusat piksel — lantai datar
+//     dengan kamera miring tidak lagi menggelap (dulu AO 0.68 tanpa
+//     penghalang; kini 1.0).
+//   * part alpha < 1 (kaca dsb.) dilewati seluruhnya (pass warna +
+//     shadow) — CPU kernel belum mendukung transparansi; viewer GLB
+//     tetap menampilkan BLEND. Dihitung di report.quality.
+//     RENDER_VERSION 4 (byte PNG berubah).
+//
 // Part shadowOnly: dilewati pass warna, ikut pass shadow. Aman di-bundle
 // browser (tanpa node:zlib — PNG di-encode render.ts).
 import { type PartResult } from "./eval.js";
@@ -66,6 +80,9 @@ export interface RasterReport {
     aoSamples: number;
     aoIntensity: number;
     debug: DebugRenderMode | null;
+    /** D212: jumlah part alpha < 1 yang dilewati raster (transparansi
+     * belum didukung CPU kernel; viewer GLB tetap menampilkan). */
+    transparentSkipped: number;
   };
 }
 
@@ -386,7 +403,15 @@ function shadowFactor(sm: ShadowMap, pos: V3, n: V3, center: V3, radius: number)
   const u = ((dot(rel, sm.right) / sm.extent + 1) / 2) * (sm.res - 1);
   const v = ((1 - dot(rel, sm.up) / sm.extent) / 2) * (sm.res - 1);
   const d = (dot(rel, sm.ldir) + sm.depthR) / (2 * sm.depthR);
-  const bias = 0.0022;
+  // D212 (expert §A): bias slope-scaled — bias konstan 0.0022 memicu
+  // shadow acne pada permukaan miring (grazing light). texel = ukuran
+  // dunia satu texel shadow map; slope = tan(acos(ndl)); lebar tap PCF
+  // ikut diperhitungkan. Ter-normalisasi ke satuan depth [-R, R] → [0, 1]
+  // (d dibandingkan dalam satuan itu).
+  const texel = (2 * sm.extent) / (sm.res - 1);
+  const ndlB = Math.max(0.05, Math.min(1, dot(n, sm.ldir)));
+  const slope = Math.min(2, Math.sqrt(1 - ndlB * ndlB) / ndlB);
+  const bias = (texel * (0.5 + (sm.pcf + 0.5) * slope)) / (2 * sm.depthR);
   let lit = 0;
   const cx = Math.floor(u);
   const cy = Math.floor(v);
@@ -444,9 +469,25 @@ function aoFactor(
   radiusEye: number,
   sampleCount: number,
   intensity: number,
+  cam: Camera,
+  pos: V3,
+  n: V3,
+  aspect: number,
 ): number {
   const z0 = eyeZ[y * w + x] ?? Number.POSITIVE_INFINITY;
   if (!Number.isFinite(z0)) return 1;
+  // D212 (expert §B): koefisien acuan bidang per piksel (semua dot/
+  // aritmetika dasar — deterministik; 1 div per sampel).
+  const planeD = dot(sub(pos, cam.eye), n);
+  const fn = dot(cam.forward, n);
+  const rn = dot(cam.right, n);
+  const un = dot(cam.up, n);
+  // invers pemetaan layar pass 1: X = (2(sx+0.5)/(w-1) - 1)·(aspect/f),
+  // Y = (1 - 2(sy+0.5)/(h-1))/f (ray = forward + right·X + up·Y).
+  const kx = (2 / (w - 1)) * (aspect / cam.f);
+  const ax = -aspect / cam.f;
+  const ky = -2 / ((h - 1) * cam.f);
+  const ay = 1 / cam.f;
   const pattern = AO_SAMPLES[sampleCount === 16 ? 2 : sampleCount === 12 ? 1 : 0]!;
   let occ = 0;
   for (let s = 0; s < pattern.length; s++) {
@@ -456,7 +497,18 @@ function aoFactor(
     const sy = Math.min(h - 1, Math.max(0, Math.round(y + dy * r)));
     const zs = eyeZ[sy * w + sx] ?? Number.POSITIVE_INFINITY;
     if (!Number.isFinite(zs)) continue;
-    const diff = zs - z0; // negatif = sampel lebih dekat kamera
+    // D212 (expert §B): acuan bidang — bandingkan sampel terhadap
+    // kedalaman TANGENT PLANE piksel (ray piksel-sampel diiris bidang
+    // ber-normal n melalui pos), bukan kedalaman pusat. Lantai datar
+    // + kamera miring: sampel jatuh DI bidang → diff ~ 0 (dulu z0 yang
+    // dijadikan acuan → tampak "lebih dekat kamera" → AO 0.68 tanpa
+    // penghalang). refAt = parameter t ray (satuan view-z, konsisten
+    // dengan eyeZ): den = dot(ray, n), t = dot(pos-eye, n)/den.
+    const Xs = kx * (sx + 0.5) + ax;
+    const Ys = ky * (sy + 0.5) + ay;
+    const denS = fn + Xs * rn + Ys * un;
+    const ref = Math.abs(denS) < 1e-4 ? refZ : planeD / denS;
+    const diff = zs - ref; // negatif = sampel lebih dekat kamera dari bidang
     // penghalang: cukup lebih dekat (bukan noise permukaan sendiri)
     // dan dalam radius penghalang scene-relative.
     if (diff < -0.001 * refZ && -diff < radiusEye * 0.35) occ++;
@@ -503,7 +555,10 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
   const bgc = "error" in bg ? { r: 0.957, g: 0.965, b: 0.973 } : bg;
   const debug = opts.debug ?? null;
   const shading: "blinn-phong" | "ggx" = opts.shading === "ggx" ? "ggx" : "blinn-phong";
-  const shadowRes = opts.shadowRes === 512 ? 512 : 256;
+  // D212 (expert): default 512 — bias slope-scaled melebarkan celah
+  // bayangan kontak di slope tinggi saat res kecil (256@70° = 0.084
+  // unit); 256 tetap opt-in.
+  const shadowRes = opts.shadowRes === 256 ? 256 : 512;
   const aoSamples = opts.ao?.samples === 16 ? 16 : opts.ao?.samples === 12 ? 12 : 8;
   const aoIntensity = Math.min(1, Math.max(0, opts.ao?.intensity ?? 0.85));
 
@@ -525,7 +580,7 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
   const report: RasterReport = {
     camera: { mode: "auto", az: 0, el: 0, dist: 0, fovYDeg: 32, near: 0.01 },
     lights: [],
-    quality: { ssaa: samples, shading, shadowRes, aoSamples, aoIntensity, debug },
+    quality: { ssaa: samples, shading, shadowRes, aoSamples, aoIntensity, debug, transparentSkipped: 0 },
   };
   if (!Number.isFinite(minX)) {
     for (let i = 0; i < w * h; i++) {
@@ -538,9 +593,26 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
   const center: V3 = { x: (minX + maxX) / 2, y: (minY + maxY) / 2, z: (minZ + maxZ) / 2 };
   const radius = Math.max(maxX - minX, maxY - minY, maxZ - minZ) / 2 || 1;
 
+  // D212 (expert §C): partisi part — alpha < 1 (kaca dsb.) belum
+  // didukung CPU kernel → dilewati SELURUHNYA (pass warna + shadow;
+  // kaca tidak menggelapkan scene). Viewer GLB tetap menampilkan BLEND.
+  const visParts: number[] = [];
+  const castParts: PartResult[] = [];
+  let transparentSkipped = 0;
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i]!;
+    if ((p.mat.alpha ?? 1) < 1) {
+      transparentSkipped++;
+      continue;
+    }
+    castParts.push(p);
+    if (p.mat.shadowOnly !== true) visParts.push(i);
+  }
+  report.quality.transparentSkipped = transparentSkipped;
+
   const cam = buildCamera(opts, center, radius);
   const L = resolveLights(opts.lights ?? [], cam.camAz, cam.camEl);
-  const sm = buildShadowMap(parts, L, center, radius, shadowRes);
+  const sm = buildShadowMap(castParts, L, center, radius, shadowRes);
   report.camera = {
     mode: cam.explicit ? "explicit" : "auto",
     az: cam.camAz,
@@ -565,10 +637,6 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
   const meshes: (ShadingMesh | undefined)[] = parts.map(
     (p) => buildShadingMesh(p.positions, p.indices, 40),
   );
-  const visParts: number[] = [];
-  for (let i = 0; i < parts.length; i++) {
-    if (parts[i]?.mat.shadowOnly !== true) visParts.push(i);
-  }
 
   // pass 1: G-buffer — eyeZ + triRef (part/tri/bary asli).
   // D210: PERSPECTIVE-CORRECT — per vertex clip disimpan iz = 1/ez;
@@ -831,7 +899,7 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
 
       const refZ = eyeZ[i] ?? 1;
       const radiusPx = Math.min(64, Math.max(4, (radius * cam.f * (SH - 1)) / (2 * refZ)));
-      const ao = aoFactor(eyeZ, SW, SH, x, y, refZ, radiusPx, radius, aoSamples, aoIntensity);
+      const ao = aoFactor(eyeZ, SW, SH, x, y, refZ, radiusPx, radius, aoSamples, aoIntensity, cam, pos, n, aspect);
       const sh = shadowFactor(sm, pos, n, center, radius);
       if (debug === "ao") {
         lin[i * 3] = ao;

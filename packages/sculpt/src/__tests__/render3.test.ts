@@ -7,7 +7,7 @@
 //   * diagnostik (spec 13): tiap mode valid + deterministik + nilai kunci
 //   * GGX (spec 8.3): highlight mengecil saat roughness naik; tint metal
 //   * kualitas: shadowRes 512 (PCF 5x5), AO 12/16 sampel (spec 6.5/7.3)
-//   * report render terstruktur (spec 16.2) + RENDER_VERSION 3
+//   * report render terstruktur (spec 16.2) + RENDER_VERSION 3 (D210); D212 = bias slope + refAt AO + alpha skip + 512 default
 // Konstanta piksel dibekukan dari pengukuran (lihat TASKS D210).
 import { describe, expect, it } from "vitest";
 import { parseSculpt } from "../parse.js";
@@ -172,12 +172,21 @@ describe("D210 diagnostik (spec 13)", () => {
     expect(r.rgb[c] ?? 0).toBeGreaterThan(r.rgb[u] ?? 0);
   });
 
-  it("ao: sudut lebih gelap daripada pusat muka", async () => {
+  // D212 (expert §B): wajah datar TIDAK lagi gelap palsu — pusat muka
+  // dan pojok atas keduanya AO penuh (dulu pojok "teroklusi" oleh
+  // kedalaman pusatnya sendiri). Oklusi NYATA tetap ada di tepi siluet
+  // (muka samping cube lebih dekat kamera) → min < 252.
+  it("ao (D212): wajah datar penuh, oklusi nyata hanya di tepi", async () => {
     const ev = await partsOf(CUBE);
     const r = rasterizeScene(ev.renderParts, { ...ev.render, lights: ev.lights, debug: "ao" });
     const c = (36 * 96 + 48) * 3;
     const u = (12 * 96 + 12) * 3;
-    expect(r.rgb[c] ?? 0).toBeGreaterThan(r.rgb[u] ?? 0);
+    expect(r.rgb[c] ?? 0).toBe(255);
+    expect(r.rgb[u] ?? 0).toBe(255);
+    let min = 255;
+    for (let i = 0; i < r.rgb.length; i += 3) min = Math.min(min, r.rgb[i] ?? 255);
+    expect(min).toBeLessThan(252);
+    expect(min).toBeGreaterThanOrEqual(230);
   });
 
   it("wireframe: ada garis terang dan interior gelap", async () => {
@@ -261,14 +270,16 @@ render w=200 h=150 bg=#f4f6f8
 `;
 
 describe("D210 kualitas render (spec 6.5/7.3)", () => {
+  // D212: default 512 — uji beda via eksplisit 256 vs 512.
   it("shadowRes 512 (PCF 5x5): valid, beda dari 256, deterministik", async () => {
     const ev = await partsOf(FLOOR_BOX);
     const base = { ...ev.render, lights: ev.lights };
-    const a = rasterizeScene(ev.renderParts, base);
+    const a = rasterizeScene(ev.renderParts, { ...base, shadowRes: 256 });
     const b = rasterizeScene(ev.renderParts, { ...base, shadowRes: 512 });
     const b2 = rasterizeScene(ev.renderParts, { ...base, shadowRes: 512 });
     expect(Array.from(b.rgb)).toEqual(Array.from(b2.rgb));
     expect(Array.from(a.rgb)).not.toEqual(Array.from(b.rgb));
+    expect(a.report.quality.shadowRes).toBe(256);
     expect(b.report.quality.shadowRes).toBe(512);
   });
 
@@ -305,7 +316,8 @@ describe("D210 report render (spec 16.2)", () => {
     expect(r.report.camera.near).toBeGreaterThan(0);
     expect(r.report.quality.ssaa).toBe(1);
     expect(r.report.quality.shading).toBe("blinn-phong");
-    expect(r.report.quality.shadowRes).toBe(256);
+    expect(r.report.quality.shadowRes).toBe(512);
+    expect(r.report.quality.transparentSkipped).toBe(0);
     expect(r.report.quality.aoSamples).toBe(8);
     expect(r.report.quality.aoIntensity).toBeCloseTo(0.85, 5);
     expect(r.report.quality.debug).toBeNull();
@@ -355,7 +367,7 @@ describe("D210 report render (spec 16.2)", () => {
 });
 
 describe("D210 versi kernel", () => {
-  it("RENDER_VERSION = 3 (perspektif-koreksi, pusat piksel, top-left, GGX)", () => {
-    expect(RENDER_VERSION).toBe(3);
+  it("RENDER_VERSION = 4 (D212: slope bias, AO acuan bidang, alpha skip, 512)", () => {
+    expect(RENDER_VERSION).toBe(4);
   });
 });

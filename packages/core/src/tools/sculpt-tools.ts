@@ -218,7 +218,7 @@ registry.register({
   registry.register({
     name: "asset3d_render",
     description:
-      "Render ulang PNG studio dari file .sculpt yang ada (ubah kamera/format tanpa mengubah geometri): az (azimuth derajat), el (elevasi derajat), w/h (64..4096), bg (#rrggbb), clay (true = netral abu tanpa warna, untuk menilai bentuk), views (daftar sudut dipisah koma: front/back/left/right/top/iso — menulis satu PNG per sudut, D206 multi-angle satu perintah). debug (normal/depth/shadow/ao/albedo/direct/ambient/wireframe — visualisasi satu subsystem untuk diagnosis artefak, D210), shading (blinn-phong default | ggx microfacet, D210), shadowRes (256 default | 512 utk PCF 5x5), aoSamples (8 default | 12 | 16), profile (auto/iso/closeup/interior — strategi kamera dari fakta adegan, D210; az/el eksplisit tetap menang). Menulis ulang .png (dan .glb — deterministik, byte identik bila source tak berubah). probe=true (D209): PNG ke _probes/ sementara (tersembunyi + auto-bersih) untuk iterasi review. Pakai untuk iterasi angle/thumbnail/review multi-sudut.",
+      "Render ulang PNG studio dari file .sculpt yang ada (ubah kamera/format tanpa mengubah geometri): az (azimuth derajat), el (elevasi derajat), w/h (64..4096), bg (#rrggbb), clay (true = netral abu tanpa warna, untuk menilai bentuk), views (daftar sudut dipisah koma: front/back/left/right/top/iso — menulis satu PNG per sudut, D206 multi-angle satu perintah). debug (normal/depth/shadow/ao/albedo/direct/ambient/wireframe — visualisasi satu subsystem untuk diagnosis artefak, D210), shading (blinn-phong default | ggx microfacet, D210), shadowRes (512 default D212 | 256 opt-in utk render cepat), aoSamples (8 default | 12 | 16), profile (auto/iso/closeup/interior — strategi kamera dari fakta adegan, D210; az/el eksplisit tetap menang). Menulis ulang .png (dan .glb — deterministik, byte identik bila source tak berubah). probe=true (D209): PNG ke _probes/ sementara (tersembunyi + auto-bersih) untuk iterasi review. Pakai untuk iterasi angle/thumbnail/review multi-sudut.",
     parameters: z.object({
       path: z.string().min(1).describe("path relatif workspace file .sculpt"),
       az: z.number().min(-360).max(360).optional().describe("azimuth kamera (derajat)"),
@@ -234,7 +234,7 @@ registry.register({
         ,
       shading: z.enum(["blinn-phong", "ggx"]).optional().describe("model shading: blinn-phong (default, look studio) atau ggx (microfacet, roughness-aware)")
         ,
-      shadowRes: z.union([z.literal(256), z.literal(512)]).optional().describe("resolusi shadow map: 256 (PCF 3x3) atau 512 (PCF 5x5)")
+      shadowRes: z.union([z.literal(256), z.literal(512)]).optional().describe("resolusi shadow map: 512 default (PCF 5x5, D212) atau 256 (PCF 3x3, cepat)")
         ,
       aoSamples: z.union([z.literal(8), z.literal(12), z.literal(16)]).optional().describe("jumlah sampel SSAO: 8/12/16 (pola tetap)")
         ,

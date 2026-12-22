@@ -155,7 +155,7 @@ explicit az/el wins over profiles). Iterate camera angles with
 
 **Render upgrades (D210)**: `asset3d_render` also takes `shading=ggx`
 (microfacet specular, roughness-aware; blinn-phong stays default),
-`shadowRes=512` (softer contact shadows), `aoSamples=8|12|16`, and
+`shadowRes=256` (faster; default is 512, D212), `aoSamples=8|12|16`, and
 `debug=<mode>` diagnostics (albedo / normal / depth / shadow / ao /
 direct / ambient / wireframe) that visualize one subsystem at a time.
 Use debug modes to answer which subsystem causes an artifact before

@@ -120,9 +120,11 @@ export interface LightDef {
  *  1 = D173-D205 (Blinn-Phong, tanpa bayangan, gamma 2.2 pow);
  *  2 = D206 (crease normals, bayangan key PCF, AO screen-space,
  *  supersampling opsional, soft-clip linear, sRGB encode deterministik,
- *  near-plane clip, clay, world-space light, part shadowonly).
+ *  near-plane clip, clay, world-space light, part shadowonly);
+ *  4 = D212 (bias shadow slope-scaled, SSAO acuan bidang, part alpha
+ *  < 1 dilewati, default shadowRes 512 — konsultasi expert).
  *  Naik saat gambar acuan berubah supaya perbandingan eval tetap adil. */
-export const RENDER_VERSION = 3;
+export const RENDER_VERSION = 4;
 
 /** D210: profil strategi kamera (spec 11/16.2) — dihitung dari fakta
  *  adegan oleh strategy.ts; kernel tetap menerima az/el/gap/fovYDeg
@@ -181,8 +183,9 @@ export interface RenderOpts {
    *  height-correlated + Schlick; roughness floor 0.05; diffuse turun
    *  saat metal naik). Keduanya memakai intensitas cahaya yang sama. */
   shading?: "blinn-phong" | "ggx";
-  /** D210: resolusi shadow map (spec 6.5) — 256 default (PCF 3x3)
-   *  atau 512 utk quality tinggi (PCF 5x5). */
+  /** D210: resolusi shadow map (spec 6.5). D212 (expert): 512 default
+   *  (PCF 5x5 — bias slope-scaled butuh res tinggi agar celah kontak
+   *  bayangan tidak melebar); 256 opt-in (PCF 3x3). */
   shadowRes?: 256 | 512;
   /** D210: pengaturan SSAO (spec 7.3) — samples 8 (default) | 12 | 16
    *  (pola tetap deterministik), intensity 0..1 (default 0.85). */

@@ -14,8 +14,9 @@ the D210 audit found legacy correctness bugs that earlier reviews missed.
 | 1 | D173 to D205 | Blinn-Phong, no shadows, gamma 2.2 power |
 | 2 | D206 | crease normals, key-light shadow map + PCF, SSAO, SSAA option, linear soft-clip, sRGB encode, near-plane clip, clay, world lights, shadowonly parts |
 | 3 | D210 | perspective-correct interpolation, pixel-center sampling, top-left fill convention, fixed backface-cull direction and two crease-cluster index bugs, optional GGX, diagnostic modes, shadowRes 256/512, AO 8/12/16, structured render report, camera strategy profiles |
+| 4 | D212 | expert consult applied: slope-scaled shadow bias (acne gone to 60 deg, residual only 70+), SSAO plane reference (flat floors no longer darken falsely), alpha < 1 parts skipped (color and shadow passes), shadowRes default 512 |
 
-`RENDER_VERSION = 3` is reported in scene facts. Any byte change to
+`RENDER_VERSION = 4` is reported in scene facts. Any byte change to
 the image bumps this number so agents can tell that an older reference
 image is no longer the ground truth.
 
@@ -35,7 +36,7 @@ evaluation image for agents) and in the browser (the user-facing
 - **Small scenes.** 2 to 20 primitive solids, a few thousand triangles.
   Software rendering costs milliseconds and is completely predictable.
 
-## 2. Pipeline overview (v3)
+## 2. Pipeline overview (v3, D212 quality pass)
 
 ```
 .sculpt source
@@ -173,7 +174,16 @@ and metallic highlights are tinted by albedo.
 
 Shadow factor (key light only) multiplies the key term. Shadow lookup:
 position plus a normal offset (radius * 0.004), containing texel via
-floor, PCF taps clamped at the map border, bias 0.0022.
+floor, PCF taps clamped at the map border. Bias is slope-scaled
+(D212, expert consult): `texel * (0.5 + (pcf+0.5)*slope) / (2*depthR)`
+with `slope = tan(acos(NdotL))` clamped to 2 and texel = world size
+of one shadow-map texel. The old constant 0.0022 left self-shadow
+acne on surfaces lit at grazing angles; with the slope bias a bare
+plane stays 100% lit up to a 60 degree normal-light angle and mostly
+lit at 70+ (validated in render4.test.ts). Tradeoff: the minimum gap
+between a blocker and the receiver for a full contact shadow grows
+on steep slopes (0.084 units at 256/70 deg), which is why the
+default resolution is now 512.
 
 ## 6. Ambient occlusion
 
@@ -181,9 +191,18 @@ Screen-space AO from the eyeZ buffer: fixed deterministic sample
 patterns (8 by default, 12 or 16 opt-in; the extra samples are 22.5
 degree offsets with exact double constants, no runtime trig), sample
 radius scaled per pixel by 1/z, occlusion counted when a sample is
-meaningfully closer than the reference pixel and within a
-scene-relative range. Intensity 0..1 (default 0.85) scales darkening;
-ambient only (diffuse and specular unaffected).
+meaningfully closer than the reference and within a scene-relative
+range. Intensity 0..1 (default 0.85) scales darkening; ambient only
+(diffuse and specular unaffected).
+
+D212 (expert consult) fixes the reference: each sample is compared
+against the depth of the pixel's tangent plane (the view ray through
+the sample pixel intersected with the plane through the shaded point,
+normal n), not the depth of the center pixel. Flat floors under a
+tilted camera no longer darken themselves (a bare floor used to read
+AO 0.68 with no occluders at all; now exactly 1.0). Real corner
+occlusion is preserved: samples that hit geometry closer than the
+tangent plane still count.
 
 ## 7. Color pipeline
 
@@ -287,7 +306,14 @@ deliberate deliverables.
   triangulation byte-invariance, all eight debug modes (validity,
   determinism, key values), GGX (roughness concentration, metal tint,
   determinism), shadowRes 512 and AO 16 differences, render report
-  contents, RENDER_VERSION 3.
+  contents, RENDER_VERSION 4.
+- `render4.test.ts` (D212, expert consult on the real code): flat
+  floor AO exactly 1.0 under a 33 degree camera; bare planes 100%
+  lit at 45/60/70 degree light angles at both resolutions (shadow
+  acne regression); contact shadow of a touching box still fully
+  dark at 512 and 256; alpha < 1 parts skipped (albedo equal to the
+  scene without them, no shadow contribution, transparentSkipped
+  in the report, determinism).
 - `dmath.test.ts` (D210): error bounds against Math references plus
   soft-clip properties (identity, C1 continuity, monotonicity,
   saturation) and sRGB piecewise values.
@@ -298,7 +324,15 @@ deliberate deliverables.
 
 - One shadowed light (key). Fill and rim are unshadowed.
 - SSAO is screen-space: it cannot see behind occluders and can miss
-  thin contacts at low sample counts.
+  thin contacts at low sample counts. (The false floor darkening is
+  fixed in v4; what remains is inherent to screen-space.)
+- Transparency is not rendered: parts with alpha < 1 are skipped
+  entirely (color and shadow) and counted in the report. The GLB
+  viewer still shows them as blended. Real refraction/frosted glass
+  is out of scope for the CPU kernel.
+- Shadow acne is gone up to 60 degrees and mostly gone at 70+, but
+  the slope-scaled bias widens the contact-shadow gap on steep
+  slopes (see section 5).
 - Soft-clip is a linear rational curve, not a filmic tone map. This
   is deliberate (judgeable colors) but clips differently than the
   viewer's ACES.
@@ -306,9 +340,9 @@ deliberate deliverables.
   three.js preview under ambient-only regions.
 - SSAA is 2x only and linearly averaged.
 - No texture baking path. Baking color+light into GLB textures
-  (spec phase 6) is deferred pending the expert consultation that
-  already informed phases 0-5; it likely depends on the shadow and
-  AO answers being settled first.
+  (phase 6) is the next step: the expert consultation is in (it
+  produced the v4 fixes above), and baking can build on the now
+  settled shadow bias and AO reference.
 - Camera strategy is minimal: it picks framing parameters, not focal
   targets or per-part camera rigs.
 - Rig-mode export renders geometry only (rig helpers are viewer
@@ -322,18 +356,20 @@ deliberate deliverables.
 1. **GGX as default?** Blinn-Phong stays the default for continuity
    of the studio look. Should GGX become the default once materials
    start specifying roughness deliberately, or stay opt-in?
-2. **Shadow map budget.** 256 with 3x3 PCF vs 512 with 5x5: contact
-   shadows soften visibly. Is a variance-based or exponential map
-   worth the complexity at our scene sizes?
-3. **AO quality.** Fixed-pattern SSAO at 8/12/16 samples: is a
-   horizon-based or bilateral-filtered variant meaningfully better
-   for 2-20 solid scenes?
-4. **Baking.** If GLB exports need baked light (unlit materials for
-   mobile AR), can this kernel's direct+AO output serve as a bake
-   source, or does baking require the deferred IBL decision first?
-5. **Preview parity.** The viewer approximates the kernel (ACES +
-   weak IBL) while the kernel is the reference. Keep this split, or
-   unify on the kernel's shading model in the viewer?
+2. ~~Shadow map budget.~~ ANSWERED (D212 consult): 512 with 5x5 PCF
+   is the default; 256 remains an opt-in for fast iteration.
+3. ~~AO quality.~~ PARTIALLY ANSWERED (D212 consult): the plane
+   reference removed the false darkening. Whether a horizon-based or
+   bilateral-filtered variant is worth it at our scene sizes is
+   still open.
+4. **Baking.** The consultation confirms GLB + WebGL as the source
+   of truth and baking at build time. Next step: bake direct + AO
+   into GLB textures for unlit/mobile-AR consumption (phase 6).
+5. **Preview parity.** The expert suggests capturing user-facing PNG
+   from the same renderer (GL canvas, or headless Chromium with
+   SwiftShader) instead of maintaining two engines. The CPU kernel
+   stays as the deterministic agent-evaluation image; whether user
+   exports should move to GL capture is an open product decision.
 
 ## 16. Module map
 
