@@ -1,7 +1,7 @@
 ---
 name: sculpt-studio
 description: "Build 3D assets with the in-process Sculpt Studio kernel: write .sculpt DSL, evaluate to .glb + .png render + geometry facts. Stylized static assets for web, game and video projects (robots, mascots, props, product mockups). Y-up meters, bottom-anchored primitives, deterministic zero-GPU rendering."
-version: 1.4.0
+version: 1.5.0
 author: Yuika Team
 license: MIT
 metadata:
@@ -131,6 +131,10 @@ a comment. Indentation is free.
 | `torus(R, r, seg, tseg)` | ring lying flat around y; r < R |
 | `revolve(pts, deg, seg)` | profile `[[x, y], ...]`, x >= 0, revolved around y |
 | `extrude(pts, h, twist)` | footprint `[[x, z], ...]`, swept up h |
+| `roundedBox(w, h, d, r, seg)` | D216: box with rounded edges/corners (hull of corner spheres); r=0 is a plain box; pillows, mattresses, furniture bodies |
+| `lathe(pts, deg, seg)` | D216: alias of `revolve` (familiar name); pots, lamp shades, glasses |
+| `tube(pts, r, seg, cap)` | D216: round tube along a 2D path `[[x, y], ...]` in the XY plane (orient with `.rot()`); sphere joints close the bends (cap=round default, cap=flat) - curtains, cables, folds |
+| `sheet(w, d, t, nx=, nz=, amp=, freq=, seed=)` | D216: thin subdivided grid with a deterministic wave field (procedural cloth default, not a physics solver); amp=0 is flat; with amp>0 place it with `.move()` (may dip below y=0) |
 
 **Postfix ops** (chain with `.`, applied in order):
 
@@ -148,7 +152,24 @@ emissive=#rrggbb alpha=0..1 name="steel"`, `pivot x y z` (rotation
 origin, future animation), `parent otherPart`. The `bevel` statement
 (D197) rounds silhouette edges: `bevel 0.02` (one per part, applied
 after booleans; chamfers axis-aligned box/cyl edges; one width for
-all edges).
+all edges). The `blend` statement (D218) melts boolean seams like
+clay: `blend 0.05` after booleans (one per part; needs 2+ terms;
+seam-weighted smoothing, honest approximation of smin - see Honest
+limits).
+
+**Material presets** (D217): start from a readable material instead
+of hand-tuned numbers - `mat fabric color=#8a7c6a` (bareword first)
+or `mat preset=wood`. Explicit values always win over the preset:
+fabric (rough 0.92), concrete (0.85), wood (0.7), metal (metal=1,
+rough=0.35), glass (alpha=0.35, rough=0.1 - skipped by the PNG
+kernel like all alpha<1), matte_plastic (0.8).
+
+**Keyframe tracks** (D219): after the parts, animate a part with
+absolute keys - `anim spin part=lamp prop=rot` header plus indented
+`key 0.0 (0, 0, 0)` / `key 2.0 (0, 360, 0)` lines (rot = Euler XYZ
+degrees; pos/scale = meters/factors; ease=linear|step per track).
+Exported as glTF animations; the web viewer autoplays them looping.
+The PNG render stays at rest pose (documented limit).
 
 **Lighting** (D182): override the studio defaults with `light` lines,
  one per slot, before or between parts:
@@ -339,16 +360,21 @@ Refine loops report durationMs per iteration. Use these numbers
 to diagnose slow scenes; do not fabricate timing.
 ## Honest limits (v1)
 
-- No rigging/skeletal animation yet (pivots + hierarchy are the
-  foundation; keyframes are future work).
+- Keyframe tracks (D219) are rigid node animation only (rot/pos/scale
+  on whole parts); no skeletal skinning or morph targets. The PNG
+  kernel renders the rest pose - animation lives in the GLB and the
+  web viewer.
 - No texture images yet; materials are PBR factors (flat color plus
   metal/rough). Planar UVs are generated automatically (D195) and
   inspectable in the web viewer; texture maps are future work.
   Stylized low-poly look is the sweet spot.
 - Bevels are chamfers on axis-aligned box/cyl terms only (D197, one
-  per part, after booleans); round profiles and smooth organic
-  blends (smin-style) do not exist. Approximate soft forms with
-  sphere/revolve masses plus cuts.
+  per part, after booleans). `roundedBox` (D216) covers round
+  furniture bodies. `blend` (D218) is seam smoothing, not a true
+  signed-distance smooth union: it melts vertices near boolean seams
+  (clay-like, topology unchanged) and extreme radii just shrink
+  detail. For hero organic silhouettes, still prefer masses that
+  already read well.
 - Lighting is authorable via `light` lines (key/fill/rim/ambient;
   D206 adds `space=world` to lock a direction in world space for
   window/sun light) but NOT exported into the .glb scene graph

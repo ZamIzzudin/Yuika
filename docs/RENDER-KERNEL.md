@@ -347,6 +347,14 @@ deliberate deliverables.
   unwrap leaves seams at 45 degree zone borders on smooth surfaces.
   Baked GLB is rest-pose static (no rig, no pose) and is a separate
   artifact from the editable canonical GLB.
+- Keyframe tracks (D219) animate node TRS only (rigid parts, rot as
+  Euler XYZ degrees in the DSL, quaternion in glTF; linear/step).
+  The kernel PNG does not evaluate animation - ground truth renders
+  stay at rest pose. No skeletal skinning or morph targets. Texture
+  slots (map/normal/roughMap/uvScale) stay deferred until the kernel
+  can sample textures. `blend` (D218) is seam-weighted Laplacian
+  smoothing, not a signed-distance smooth union - documented as an
+  approximation.
 - Camera strategy is minimal: it picks framing parameters, not focal
   targets or per-part camera rigs.
 - Rig-mode export renders geometry only (rig helpers are viewer
@@ -387,6 +395,7 @@ deliberate deliverables.
 | `packages/sculpt/src/raster.ts` | pure rasterizer: passes 0-2, color pipeline, report |
 | `packages/sculpt/src/bake.ts` | D214: deterministic stylized bake (raycast AO, box unwrap, texel lighting) |
 | `packages/sculpt/src/bake-glb.ts` | D215: baked GLB writer (KHR_materials_unlit + atlas texture) |
+| glb.ts (writeGlb 5th param) | D219: glTF animations (channels/samplers, Euler-to-quaternion) |
 | `packages/sculpt/src/dmath.ts` | deterministic math (trig, roots, gamma powers) |
 | `packages/sculpt/src/strategy.ts` | camera profiles from scene facts (D210) |
 | `packages/sculpt/src/render.ts` | Node wrapper: raster + PNG encode + report |

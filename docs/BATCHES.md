@@ -2090,3 +2090,50 @@ now mandatory. All 65 bundled skills gained a when_to_use context
 line and bilingual (English plus Indonesian) trigger tags, and the
 prompt skill index shows the use-when line. Real-index tests lock
 the matcher behavior.
+
+### Batch D212 - kernel v4 from expert consult (2026-12-27)
+
+Expert review applied to the render kernel (version 4):
+slope-scaled shadow bias (shadow acne gone up to 60 degrees,
+mostly gone at 70+), plane-reference SSAO (a flat floor now reads
+AO 255, the false darkening is fixed), alpha < 1 parts skipped
+entirely in color and shadow passes (counted in the report),
+shadowRes default raised to 512 with 5x5 PCF. Fourteen new golden
+tests (render4.test) lock flat-floor AO, acne angles, contact
+shadow, alpha skip and determinism; render3 re-baselined.
+
+### Batch D213 - sculpt-studio craft rules (2026-12-27)
+
+The skill guide consultation lands as SKILL.md 1.3.0: complexity
+triage (Tier 1 hard static / Tier 2 parametric soft / Tier 3
+organic hero with budget guard), anti-primitive-soup anatomy rules
+(contact epsilon 0.002 m, bevel radii 0.008-0.025 furniture),
+material recipes as a PBR family table, a 5-second self-check,
+and stale claims removed (bevels exist since D197, kernel is v4).
+
+### Batch D214/D215 - phase 6 baking (2026-12-27)
+
+The baking phase of the render kernel spec: bakeScene computes a
+deterministic stylized bake (geometric raycast AO at vertices plus
+area-proportional interior samples, box unwrap into a 3x2 region
+atlas, per-texel lighting with the exact kernel formula, dilation
+padding, FNV-1a invalidation hashes per spec 12.3). writeBakedGlb
+packs it as a KHR_materials_unlit glTF with one embedded atlas
+texture and CLAMP_TO_EDGE samplers. The asset3d_bake tool bakes an
+existing .sculpt file to <stem>-baked.glb with a full report
+(contributions, invalidation, coverage, timing). Honest limits:
+no specular (view-dependent), transparent parts skipped, rest-pose
+static, derived artifact separate from the canonical GLB.
+
+### Batch D216-D219 - enhancement arc from the consultations (2026-12-27)
+
+The remaining enhancement items from the skill guide and expert
+docs: parametric operators (roundedBox via corner-sphere hull,
+lathe alias, tube on 2D paths with sphere joints, sheet with a
+deterministic wave field whose column-preserving volume is the
+test oracle), material presets (fabric/concrete/wood/metal/glass/
+matte_plastic with explicit-over-preset precedence), smin-style
+blend (seam-weighted Jacobi Laplacian over boolean seams, honest
+mesh-space approximation), and keyframe tracks (anim/key DSL,
+glTF animations with Euler-to-quaternion, viewer autoplay, kernel
+PNG stays at rest pose). `anim` leaves the reserved words.

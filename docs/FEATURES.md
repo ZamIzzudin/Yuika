@@ -28,12 +28,12 @@
 | F4 Persona training & QA | 100% | CLOSED 2026-11-14: blind test dihapus (konsep), Forge v2 + share jadi penutup |
 | F5 Publish prep (GERBANG) | 60% | 9/15 gerbang; sisa: PUB-2 lisensi, smoke rutin, sandbox run staging, 10 user, mobile push, analytics, feedback, sec-review |
 | F6 Diagram Maker (visual workspace) | 70% | v2 core selesai (D174); sisa roadmap: sankey/network/geo/cohort, export SVG/PDF, interaksi hover/drill |
-| F7 Sculpt Studio (3D assets) | 93% | v1 + pipeline reference-to-3D END-TO-END (D184-D196) + diagnostik topologi/quality gate + klasifikasi C0-C4 + jalur cepat + placement permukaan + peran warna + validasi siluet camera-matched + cache rekonstruksi + benchmark agregat + library resep C0/C1 lengkap (11) + loop reparasi terarah otomatis + UV planar TEXCOORD_0 + joint graph metadata + chamfer bevel terbatas + pose statis T(P)·R·T(-P) variant hemat-space (BIN identik; TIER 2 lengkap); sisa: comparison foto nyata, fase 2 tekstur prosedural |
+| F7 Sculpt Studio (3D assets) | 99% | v1 + pipeline reference-to-3D (D184-D196) + kernel v2-v4 (D206-D212: dmath, shadow, SSAO, GGX, camera strategy, slope bias, plane-reference AO, alpha skip) + craft rules Angelo (D213) + BAKING fase 6 (D214/D215: bake stylized deterministik + GLB unlit + tool asset3d_bake) + operator parametrik (D216: roundedBox/lathe/tube/sheet) + preset material (D217) + blend organik smin-style (D218) + keyframe tracks glTF (D219); sisa: comparison foto nyata, tekstur prosedural |
 
 ```
 F1 [##########] 100%  F2 [##########] 100%  F3 [##########] 100%
 F4 [##########] 100%  F5 [######····] 60%  F6 [#######···] 70%
-F7 [##########] 96%
+F7 [##########] 99%
 ```
 
 Urutan eksekusi yang disarankan: **F1 → F2 → F4 → F5** (F3 selesai D86).
@@ -450,7 +450,7 @@ Sisa (roadmap, prioritas rendah sampai ada permintaan):
       skill).
 
 
-## F7 · Sculpt Studio (3D assets) — 96%
+## F7 · Sculpt Studio (3D assets) — 99%
 
 Aset 3D stylized statis untuk project web/game/video, ditulis
 persona lewat DSL dan dihasilkan in-process (deterministik,
@@ -528,9 +528,49 @@ Sisa (tangga lengkap di PLAN-DIAGRAM-3D):
       ke ukuran model; klik-seleksi + marquee tetap hidup; modul
       drone.ts (viewer.ts tetap < 800 baris). Export/attach view
       tetap render angle kamera manapun (D204: real render).
-- [ ] Lapis 2 rig ladder: keyframe anim function-of-t → glTF
-      animation (feeder Nolan).
+- [x] **D219**: keyframe anim - statement `anim`/`key` (track + key
+      ABSOLUT, rot Euler XYZ derajat/pos/scale, ease linear|step),
+      ekspor glTF animations (SCALAR times + VEC4 quaternion/VEC3,
+      channel per part node; tanpa anim = byte lama identik), facts
+      ringkas, viewer autoplay LoopRepeat, kernel PNG rest pose
+      (batas terdokumentasi). `anim` keluar dari reserved words.
 - [ ] Lapis 2 texture: projection UV + tekstur prosedural canvas.
+- [x] **D212**: kernel v4 (konsultasi expert) - slope-scaled shadow
+      bias (acne hilang sampai 60+ derajat), SSAO acuan bidang
+      (lantai datar AO=255), part alpha<1 di-skip (warna+shadow),
+      shadowRes default 512, RENDER_VERSION 4, 14 test golden baru
+      (render4.test: flat-floor AO, acne 45/60/70, contact shadow,
+      alpha skip, determinisme).
+- [x] **D213**: craft rules Angelo (SKILL 1.3.0) - complexity
+      triage Tier 1-3 (hard static/parametric/organic hero),
+      anti-primitive-soup (epsilon 0.002, bevel radius 0.008-
+      0.025), tabel material PBR family, self-check 5 detik,
+      klaim basi dihapus (bevel kini ada, kernel v4).
+- [x] **D214/D215**: BAKING fase 6 (spec P2) - bakeScene
+      deterministik (AO raycast geometrik per sampel + interior
+      proporsional luas, box unwrap 3x2 region atlas, texel
+      lighting formula kernel persis, dilasi padding, invalidation
+      hash FNV-1a per spec 12.3) + writeBakedGlb (KHR_materials_
+      unlit, atlas PNG ter-embed, sampler CLAMP anti-bleed,
+      byte-deterministik) + tool `asset3d_bake` (baca .sculpt →
+      tulis <stem>-baked.glb + report kontribusi/invalidation/
+      timing; artefak derivatif terpisah dari GLB kanonik per
+      spec 12.4). Tanpa spekular (view-dependent, jujur).
+- [x] **D216**: operator parametrik Tier 2 - roundedBox (hull 8
+      bola sudut, r=0 = cube), lathe (alias revolve), tube
+      (path 2D XY + sambungan bola, cap round/flat), sheet
+      (grid tipis + gelombang dsin/dcos deterministik; volume
+      w·d·t terpelihara persis di bawah wave = oracle).
+- [x] **D217**: preset material - mat fabric/concrete/wood/metal/
+      glass/matte_plastic (bareword pertama atau preset=);
+      override eksplisit menang; glass alpha 0.35; GLB material
+      name fallback preset; parseBareArgs izinkan 1 bareword
+      sebelum named.
+- [x] **D218**: blend organik smin-style - statement `blend r`
+      (setelah boolean; 2 pass Jacobi Laplacian berbobot seam =
+      dua jarak permukaan terkecil; melting konveks/isian cekung
+      seperti tanah liat; deterministik; round-trip Mesh manifold
+      dengan fallback warning).
 - [x] D182: lighting authoring - slot `light` (key/fill/rim/ambient,
       field opsional, default kamera-relatif; backward-compat byte
       PNG) mempengaruhi render kernel + viewer; facts row Lights.
