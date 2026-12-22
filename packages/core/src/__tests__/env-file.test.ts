@@ -84,3 +84,29 @@ describe("D198: loadEnvOverride + persist di subdirektori baru", () => {
     expect(kv).toEqual([["A", "1"], ["B", "two"]]);
   });
 });
+
+describe('compose contract: YUI_ENV_PERSIST_FILE (regresi D198-traefik)', () => {
+  // Bug nyata: stack Dokploy user memakai docker-compose.traefik.yml dan
+  // file itu TERLEWAT saat D198 — kredensial vision dari modal Settings
+  // ditulis ke layer container dan hilang tiap rebuild. Kontrak: SETIAP
+  // compose yang mem-mount yui-data WAJIB mengarah persist file ke /data.
+  const files = [
+    'docker-compose.yml',
+    'docker-compose.traefik.yml',
+    'docker-compose.prod.yml',
+    'deploy/docker-compose.ghcr.yml',
+    'deploy/docker-compose.with-portal.yml',
+  ];
+  it('setiap compose api dengan volume yui-data punya YUI_ENV_PERSIST_FILE=/data/provider.env', () => {
+    const root = path.resolve(__dirname, '../../../../');
+    for (const f of files) {
+      const p = path.join(root, f);
+      if (!fs.existsSync(p)) continue;
+      const y = fs.readFileSync(p, 'utf-8');
+      if (!y.includes('yui-data:/data')) continue; // compose tanpa /data: skip
+      expect(y, f + " ada volume yui-data tapi YUI_ENV_PERSIST_FILE hilang").toContain(
+        'YUI_ENV_PERSIST_FILE: /data/provider.env',
+      );
+    }
+  });
+});

@@ -49,6 +49,9 @@ services:
       YUI_DB_PATH: /data/yui.db
       YUI_WORKSPACE_DIR: /data/workspace
       YUI_AUTH_DB: /data/auth.db
+      # D198 fix: persist UI Settings writes to the yui-data volume,
+      # not the container layer (vision/provider creds survive rebuilds).
+      YUI_ENV_PERSIST_FILE: /data/provider.env
       YUI_LOG_PRETTY: "0"
       # Public instance: every route requires a token from the very first
       # boot; first sign-in still works (auth routes are exempt).
