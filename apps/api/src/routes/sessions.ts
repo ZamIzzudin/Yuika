@@ -100,6 +100,38 @@ export function registerSessionRoutes(app: FastifyInstance, getRt: () => YuiRunt
         ...(q.before ? { beforeId: Number(q.before) } : {}),
         ...(q.limit ? { limit: Number(q.limit) } : {}),
       });
+      // D226: marker sintetis state live di ekor jendela. Hydration UI hanya
+      // melihat jendela ekor (kartu aksi + pesan), bukan log penuh: bila
+      // transisi persona.state terakhir sudah tergeser keluar jendela oleh
+      // delta streaming fase panjang, sesi yang dibuka ulang tampil pill
+      // "Waiting" walau turn masih jalan di server. Marker id = id ekor
+      // jendela (cursor client tidak melompat; event hidup berikutnya
+      // tetap dikirim SSE, dedupe client aman). turn.started ikut disintesis
+      // supaya busy/composer konsisten dengan kenyataan.
+      const live = getRt().livePersonaState(id);
+      if (
+        live !== null &&
+        w.events.length > 0 &&
+        (live.state === "thinking" || live.state === "working" || live.state === "awaiting_input")
+      ) {
+        const tailId = w.events.reduce((m, e) => Math.max(m, e.id), 0);
+        const tail = w.events[w.events.length - 1]!;
+        w.events.push({
+          id: tailId,
+          ts: tail.ts,
+          sessionId: id,
+          type: "turn.started",
+          turnId: "live-" + tailId,
+        });
+        w.events.push({
+          id: tailId,
+          ts: tail.ts,
+          sessionId: id,
+          type: "persona.state",
+          personaId: live.personaId,
+          state: live.state,
+        });
+      }
       return { events: w.events, hasMore: w.hasMore };
     }
     const since = Number(q.since ?? 0);

@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { PersonaInfo, type DeleteProjectResult, type McpServerStatus, type PersonaGrowth, type PersonaShapeOverride, type RosterEntry as RosterEntryIn, type TaskItem, type UpdateBudgetRequest, type UsageFilter, type YuiEvent } from "@yuika/contracts";
+import { PersonaInfo, type DeleteProjectResult, type McpServerStatus, type PersonaGrowth, type PersonaState, type PersonaShapeOverride, type RosterEntry as RosterEntryIn, type TaskItem, type UpdateBudgetRequest, type UsageFilter, type YuiEvent } from "@yuika/contracts";
 import { createSessionStore, type ISessionStore } from "./session/store.js";
 import { moduleLogger } from "./logger.js";
 import { executePendingWipe } from "./reset.js";
@@ -526,6 +526,17 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
   const loopCache = new Map<string, AgentLoop>();
  /** satu turn aktif per sesi, AbortController untuk Stop (HTTP + loop checks). */
   const turnAborts = new Map<string, AbortController>();
+ /** D226: state persona live per sesi (in-memory). Sumber = bus: SEMUA
+   *  emitter (loop, heal, delegation runner) append persona.state ke store
+   *  lalu publish ke EventBus, jadi langganan bus di sini melihat setiap
+   *  transisi. Dipakai route /events untuk marker sintetis: UI hydrate dari
+   *  jendela ekor, bukan log penuh — bila persona.state terakhir sudah
+   *  tergeser keluar jendela (fase streaming panjang), sesi yang dibuka
+   *  ulang menampilkan pill "Waiting" padahal turn masih jalan. */
+  const liveStates = new Map<string, { personaId: string; state: PersonaState }>();
+  EventBus.subscribeAll((e) => {
+    if (e.type === "persona.state") liveStates.set(e.sessionId, { personaId: e.personaId, state: e.state });
+  });
  /** kontrol anak delegasi aktif (cancel/steer dari UI parent).
    *  Key = childSessionId; unregister otomatis oleh runner (finally). */
   const childControls = new Map<
@@ -772,6 +783,9 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
       EventBus.publish(sessionId, e);
     },
     getEvents: (sessionId: string, since = 0): YuiEvent[] => store.getEvents(sessionId, since),
+    // D226: state persona live (null = belum ada transisi / setelah restart).
+    livePersonaState: (sessionId: string): { personaId: string; state: PersonaState } | null =>
+      liveStates.get(sessionId) ?? null,
     // D123: jendela history berbasis cursor (hydration ringkas + load earlier).
     getEventsWindow: (sessionId: string, opts?: { beforeId?: number; limit?: number }) =>
       store.getEventsWindow(sessionId, opts),

@@ -2222,3 +2222,34 @@ Docker command, npx turbo run build --filter=@yuika/web - green.
 worst-case noise, cross-scanline matches, byte determinism,
 tiny sizes). 241/241 in package; tsc and biome clean.
 
+### Batch D226 - session pill fix: live-state marker on hydration (2026-12-28)
+
+User report: open a session mid-iteration (switch projects, work in
+another session, come back) and the persona looks idle with the
+Waiting pill even though the turn is still running server-side. Root
+cause: hydration rebuilds the view from a TAIL WINDOW of events (80)
+plus the messages table, then the SSE cursor jumps to the window
+tail - events older than the window are never re-sent. A long
+streaming phase (reasoning deltas, tool output) pushes the last
+persona.state transition out of the window, so the client never
+learns the session is thinking/working; the pill stays at the
+openSession default (idle). The SSE replay path itself is sound, the
+gap is only the windowed rebuild.
+
+Fix: the runtime now keeps an in-memory map of the last persona.state
+per session, updated from the EventBus (every emitter - loop, heal,
+delegation runner - publishes there). The /api/sessions/:id/events
+window endpoint appends SYNTHETIC markers at the tail when the live
+state is active (thinking/working/awaiting_input): a turn.started
+marker (busy + composer lock + thinking widget, consistent with
+reality) and a persona.state marker (the pill). Marker ids equal the
+window tail id, so the client cursor does not skip future live
+events and dedupe stays safe. Terminal states and the since-replay
+branch are untouched.
+
+Tests: core live-state.test.ts (bus transition updates the map,
+unknown session null, last transition wins); api.test.ts +3 contract
+tests (markers present with correct shape for working, absent for
+done/null, since-branch untouched). 849 passed + 16 skipped core,
+88 api, 58 web, tsc and biome clean.
+

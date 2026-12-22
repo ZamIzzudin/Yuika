@@ -1,7 +1,7 @@
 // REST contract test apps/api, buildApp dengan runtime PALSU
 // (cast) → fastify.inject. Menguji kontrak HTTP (path/status/body), BUKAN
 // logika runtime (sudut itu milik suite core).
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { YuiRuntime } from "@yuika/core";
 import fs from "node:fs";
 import os from "node:os";
@@ -15,6 +15,7 @@ process.env.YUI_AUTH_DB = path.join(TMP, "auth.db");
 const { buildApp } = await import("../app.js");
 
 const calls: string[] = [];
+let fakeLive: { personaId: string; state: string } | null = null;
 const fake = {
   createSession: (personaId: string, projectId: string | null) => {
     calls.push(`createSession:${personaId}`);
@@ -56,6 +57,8 @@ const fake = {
   },
   subscribe: () => () => undefined,
   cancelTurn: () => true,
+  // D226: state live untuk kontrak marker /events (di-set per test).
+  livePersonaState: () => fakeLive,
   emitSessionError: () => undefined,
   runTurn: () => Promise.resolve(),
   getTrace: () => ({ turns: [] }),
@@ -126,6 +129,48 @@ const fake = {
 } as unknown as YuiRuntime;
 
 const app = buildApp(fake);
+
+describe("D226 events window: marker sintetis state live", () => {
+  afterEach(() => {
+    fakeLive = null;
+  });
+
+  it("turn jalan (working) → ekor jendela dapat turn.started + persona.state sintetis", async () => {
+    fakeLive = { personaId: "yui-angelo", state: "working" };
+    const r = await app.inject({ method: "GET", url: "/api/sessions/s1/events?limit=3" });
+    expect(r.statusCode).toBe(200);
+    const d = r.json() as { events: { id: number; type: string; state?: string; turnId?: string }[] };
+    expect(d.events.length).toBe(5); // 3 jendela + 2 marker
+    const tailId = d.events[2]!.id;
+    const turn = d.events[3]!;
+    expect(turn.type).toBe("turn.started");
+    expect(turn.id).toBe(tailId);
+    expect(turn.turnId).toBe("live-" + tailId);
+    const st = d.events[4]!;
+    expect(st.type).toBe("persona.state");
+    expect(st.id).toBe(tailId);
+    expect(st.state).toBe("working");
+  });
+
+  it("state terminal (done) / null → TANPA marker (jendela murni)", async () => {
+    fakeLive = { personaId: "yui-angelo", state: "done" };
+    const r1 = await app.inject({ method: "GET", url: "/api/sessions/s1/events?limit=3" });
+    const d1 = r1.json() as { events: unknown[] };
+    expect(d1.events.length).toBe(3);
+    fakeLive = null;
+    const r2 = await app.inject({ method: "GET", url: "/api/sessions/s1/events?limit=3" });
+    const d2 = r2.json() as { events: unknown[] };
+    expect(d2.events.length).toBe(3);
+  });
+
+  it("jalur replay since (bukan window) tidak disentuh marker", async () => {
+    fakeLive = { personaId: "yui-angelo", state: "working" };
+    const r = await app.inject({ method: "GET", url: "/api/sessions/s1/events?since=0" });
+    const d = r.json() as { events: unknown[] };
+    expect(Array.isArray(d.events)).toBe(true);
+    expect(d.events.length).toBe(1); // getEvents fake: 1 event
+  });
+});
 
 describe("apps/api REST contract", () => {
   it("GET /api/projects/:id/activity returns {activity:[…]}", async () => {
