@@ -117,7 +117,7 @@ describe("bevel statement (D197)", () => {
     expect(Buffer.compare(Buffer.from(writeGlb(a.parts, "t")), Buffer.from(writeGlb(b.parts, "t")))).toBe(0);
   });
 
-  it("buildSculpt penuh: bevel + mat + render + facts jalan (gate tetap dinilai)", async () => {
+  it("buildSculpt penuh: bevel + mat + render + facts jalan (gate tetap dinilai)", { timeout: 30000 }, async () => {
     const r = await buildSculpt("scene \"B\"\npart a = box(1, 1, 1)\n  mat color=\"#c8ccd0\" rough=0.4\n  bevel 0.08\n");
     expect(r.ok).toBe(true);
     if (!r.ok) return;

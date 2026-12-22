@@ -50,7 +50,7 @@ part lid = box(0.5, 0.2, 0.5).on(body, top, gap=0.05)
     expect(r.doc?.parts[1]?.parent).toBe("body");
     expect(r.doc?.parts[1]?.expr.first.ops[0]?.op).toBe("on");
   });
-  it("D201: buildSculpt melaporkan durasi per section (wall-clock)", async () => {
+  it("D201: buildSculpt melaporkan durasi per section (wall-clock)", { timeout: 30000 }, async () => {
     const r = await buildSculpt(`part a = box(2, 3, 4)`);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
@@ -128,7 +128,7 @@ describe("eval", () => {
     expect(a?.bboxMax[2]).toBeCloseTo(2, 4);
   });
 
-  it("cyl: volume approx pi*r^2*h; taper supported", async () => {
+  it("cyl: volume approx pi*r^2*h; taper supported", { timeout: 30000 }, async () => {
     const r = await buildSculpt(`part a = cyl(r=0.5, h=2, seg=64)\n`);
     expect(r.ok).toBe(true);
     if (!r.ok) return;

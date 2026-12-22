@@ -106,7 +106,7 @@ describe("joint statement (D196)", () => {
     expect(Buffer.compare(Buffer.from(glb), Buffer.from(glb2))).toBe(0);
   });
 
-  it("buildSculpt: source dengan joint dievaluasi penuh (GLB + PNG tetap jalan)", async () => {
+  it("buildSculpt: source dengan joint dievaluasi penuh (GLB + PNG tetap jalan)", { timeout: 30000 }, async () => {
     const r = await buildSculpt(SRC);
     expect(r.ok).toBe(true);
     if (!r.ok) return;

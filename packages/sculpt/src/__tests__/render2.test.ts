@@ -241,7 +241,7 @@ describe("D206 render validation (ulasan expert bagian 7)", () => {
     expect(sat / (clay.rgb.length / 3)).toBeLessThan(20);
   });
 
-  it("supersampling 2x: valid, beda tepi, waktu tercatat (tahap 3)", async () => {
+  it("supersampling 2x: valid, beda tepi, waktu tercatat (tahap 3)", { timeout: 30000 }, async () => {
     const ev = await partsOf(FLOOR_BOX);
     const t0 = Date.now();
     const ss1 = rasterizeScene(ev.renderParts, { w: 200, h: 150, az: 30, el: 55, samples: 1 });

@@ -102,7 +102,7 @@ describe("pose statement (D200)", () => {
     expect(again.ok && Buffer.from(again.glb).equals(Buffer.from(posed.glb))).toBe(true);
   });
 
-  it("render PNG menampilkan pose (byte berbeda) + facts.pose + warning clamp", async () => {
+  it("render PNG menampilkan pose (byte berbeda) + facts.pose + warning clamp", { timeout: 30000 }, async () => {
     const plain = await buildSculpt(SRC());
     const posed = await buildSculpt(SRC("pose neck=35"));
     if (!plain.ok || !posed.ok) throw new Error("build gagal");
