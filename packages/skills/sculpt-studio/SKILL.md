@@ -1,7 +1,7 @@
 ---
 name: sculpt-studio
 description: "Build 3D assets with the in-process Sculpt Studio kernel: write .sculpt DSL, evaluate to .glb + .png render + geometry facts. Stylized static assets for web, game and video projects (robots, mascots, props, product mockups). Y-up meters, bottom-anchored primitives, deterministic zero-GPU rendering."
-version: 1.2.0
+version: 1.3.0
 author: Yuika Team
 license: MIT
 metadata:
@@ -73,6 +73,30 @@ exist as the foundation; full rigging is future work).
 - **Evaluate top to bottom.** A part can only reference parts defined
   above it.
 
+## Complexity triage (D213)
+
+Classify the request before writing parts, and never raise the
+tier for theoretical aesthetics if the prompt did not ask for it:
+
+- Tier 1 hard static (shelf, book, crate, frame, table leg): write
+  the parts directly, 1-2 lines each, zero planning. box/cyl plus a
+  thin bevel only where the camera will actually see the edge.
+- Tier 2 parametric soft (cushion, mattress, pot, lamp shade, mug,
+  curtain): one line of plan. Pick the single parametric form
+  (revolve for rotationally symmetric shapes, box plus bevel for
+  cushions) and its material, then execute. Never stack dozens of
+  spheres or cylinders to fake a curve.
+- Tier 3 organic hero (mascot, creature, hero prop): plan the
+  anatomy in 3-4 lines: mass silhouette first, then feature
+  placement, then cuts. One refinement pass after overlap and
+  contact validation, then stop.
+
+For Tier 2 and 3 the build order follows 3d-geometry-planning; the
+triage only decides how much planning happens. Budget guard: at
+most one repair loop per asset. If facts report
+floating or intersecting parts, fix placement once, re-evaluate,
+and finish.
+
 ## Grammar
 
 ```
@@ -121,7 +145,10 @@ a comment. Indentation is free.
 
 **Part attributes**: `mat color=#rrggbb metal=0..1 rough=0..1
 emissive=#rrggbb alpha=0..1 name="steel"`, `pivot x y z` (rotation
-origin, future animation), `parent otherPart`.
+origin, future animation), `parent otherPart`. The `bevel` statement
+(D197) rounds silhouette edges: `bevel 0.02` (one per part, applied
+after booleans; chamfers axis-aligned box/cyl edges; one width for
+all edges).
 
 **Lighting** (D182): override the studio defaults with `light` lines,
  one per slot, before or between parts:
@@ -173,9 +200,58 @@ returns a structured report (camera, lights, quality) for auditing.
   (meters!), symmetry catches bad mirrors.
 - Watertight is guaranteed by the kernel unless a warning says
   otherwise. Never ship an asset with warnings.
-- Reserved words that do NOT exist yet (planned, they error):
-  `anim`, `tex`, `uv`, `bone`, `skin`. Do not hallucinate
-  them; the studio lighting is automatic and `light` lines tune it.
+- Statements that do NOT exist yet (planned, they error): `anim`,
+  `tex`, `uv`, `bone`, `skin`. Do not hallucinate them. (UVs are
+  computed automatically, D195; there is no uv statement.) The
+  studio lighting is automatic and `light` lines tune it.
+
+## Anatomy and contact rules (D213)
+
+- One anatomy is one working volume: build the mass from a single
+  base primitive plus booleans and a bevel. A pile of intersecting
+  spheres and cylinders (primitive soup) shows seam artifacts and
+  reads as plastic toy parts.
+- Contact is explicit: stack with `.on(part, top)`. Surfaces that
+  must sit flush keep an epsilon gap of 0.002 m to avoid z-fighting
+  (carpets, glass panes and picture panels are never at distance 0
+  from their backing).
+- Cuts are the detail tool (mouth slots, panel lines, vents); bevel
+  softens focus edges: 0.008-0.025 m for furniture and hard props,
+  0.03-0.08 m for cushions and mattresses.
+- Organic features (eyes, buttons, snouts) are projected onto the
+  parent surface, not eyeballed: feature center = parent center plus
+  surface normal times (parent radius minus 0.15-0.30 of the feature
+  radius). Read the parent's facts (bbox, radius) and compute the
+  coordinates.
+- Real-world scale keeps props believable: desk 0.70-0.75 m, chair
+  seat 0.42-0.46 m, door 2.0 m, mug 0.09-0.12 m, room wall thickness
+  0.08-0.15 m, robot or mascot 1-2 m.
+
+## Material recipes (D213)
+
+Contrast between material families is what makes a scene read:
+
+| family | metal | rough | notes |
+| --- | --- | --- | --- |
+| fabric, rubber, matte clay | 0 | 0.85-0.98 | no plastic shine |
+| wood, varnished | 0 | 0.45-0.65 | shape carries the grain |
+| concrete, plaster | 0 | 0.80-0.95 | |
+| matte plastic, ceramic | 0 | 0.30-0.55 | |
+| steel, brass | 0.85-1.0 | 0.15-0.40 | specular highlight carries form |
+| glass, water | 0 | 0.02-0.10 | alpha 0.2-0.35 |
+
+alpha is for genuinely transparent parts only (glass, water). The
+PNG render skips alpha parts (D212; they are not shadow casters
+either); the GLB viewer still shows them blended. Never let alpha
+leak to solid children.
+
+## Self-check before calling it done (D213)
+
+- [ ] soft forms are one volume, not stacked balls
+- [ ] flush surfaces use the 0.002 m epsilon; no z-fighting
+- [ ] facts placement reports no floating or intersecting parts
+- [ ] material families contrast (fabric rough >= 0.85, metal >= 0.85)
+- [ ] alpha only on transparent parts; facts carry zero warnings
 
 ## Where users see the result (D174)
 
@@ -249,19 +325,24 @@ to diagnose slow scenes; do not fabricate timing.
 
 - No rigging/skeletal animation yet (pivots + hierarchy are the
   foundation; keyframes are future work).
-- No textures; materials are PBR factors (flat color + metal/rough).
+- No texture images yet; materials are PBR factors (flat color plus
+  metal/rough). Planar UVs are generated automatically (D195) and
+  inspectable in the web viewer; texture maps are future work.
   Stylized low-poly look is the sweet spot.
-- No fillets/bevels; approximate with cuts and stacked primitives.
+- Bevels are chamfers on axis-aligned box/cyl terms only (D197, one
+  per part, after booleans); round profiles and smooth organic
+  blends (smin-style) do not exist. Approximate soft forms with
+  sphere/revolve masses plus cuts.
 - Lighting is authorable via `light` lines (key/fill/rim/ambient;
   D206 adds `space=world` to lock a direction in world space for
   window/sun light) but NOT exported into the .glb scene graph
   (no glTF lights yet); the interactive viewer approximates them,
   the PNG render is ground truth.
-- Render kernel v2 (D206): crease-angle normals, key-light shadow
-  (PCF), screen-space ambient occlusion, optional 2x supersampling
-  (samples=2), linear workflow with soft-clip highlights,
-  deterministic sRGB output, near-plane clipping. renderVersion in
-  facts bumps whenever the reference image changes.
+- Render kernel v4 (D210 + D212): perspective-correct interpolation,
+  top-left fill, optional GGX, diagnostic modes, slope-scaled shadow
+  bias, plane-reference SSAO, alpha parts skipped, shadowRes default
+  512. renderVersion in facts bumps whenever the reference image
+  changes (currently 4).
 - D206 agent outputs: asset3d_render accepts `clay: true` (neutral
   gray, judge form without color) and `views: "front,top"` (one
   PNG per angle); facts carry a `placement` report (floating /
