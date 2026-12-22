@@ -150,7 +150,7 @@ export function WorkflowStepsCard({ projectId }: { projectId: string }) {
           {run.workflow.phases.map((phase) => {
             const st = run.phaseStates.find((p) => p.phaseId === phase.id);
             const steps =
-              st && st.steps.length
+              st?.steps.length
                 ? st.steps
                 : (phase.steps ?? []).map((ps) => ({
                     id: ps.id ?? "",

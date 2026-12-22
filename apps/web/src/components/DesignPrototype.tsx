@@ -400,7 +400,7 @@ export function DesignPrototype({ fileId, onClose }: Props): React.ReactElement 
   const onStageLeave = useCallback(() => {
     setOverlays((ov) => {
       const top = ov[ov.length - 1];
-      if (!top || !top.fromHover || top.closing) return ov;
+      if (!top?.fromHover || top.closing) return ov;
       setTimeout(closeTop, 60);
       return ov;
     });

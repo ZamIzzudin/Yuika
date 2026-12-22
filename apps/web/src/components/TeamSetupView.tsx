@@ -459,7 +459,7 @@ export function TeamSetupView({
   const onGrabMove = useCallback(
     (pid: string, e: React.PointerEvent) => {
       const m = bodies.current.get(pid);
-      if (!m || !m.drag) return;
+      if (!m?.drag) return;
       const p = zonePoint(e);
       pointer.current = p;
       const n = performance.now();
@@ -479,7 +479,7 @@ export function TeamSetupView({
   const onGrabEnd = useCallback(
     (pid: string, e: React.PointerEvent, h: number) => {
       const m = bodies.current.get(pid);
-      if (!m || !m.drag) return;
+      if (!m?.drag) return;
       const s = m.drag.samples;
       const tap = !m.drag.moved && performance.now() - m.drag.t0 < 350;
       m.drag = undefined;

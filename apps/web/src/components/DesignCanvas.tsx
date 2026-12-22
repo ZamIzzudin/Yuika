@@ -967,7 +967,7 @@ export function DesignCanvas(props: Props): React.ReactElement | null {
     if (!live.page) return;
     const pg0 = live.page;
     const one = live.sel.size === 1 ? pg0.shapes[[...live.sel][0]!] : null;
-    if (!one || one.type !== "image") return;
+    if (one?.type !== "image") return;
     let frameId = one.parentId;
     if (
       !frameId ||

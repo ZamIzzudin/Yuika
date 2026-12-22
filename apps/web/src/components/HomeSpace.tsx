@@ -269,7 +269,7 @@ export function HomeSpace({
   const onGrabMove = useCallback(
     (pid: string, e: React.PointerEvent) => {
       const b = bodies.current.get(pid);
-      if (!b || !b.drag) return;
+      if (!b?.drag) return;
       const p = zonePoint(e);
       pointer.current = p;
       const n = performance.now();
@@ -288,7 +288,7 @@ export function HomeSpace({
 
   const onGrabEnd = useCallback((pid: string) => {
     const b = bodies.current.get(pid);
-    if (!b || !b.drag) return;
+    if (!b?.drag) return;
     const s = b.drag.samples;
     const tap = !b.drag.moved && performance.now() - b.drag.t0 < 350;
     b.drag = undefined;

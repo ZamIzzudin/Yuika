@@ -218,7 +218,7 @@ export function ungroupPlan(
 ): { gid: string; kids: string[] } | null {
   if (sel.size !== 1) return null;
   const g = page.shapes[[...sel][0]!];
-  if (!g || g.type !== "group") return null;
+  if (g?.type !== "group") return null;
   return { gid: g.id, kids: [...g.children] };
 }
 
@@ -232,7 +232,7 @@ export function applyUngroup(
   const pg = f.pages.find((p) => p.id === pageId);
   if (!pg) return;
   const grp = pg.shapes[plan.gid];
-  if (!grp || grp.type !== "group") return;
+  if (grp?.type !== "group") return;
   const arr =
     grp.parentId &&
     pg.shapes[grp.parentId] &&

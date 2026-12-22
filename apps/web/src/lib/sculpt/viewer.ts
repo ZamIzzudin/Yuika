@@ -190,7 +190,7 @@ export async function createSculptViewer(
         material?: import("three").Material,
       };
       any.geometry?.dispose?.();
-      if (any.material) (Array.isArray(any.material) ? any.material : [any.material]).forEach((m) => m.dispose());
+      if (any.material) (Array.isArray(any.material) ? any.material : [any.material]).forEach((m) => { m.dispose(); });
     });
     ctx.rig = null;
   }
@@ -286,7 +286,7 @@ export async function createSculptViewer(
         grp.add(line(pc, wp, 0x8e959f, 0.5));
       }
       const child = o.children[0] as import("three").Mesh | undefined;
-      if (child && child.geometry) {
+      if (child?.geometry) {
         const cb = new THREE.Box3().setFromObject(child);
         const cc = cb.getCenter(new THREE.Vector3());
         grp.add(line(wp, cc, 0xe8b04b, 0.8));

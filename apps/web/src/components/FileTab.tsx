@@ -693,7 +693,7 @@ export function FileTab({
   async function showDiff(rev: string) {
     setDiffRev(rev);
     setDiff(null);
-    if (!sel || sel.kind !== "file" || !rev || !content) return;
+    if (sel?.kind !== "file" || !rev || !content) return;
     const r = await authFetch(
       apiUrl(
         `/api/projects/${projectId}/files?path=${encodeURIComponent(sel.path)}&rev=${rev}`,
