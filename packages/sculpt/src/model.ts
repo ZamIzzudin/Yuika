@@ -86,6 +86,9 @@ export interface PartDef {
    *  hasil akhirnya box/cyl axis-aligned (statement blok part,
    *  SETELAH boolean selesai - wedges subtract deterministik). */
   bevel?: { w: number; line: number };
+  /** D218: smin-style organic melt — Laplacian berbobot falloff pada
+   *  vertex dekat bidang sambungan boolean (clay). */
+  blend?: { r: number; line: number };
   line: number;
 }
 

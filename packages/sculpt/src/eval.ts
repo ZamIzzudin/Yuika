@@ -49,6 +49,12 @@ interface RawModule {
       numProp: number;
       vertProperties: Float32Array;
       triVerts: Uint32Array;
+      mergeFromVert?: Uint32Array;
+      mergeToVert?: Uint32Array;
+      runIndex?: Uint32Array;
+      runOriginalID?: Uint32Array;
+      runTransform?: Float32Array;
+      runFlags?: Uint8Array;
     }): unknown;
   };
   setup: () => void;
@@ -727,6 +733,253 @@ function applyBevel(
   return { solid: bevelBox(raw, solid, w) };
 }
 
+// ---- D218: smin-style organic blend (seam-weighted Laplacian) ----
+
+/** Jarak terdekat kuadrat titik-segitiga (Ericson, Real-Time Collision
+ *  Detection — closest point on triangle; deterministik, tanpa sqrt). */
+function pointTriDist2(
+  px: number,
+  py: number,
+  pz: number,
+  ax: number,
+  ay: number,
+  az: number,
+  bx: number,
+  by: number,
+  bz: number,
+  cx: number,
+  cy: number,
+  cz: number,
+): number {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const abz = bz - az;
+  const acx = cx - ax;
+  const acy = cy - ay;
+  const acz = cz - az;
+  const apx = px - ax;
+  const apy = py - ay;
+  const apz = pz - az;
+  const d1 = abx * apx + aby * apy + abz * apz;
+  const d2 = acx * apx + acy * apy + acz * apz;
+  if (d1 <= 0 && d2 <= 0) return apx * apx + apy * apy + apz * apz;
+  const bpx = px - bx;
+  const bpy = py - by;
+  const bpz = pz - bz;
+  const d3 = abx * bpx + aby * bpy + abz * bpz;
+  const d4 = acx * bpx + acy * bpy + acz * bpz;
+  if (d3 >= 0 && d4 <= d3) return bpx * bpx + bpy * bpy + bpz * bpz;
+  const vc = d1 * d4 - d3 * d2;
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) {
+    const t = d1 / (d1 - d3);
+    const qx = ax + t * abx - px;
+    const qy = ay + t * aby - py;
+    const qz = az + t * abz - pz;
+    return qx * qx + qy * qy + qz * qz;
+  }
+  const cpx = px - cx;
+  const cpy = py - cy;
+  const cpz = pz - cz;
+  const d5 = abx * cpx + aby * cpy + abz * cpz;
+  const d6 = acx * cpx + acy * cpy + acz * cpz;
+  if (d6 >= 0 && d5 <= d6) return cpx * cpx + cpy * cpy + cpz * cpz;
+  const vb = d5 * d2 - d1 * d6;
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) {
+    const t = d2 / (d2 - d6);
+    const qx = ax + t * acx - px;
+    const qy = ay + t * acy - py;
+    const qz = az + t * acz - pz;
+    return qx * qx + qy * qy + qz * qz;
+  }
+  const va = d3 * d6 - d5 * d4;
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
+    const t = (d4 - d3) / (d4 - d3 + (d5 - d6));
+    const qx = bx + (cx - bx) * t - px;
+    const qy = by + (cy - by) * t - py;
+    const qz = bz + (cz - bz) * t - pz;
+    return qx * qx + qy * qy + qz * qz;
+  }
+  const denom = 1 / (va + vb + vc);
+  const v = vb * denom;
+  const wv = vc * denom;
+  const qx = ax + abx * v + acx * wv - px;
+  const qy = ay + aby * v + acy * wv - py;
+  const qz = az + abz * v + acz * wv - pz;
+  return qx * qx + qy * qy + qz * qz;
+}
+
+/** Semua term ekspresi sebagai solid terpisah (operand seam). */
+function exprOperands(
+  raw: RawModule,
+  expr: ExprNode,
+  built: Map<string, Solid>,
+  partLine: number,
+): Solid[] {
+  const out: Solid[] = [evalTerm(raw, expr.first, built, partLine)];
+  for (const { term } of expr.rest) out.push(evalTerm(raw, term, built, partLine));
+  return out;
+}
+
+/** Terapkan blend: bobot seam dari jarak dua-terkecil ke permukaan
+ *  operand (vertex sambungan ≈ 0 ke dua-duanya), lalu 2 pass Jacobi
+ *  Laplacian simultan (deterministik). Round-trip Mesh manifold. */
+function applyBlend(
+  raw: RawModule,
+  solid: Solid,
+  operands: Solid[],
+  blend: { r: number; line: number },
+  partName: string,
+): { solid: Solid; warning?: string } {
+  const where = `part "${partName}" blend (line ${blend.line})`;
+  if (operands.length < 2) {
+    return {
+      solid,
+      warning: `${where}: skipped - blend smooths boolean seams and needs an expression with 2+ terms`,
+    };
+  }
+  const r = blend.r;
+  try {
+    const mesh = solid.getMesh();
+    const numProp = mesh.numProp ?? 3;
+    const verts = new Float32Array(mesh.vertProperties);
+    const n = Math.floor(verts.length / numProp);
+    if (n === 0) return { solid };
+    const ops = operands.map((o) => {
+      const om = o.getMesh();
+      const np = om.numProp ?? 3;
+      const tri = om.triVerts as Uint32Array;
+      const pos = om.vertProperties as Float32Array;
+      const boxes = new Float32Array((tri.length / 3) * 6);
+      for (let t = 0; t + 2 < tri.length; t += 3) {
+        const ia = tri[t]! * np;
+        const ib = tri[t + 1]! * np;
+        const ic = tri[t + 2]! * np;
+        const b = (t / 3) * 6;
+        boxes[b] = Math.min(pos[ia]!, pos[ib]!, pos[ic]!);
+        boxes[b + 1] = Math.min(pos[ia + 1]!, pos[ib + 1]!, pos[ic + 1]!);
+        boxes[b + 2] = Math.min(pos[ia + 2]!, pos[ib + 2]!, pos[ic + 2]!);
+        boxes[b + 3] = Math.max(pos[ia]!, pos[ib]!, pos[ic]!);
+        boxes[b + 4] = Math.max(pos[ia + 1]!, pos[ib + 1]!, pos[ic + 1]!);
+        boxes[b + 5] = Math.max(pos[ia + 2]!, pos[ib + 2]!, pos[ic + 2]!);
+      }
+      return { pos, np, tri, boxes, bbox: bboxOf(o) };
+    });
+    const r2 = r * r;
+    const w = new Float32Array(n);
+    for (let v = 0; v < n; v++) {
+      const px = verts[v * numProp] ?? 0;
+      const py = verts[v * numProp + 1] ?? 0;
+      const pz = verts[v * numProp + 2] ?? 0;
+      let d1 = Infinity;
+      let d2 = Infinity;
+      for (const op of ops) {
+        const b = op.bbox;
+        const dx = Math.max(b.min[0] - px, 0, px - b.max[0]);
+        const dy = Math.max(b.min[1] - py, 0, py - b.max[1]);
+        const dz = Math.max(b.min[2] - pz, 0, pz - b.max[2]);
+        if (dx * dx + dy * dy + dz * dz > d2) continue;
+        let best2 = Infinity;
+        let thr = Math.sqrt(d2);
+        const { pos, np, tri, boxes } = op;
+        for (let t = 0, tb = 0; t + 2 < tri.length; t += 3, tb += 6) {
+          if (
+            px < boxes[tb]! - thr ||
+            px > boxes[tb + 3]! + thr ||
+            py < boxes[tb + 1]! - thr ||
+            py > boxes[tb + 4]! + thr ||
+            pz < boxes[tb + 2]! - thr ||
+            pz > boxes[tb + 5]! + thr
+          ) {
+            continue;
+          }
+          const ia = tri[t]! * np;
+          const ib = tri[t + 1]! * np;
+          const ic = tri[t + 2]! * np;
+          const d = pointTriDist2(
+            px, py, pz,
+            pos[ia]!, pos[ia + 1]!, pos[ia + 2]!,
+            pos[ib]!, pos[ib + 1]!, pos[ib + 2]!,
+            pos[ic]!, pos[ic + 1]!, pos[ic + 2]!,
+          );
+          if (d < best2) {
+            best2 = d;
+            thr = Math.sqrt(Math.min(best2, d2));
+          }
+          if (best2 <= 0) break;
+        }
+        if (best2 < d1) {
+          d2 = d1;
+          d1 = best2;
+        } else if (best2 < d2) {
+          d2 = best2;
+        }
+      }
+      if (d2 <= r2) {
+        let t = 1 - Math.sqrt(d2) / r;
+        t = t * t * (3 - 2 * t); // smoothstep falloff
+        w[v] = t;
+      }
+    }
+    // adjacency tetangga (urutan tri = deterministik)
+    const tri = mesh.triVerts as Uint32Array;
+    const adj: number[][] = Array.from({ length: n }, () => []);
+    for (let t = 0; t + 2 < tri.length; t += 3) {
+      const a = tri[t]!;
+      const b = tri[t + 1]!;
+      const c = tri[t + 2]!;
+      adj[a]!.push(b, c);
+      adj[b]!.push(a, c);
+      adj[c]!.push(a, b);
+    }
+    // 2 pass Jacobi simultan
+    for (let iter = 0; iter < 2; iter++) {
+      const delta = new Float32Array(n * 3);
+      for (let v = 0; v < n; v++) {
+        if ((w[v] ?? 0) <= 0) continue;
+        const nb = adj[v]!;
+        if (nb.length === 0) continue;
+        let sx = 0;
+        let sy = 0;
+        let sz = 0;
+        for (const u of nb) {
+          sx += verts[u * numProp] ?? 0;
+          sy += verts[u * numProp + 1] ?? 0;
+          sz += verts[u * numProp + 2] ?? 0;
+        }
+        delta[v * 3] = sx / nb.length - (verts[v * numProp] ?? 0);
+        delta[v * 3 + 1] = sy / nb.length - (verts[v * numProp + 1] ?? 0);
+        delta[v * 3 + 2] = sz / nb.length - (verts[v * numProp + 2] ?? 0);
+      }
+      for (let v = 0; v < n; v++) {
+        if ((w[v] ?? 0) <= 0) continue;
+        const bx = verts[v * numProp] ?? 0;
+        const by = verts[v * numProp + 1] ?? 0;
+        const bz = verts[v * numProp + 2] ?? 0;
+        verts[v * numProp] = bx + w[v]! * (delta[v * 3] ?? 0);
+        verts[v * numProp + 1] = by + w[v]! * (delta[v * 3 + 1] ?? 0);
+        verts[v * numProp + 2] = bz + w[v]! * (delta[v * 3 + 2] ?? 0);
+      }
+    }
+    const outMesh = new raw.Mesh({
+      numProp,
+      vertProperties: verts,
+      triVerts: tri,
+      mergeFromVert: mesh.mergeFromVert,
+      mergeToVert: mesh.mergeToVert,
+      runIndex: mesh.runIndex,
+      runOriginalID: mesh.runOriginalID,
+      runTransform: mesh.runTransform,
+      runFlags: mesh.runFlags,
+    });
+    return { solid: new raw.Manifold(outMesh) };
+  } catch (err) {
+    return {
+      solid,
+      warning: `${where}: skipped - blending produced an invalid mesh (${err instanceof Error ? err.message : String(err)})`,
+    };
+  }
+}
+
 function resolveMat(mat: MatAttr | undefined, partName: string): ResolvedMat {
   // D217: preset bahan — nilai eksplisit menang atas preset.
   const preset = mat?.preset ? MATERIAL_PRESETS[mat.preset] : undefined;
@@ -780,6 +1033,13 @@ export async function evalSculpt(doc: SculptDoc): Promise<EvalResult> {
         const r = applyBevel(raw, solid, def.expr, def.bevel, def.name);
         solid = r.solid;
         if (r.warning !== undefined) warnings.push(r.warning);
+      }
+      // D218: blend (smin-style) SETELAH bevel — melt sambungan organik.
+      if (def.blend !== undefined) {
+        const operands = exprOperands(raw, def.expr, built, def.line);
+        const rb = applyBlend(raw, solid, operands, def.blend, def.name);
+        solid = rb.solid;
+        if (rb.warning !== undefined) warnings.push(rb.warning);
       }
       built.set(def.name, solid);
       const mesh = meshOf(solid);

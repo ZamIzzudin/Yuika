@@ -334,6 +334,7 @@ export function parseSculpt(source: string): ParseResult {
     pivot?: Vec3;
     parent?: string;
     bevel?: { w: number; line: number };
+    blend?: { r: number; line: number };
   }[] = [];
   const lights: LightDef[] = [];
   const joints: import("./model.js").JointDef[] = [];
@@ -670,6 +671,36 @@ export function parseSculpt(source: string): ParseResult {
       current.bevel = { w, line: lineNo };
       return;
     }
+    if (kw === "blend") {
+      // D218: `blend 0.05` (atau blend r=0.05) — smin-style organic melt:
+      // SETELAH boolean, vertex dekat bidang sambungan dihaluskan
+      // (Laplacian berbobot falloff, clay). Butuh ekspresi 2+ term.
+      if (!current) {
+        issues.push({ line: lineNo, message: `"blend" appears before any "part" statement` });
+        return;
+      }
+      if (current.blend !== undefined) {
+        issues.push({ line: lineNo, message: `part "${current.name}" already has a blend; only one blend per part is allowed` });
+        return;
+      }
+      const pb2 = parseBareArgs(st, lineNo);
+      if (pb2.error) {
+        issues.push({ line: lineNo, message: `blend: ${pb2.error}` });
+        return;
+      }
+      const args2 = pb2.args ?? {};
+      const r2v = numArg(args2, "r", 0, 0);
+      if (typeof r2v === "object") {
+        issues.push({ line: lineNo, message: `blend: ${r2v.error}` });
+        return;
+      }
+      if (r2v <= 0) {
+        issues.push({ line: lineNo, message: "blend needs a positive radius, e.g. blend 0.03" });
+        return;
+      }
+      current.blend = { r: r2v, line: lineNo };
+      return;
+    }
     if (kw === "joint") {
       // D196: joint <id> parent=<part> child=<part> [axis=x|y|z]
       // [min=<deg>] [max=<deg>] [x=.. y=.. z=..] — metadata rig.
@@ -891,6 +922,7 @@ export function parseSculpt(source: string): ParseResult {
         pivot: p.pivot,
         parent: p.parent,
         bevel: p.bevel,
+        blend: p.blend,
         line: p.line,
       })),
       joints,
