@@ -1,6 +1,6 @@
 # DESIGN KERNEL TIER 2 - Review Desain (bevel, texture/UV, rig ladder)
 
-Status: KEPUTUSAN TERCATAT 2026-12-23 - product owner menyetujui
+Status: KEPUTUSAN TERCATAT 2026-12-21 - product owner menyetujui
 KETIGA item dengan urutan section 4: (1) UV planar diimplementasi
 D195 (uv.ts + TEXCOORD_0 di GLB + facts uv: planar); (2) joint graph metadata diimplementasi D196 (statement joint
 kernel + manifest joints + GLB node bernama + extras; tanpa
@@ -9,7 +9,7 @@ bevel pasca-boolean: 12 wedge subtract box / 2 cincin revolve cyl;
 round profile tetap ditunda). Ketiga item TIER 2 kini LENGKAP. Fase 2
 tekstur prosedural (Opsi B) tetap menunggu bukti stabilitas fase 1
 di pipa GLB.
-Tanggal: 2026-12-23
+Tanggal: 2026-12-21
 Terkait: docs/ANGELO-3D-ENHANCEMENT-PLAN.md (section 8.3 bevel, 8.6
 UV/texture, 27 urutan prioritas), docs/PLAN-DIAGRAM-3D.md (TIER 1/2/3),
 grammar .sculpt (kata reserved: anim, tex, uv, bone, skin).

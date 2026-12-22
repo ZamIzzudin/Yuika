@@ -157,27 +157,27 @@ P0-INF-1, keduanya MIT, tidak mengubah kesimpulan)._
   engine yang tidak dimiliki kernel; plan Angelo rule: jangan biarkan
   skill menyuruh agent memakai fitur engine yang tak ada). Asal:
   https://github.com/mengto/agent-skills (Skills-main).
-## Catatan konten baru (D185, 2026-12-23)- Skill `3d-geometry-unity` (packages/skills/3d-geometry-unity/):
+## Catatan konten baru (D185, 2026-12-21)- Skill `3d-geometry-unity` (packages/skills/3d-geometry-unity/):
   SELF-AUTHORED Yuika Team, MIT, bersih dari port bank - ditulis dari
   plan v1.1 milik user (section 25 GUIT). Tidak membawa kode/aset
   eksternal.
 - Modul `packages/core/src/unity/` (types/classify/planner): kode
   original Yuika.
-## Catatan konten baru (D186, 2026-12-23)- Skill `3d-reference-analysis` + `3d-image-reconstruction`
+## Catatan konten baru (D186, 2026-12-21)- Skill `3d-reference-analysis` + `3d-image-reconstruction`
   (packages/skills/): SELF-AUTHORED Yuika Team, MIT, ditulis dari
   plan v1.1 milik user (section 12.1/12.2). Tidak membawa
   kode/aset eksternal.
 - Modul `packages/core/src/reference/` (types/validate/planner):
   kode original Yuika.
-## Catatan konten baru (D187, 2026-12-23)- Skill `3d-geometry-planning` + `3d-advanced-modeling`
+## Catatan konten baru (D187, 2026-12-21)- Skill `3d-geometry-planning` + `3d-advanced-modeling`
   (packages/skills/): SELF-AUTHORED Yuika Team, MIT, ditulis dari
   plan v1.1 milik user (section 12.3/12.4).
 - Modul `packages/core/src/reference/` bertambah builder/patterns/
   compare/report: kode original Yuika.
-## Catatan konten baru (D188, 2026-12-23)- Tool `asset3d_reconstruct` (packages/core/src/tools/reference-
+## Catatan konten baru (D188, 2026-12-21)- Tool `asset3d_reconstruct` (packages/core/src/tools/reference-
   tools.ts): kode original Yuika (validasi manifest + builder
   D187). Tanpa dependensi/konten eksternal baru.
-## Catatan konten baru (D190, 2026-12-23)- Skill `3d-quality-control` (packages/skills/3d-quality-control/
+## Catatan konten baru (D190, 2026-12-21)- Skill `3d-quality-control` (packages/skills/3d-quality-control/
   SKILL.md): self-authored Yuika dari plan v1.1 section 12.5. MIT.
 - Modul sculpt quality.ts + facts topology: kode original Yuika
   (diagnostik di atas manifold-3d, Apache-2.0). Tanpa konten

@@ -1796,7 +1796,7 @@ mapped English). 5 skill di luar jangkauan kernel dihapus dari repo
 + binding Angelo (bundled 12→9, recommended 4→2). Plan user
 diimpor: docs/ANGELO-3D-ENHANCEMENT-PLAN.md + Appendix D
 rekonsiliasi. Trap cb: edit parsial (verifikasi cat pasca-edit).
-### Batch D184 - Vision attach + model vision terpisah (2026-12-23)
+### Batch D184 - Vision attach + model vision terpisah (2026-12-21)
 
 Scope: lampiran gambar chat jadi blok vision nyata sampai provider
 (core blocks.ts + 3 adapter), routing turn ber-gambar ke model vision
@@ -1812,7 +1812,7 @@ vision-attach 1. Regression: turbo --force 7/7, e2e 45/45, build 44s,
 biome exit 0, boundary web=91 core=7. Trap: resolusi path upload
 relatif-workspace vs project root (kandidat wsRoot + fallback); flake
 tsx hot-reload mid-run.
-### Batch D185 - Angelo GUIT Batch 1A+1B + plan v1.1 (2026-12-23)
+### Batch D185 - Angelo GUIT Batch 1A+1B + plan v1.1 (2026-12-21)
 
 Scope: import plan v1.1 (GUIT section 25-27) + implementasi Batch 1A
 (vocabulary relasi + classifier bukti deterministik) dan 1B (planner
@@ -1827,7 +1827,7 @@ BATCHES, FEATURES. Test BARU: unity-classify 9 + unity-planner 9
 (fixture Rathalos + determinisme). Regression: turbo --force,
 biome, boundary (export core=7 tetap, unity internal), e2e chat-slash
 (popup diagram-maker pertama) + smoke + sculpt.
-### Batch D186 - Angelo Batch 2: reference manifest (2026-12-23)
+### Batch D186 - Angelo Batch 2: reference manifest (2026-12-21)
 
 Scope: plan v1.1 Batch 2 - modul reference core (kontrak manifest +
 validator error-able + planner deterministik profil/skala/strategi),
@@ -1843,7 +1843,7 @@ PLAN-DIAGRAM-3D, TASKS, BATCHES, FEATURES. Test BARU:
 reference-validate 9 + reference-planner 9. Regression: turbo
 --force, biome, boundary (export core=7 tetap), e2e chat-slash +
 smoke + sculpt.
-### Batch D187 - Angelo Batch 3: reference-to-source builder (2026-12-23)
+### Batch D187 - Angelo Batch 3: reference-to-source builder (2026-12-21)
 
 Scope: plan v1.1 Batch 3 + item sprint section 20. Modul reference
 bertambah builder (plan -> .sculpt deterministik, sanitasi nama, order
@@ -1859,7 +1859,7 @@ modeling (bundled Angelo 14). File set: core src/reference/{builder,
 patterns, compare, report, types, planner, index}.ts; skills 2 baru;
 personas wiring; core pretrain-roster; fixtures shared; docs 4 + ini.
 Regression: turbo --force, biome, boundary (core=7), e2e web.
-### Batch D188 - Tool asset3d_reconstruct: pipeline eksekusi (2026-12-23)
+### Batch D188 - Tool asset3d_reconstruct: pipeline eksekusi (2026-12-21)
 
 Scope: jembatan eksekusi pipeline reference-to-3D. Tool core
 asset3d_reconstruct (manifest JSON validasi -> plan -> builder blockout
@@ -1873,7 +1873,7 @@ comparison visual penuh). File set: core tools/reference-tools.ts BARU
 reconstruction; core persona-roster.test + reference-tools.test BARU;
 docs ANGELO-3D-SKILLS, LICENSE-AUDIT, PLAN-DIAGRAM-3D, TASKS, BATCHES,
 FEATURES.
-### Batch D190 - Batch 4A + 4: topology diagnostics + quality gate + kernel revolve fix (2026-12-23)
+### Batch D190 - Batch 4A + 4: topology diagnostics + quality gate + kernel revolve fix (2026-12-21)
 
 Scope: Batch 4A (components/genus/watertight/degenerateTris per part,
 NOT_AVAILABLE discipline, junction bbox-level) + Batch 4 (severity
@@ -1889,7 +1889,7 @@ test quality.test.ts BARU + reference-e2e + sculpt-tools + pretrain-
 roster; docs ANGELO-3D-SKILLS, LICENSE-AUDIT, PLAN-DIAGRAM-3D, TASKS,
 BATCHES, FEATURES.
 
-### Batch D191 - Upgrade v1.2: reference accuracy + performance (klasifikasi C0-C4 + jalur cepat + placement permukaan + kamera referensi) (2026-12-23)
+### Batch D191 - Upgrade v1.2: reference accuracy + performance (klasifikasi C0-C4 + jalur cepat + placement permukaan + kamera referensi) (2026-12-21)
 
 Scope: jawab dua failure spesifikasi v1.2 (mascot putih/hitam terbalik
 + performa aset sederhana). File set: core reference types.ts (opsional
@@ -1918,7 +1918,7 @@ regenerasi). Benchmark A e2e: mata z > body z+20%, top mata <=
 top body, mirror simetris, pipih, genus 0, warna benar, az=0,
 budget 2, deterministik.
 
-### Batch D192 - Upgrade v1.2 lanjutan: siluet camera-matched + cache + benchmark + Benchmark C + design review TIER 2 (2026-12-23)
+### Batch D192 - Upgrade v1.2 lanjutan: siluet camera-matched + cache + benchmark + Benchmark C + design review TIER 2 (2026-12-21)
 
 Scope: 4 item urutan rekomendasi. File set: core reference cache.ts
 BARU (LRU keyed hash konten manifest kanonik), compare.ts (siluet
@@ -1939,7 +1939,7 @@ dibukukan: piksel pada render (bg kontras), referensi tetap level
 fitur. Inti deterministik sub-milidetik; bottleneck nyata =
 panggilan model vision (dilaporkan terpisah).
 
-### Batch D193 - Library resep deterministik 7.3 (11 resep + metadata + versi) + kalibrasi anchoring (2026-12-23)
+### Batch D193 - Library resep deterministik 7.3 (11 resep + metadata + versi) + kalibrasi anchoring (2026-12-21)
 
 Scope: recipe library C0/C1 spec 7.3 penuh. patterns.ts +RecipeSpec
 (metadata 8 field spec + recipeVersion) + 9 fungsi resep baru +
@@ -1951,7 +1951,7 @@ cyl bottom-anchored, .repeat named args (trap radial), profil
 revolve wajib simple polygon (lip melebar = loop atas lenyap
 senyap), telinga kepala keluar dari permukaan sphere.
 
-### Batch D194 - Loop reparasi terarah otomatis: early stopping + best-known-good (2026-12-23)
+### Batch D194 - Loop reparasi terarah otomatis: early stopping + best-known-good (2026-12-21)
 
 Scope: dua ceklis terakhir Batch 7 spec v1.2. refine.ts baru (3
 reparasi deterministik: warna dominan, mirror pair, snap kontak;
@@ -1963,7 +1963,7 @@ Skill 3d-image-reconstruction += perilaku loop. Kalibrasi:
 acceptance minScore menolak reparasi benar (metrik
 self-referential) - redesign ke target-signal + guard.
 
-### Batch D195 - TIER 2 fase 1: UV planar + TEXCOORD_0 (2026-12-23)
+### Batch D195 - TIER 2 fase 1: UV planar + TEXCOORD_0 (2026-12-21)
 
 Keputusan design review TIER 2: ketiga item disetujui product
 owner, urutan UV -> joint graph -> chamfer. D195: planarUvs murni
@@ -1974,7 +1974,7 @@ planar; tanpa bitmap (tex/uv grammar tetap reserved). Test 5 unit
 bufferView vs BIN harus identik (UV salah region = float denormal
 senyap).
 
-### Batch D196 - TIER 2 item 2: joint graph metadata (2026-12-23)
+### Batch D196 - TIER 2 item 2: joint graph metadata (2026-12-22)
 
 Opsi A rig ladder: rig = data graph. Statement joint di kernel
 (metadata: pivot/axis/limits; TANPA efek geometri), validasi
@@ -1984,16 +1984,16 @@ dengan hierarki parent->joint->child (semua node identitas).
 Test 11 baru (6 sculpt + 5 core). Skinning (anim/bone/skin) tetap
 reserved - "joint structure export only".
 
-### Batch D197 - TIER 2 item 3: chamfer terbatas bevel (2026-12-23)
+### Batch D197 - TIER 2 item 3: chamfer terbatas bevel (2026-12-22)
 
 Statement blok part `bevel w` (setelah boolean): box = 12 wedge
 prisma subtract (penampang wajik 45°, bidang chamfer eksak offset w);
 cyl = 2 cincin revolve segitiga di rim. Eligibilitas dari struktur
 ekspresi (term tunggal box/cyl; move/scale/mirror/on saja). Warning
 jujur saat tidak eligibel. Trap: winding ring CCW (CW = subtract
-senyap no-op). TIER 2 LENGKAP: UV + joint + bevel semua hidup.### Batch D198 - settings persist volume + probe hygiene (2026-12-23)Bug user: vision settings hilang tiap rebuild container (root cause:.env ditulis di layer image, bukan volume /data). Fix: YUI_ENV_PERSIST_FILE+ boot override (semua compose). Plus: asset3d_eval probe=true (iterasitanpa menulis file) + delete_file (dengan snapshot revisi teks) +guidance skill + toolset 10 persona. CI lint fix 91755a4 (biomeper-package mencakup __tests__).
+senyap no-op). TIER 2 LENGKAP: UV + joint + bevel semua hidup.### Batch D198 - settings persist volume + probe hygiene (2026-12-22)Bug user: vision settings hilang tiap rebuild container (root cause:.env ditulis di layer image, bukan volume /data). Fix: YUI_ENV_PERSIST_FILE+ boot override (semua compose). Plus: asset3d_eval probe=true (iterasitanpa menulis file) + delete_file (dengan snapshot revisi teks) +guidance skill + toolset 10 persona. CI lint fix 91755a4 (biomeper-package mencakup __tests__).
 
-### Batch D199 - 3D test prompts + Files per-file actions (2026-12-23)
+### Batch D199 - 3D test prompts + Files per-file actions (2026-12-22)
 
 Seksi H di TEST-ANGELO-PROMPTS (bevel/joint/UV/probe/cleanup/siluet/
 aksi manual). Tab Files: tombol Download + Delete per baris file (hover),
@@ -2001,7 +2001,7 @@ ConfirmDialog dengan catatan restore revisi (teks) vs peringatan biner;
 DELETE /api/projects/:id/files dengan semantik snapshot identik tool
 delete_file D198. Error D198 di-English-kan. Core 828 test.
 
-### Batch D200 - pose statis + variant hemat-space (2026-12-23)
+### Batch D200 - pose statis + variant hemat-space (2026-12-22)
 
 Rig ladder rung 2: statement `pose` (joint=deg, last-wins, clamp
 limits + warning jujur). GLB joint node membawa matrix T(P)·R·T(-P)
@@ -2010,7 +2010,7 @@ limits + warning jujur). GLB joint node membawa matrix T(P)·R·T(-P)
 slider pose live per joint (preview-only). Skill sculpt-studio +
 prompts H9/H10 (variant copy-pose-line). Sculpt 82 test.
 
-### Batch D201 - inspect modes + view sharing + timing + thinking modal (2026-12-23)
+### Batch D201 - inspect modes + view sharing + timing + thinking modal (2026-12-22)
 
 Lima permintaan user + dua fix: Rig view (ghost mesh + helper
 pivot/tripod/ring/pose-marker/hierarki, read-only), UV view
@@ -2023,7 +2023,7 @@ mascot + modal thinking live (ThinkingLive.tsx diekstrak,
 boundary), fix WorkshopPanel empty-json (Fastify 400), bubble
 chat +2px. e2e sculpt-inspect 1/1 baru.
 
-### Batch D202 - kamera drone free-fly (2026-12-23)
+### Batch D202 - kamera drone free-fly (2026-12-22)
 
 Viewer Sculpt: mode kamera drone (W/A/S/D + Q/E, drag = look, wheel
 = dolly, Shift = boost, Esc = orbit kembali) di modul baru drone.ts
@@ -2032,7 +2032,7 @@ ukuran model. Klik-seleksi dan marquee tetap hidup di mode drone.
 Export view to PNG tetap WYSIWYG dari angle manapun (termasuk
 drone). e2e sculpt-drone 1/1 baru.
 
-### Batch D203 - thinking: indikator + modal + riwayat waktu (2026-12-23)
+### Batch D203 - thinking: indikator + modal + riwayat waktu (2026-12-22)
 
 Accordion thinking di percakapan dan pill biru dekat composer
 dihapus total; thinking kini hanya: indikator avatar + tiga titik
@@ -2044,7 +2044,7 @@ ekor prompt, jumlah karakter reasoning) — direkam di level event
 (useApplyEvent/ThinkMark) supaya tahan batching React. e2e
 chat-thinking 1/1 baru (mock provider kini mendukung delayMs).
 
-### Batch D204 - export PNG = real render via kernel rasterizer (2026-12-23)
+### Batch D204 - export PNG = real render via kernel rasterizer (2026-12-22)
 
 Export/attach view (mode model/rig) kini dirender ulang oleh
 rasterizer software kernel (raster.ts murni-browser) pada pose
@@ -2054,7 +2054,7 @@ memakai renderParts (pose D200 diterapkan); UV mode tetap kanvas
 2D. renderScene node tidak berubah byte (regresi penuh hijau);
 test raster kamera baru + e2e membaca byte PNG unduhan.
 
-### Batch D205 - attach-view removed, preview tone mapping, render kernel doc (2026-12-23)
+### Batch D205 - attach-view removed, preview tone mapping, render kernel doc (2026-12-22)
 
 The D201 "attach view to chat" feature (upload PNG + composer chip)
 is removed end to end; part-attach (D180) and export PNG (D204) stay.
@@ -2064,7 +2064,7 @@ clipped to white; it now uses a dim environment (0.25) and ACES filmic
 tone mapping, matching the kernel render family. New
 docs/RENDER-KERNEL.md documents the software render concept and nine
 open questions for expert consultation.
-### Batch D206 - render kernel v2, universal 3D forms skill (2026-12-24)
+### Batch D206 - render kernel v2, universal 3D forms skill (2026-12-22)
 
 Expert review applied to the software render kernel (render version
 2): deterministic math module dmath (no Math.sin/cos/pow/hypot),
@@ -2079,7 +2079,7 @@ renderVersion and an approximate placement report. The universal
 adapter) becomes the 3d-universal-forms skill bundled to Angelo.
 Eleven fixed-scene tests lock the visual contract.
 
-### Batch D207 - deterministic skill hints, rich skill metadata (2026-12-24)
+### Batch D207 - deterministic skill hints, rich skill metadata (2026-12-22)
 
 Skill discipline is now enforced by the engine, not just advised:
 before each turn the user text is matched against the persona skill
@@ -2091,7 +2091,7 @@ line and bilingual (English plus Indonesian) trigger tags, and the
 prompt skill index shows the use-when line. Real-index tests lock
 the matcher behavior.
 
-### Batch D212 - kernel v4 from expert consult (2026-12-27)
+### Batch D212 - kernel v4 from expert consult (2026-12-22)
 
 Expert review applied to the render kernel (version 4):
 slope-scaled shadow bias (shadow acne gone up to 60 degrees,
@@ -2102,7 +2102,7 @@ shadowRes default raised to 512 with 5x5 PCF. Fourteen new golden
 tests (render4.test) lock flat-floor AO, acne angles, contact
 shadow, alpha skip and determinism; render3 re-baselined.
 
-### Batch D213 - sculpt-studio craft rules (2026-12-27)
+### Batch D213 - sculpt-studio craft rules (2026-12-22)
 
 The skill guide consultation lands as SKILL.md 1.3.0: complexity
 triage (Tier 1 hard static / Tier 2 parametric soft / Tier 3
@@ -2111,7 +2111,7 @@ organic hero with budget guard), anti-primitive-soup anatomy rules
 material recipes as a PBR family table, a 5-second self-check,
 and stale claims removed (bevels exist since D197, kernel is v4).
 
-### Batch D214/D215 - phase 6 baking (2026-12-27)
+### Batch D214/D215 - phase 6 baking (2026-12-22)
 
 The baking phase of the render kernel spec: bakeScene computes a
 deterministic stylized bake (geometric raycast AO at vertices plus
@@ -2125,7 +2125,7 @@ existing .sculpt file to <stem>-baked.glb with a full report
 no specular (view-dependent), transparent parts skipped, rest-pose
 static, derived artifact separate from the canonical GLB.
 
-### Batch D216-D219 - enhancement arc from the consultations (2026-12-27)
+### Batch D216-D219 - enhancement arc from the consultations (2026-12-22)
 
 The remaining enhancement items from the skill guide and expert
 docs: parametric operators (roundedBox via corner-sphere hull,
@@ -2138,7 +2138,7 @@ mesh-space approximation), and keyframe tracks (anim/key DSL,
 glTF animations with Euler-to-quaternion, viewer autoplay, kernel
 PNG stays at rest pose). `anim` leaves the reserved words.
 
-### Batch D221 - soft triplanar UV (uv box) per part (2026-12-28)
+### Batch D221 - soft triplanar UV (uv box) per part (2026-12-22)
 
 The second enhancement arc opens with texture groundwork: the
 `uv planar|box` statement per part. Box is soft
@@ -2150,7 +2150,7 @@ eval (part.uvs) so the GLB writer, the raster kernel, and the
 bake share one source. Cube face-span tests guard against UV
 stretch. `uv` leaves the reserved words.
 
-### Batch D221b - compose traefik persist fix (vision creds) (2026-12-28)
+### Batch D221b - compose traefik persist fix (vision creds) (2026-12-22)
 
 User report: vision-model credentials added via the Settings modal
 kept vanishing on the deployed instance. Root cause verified live
@@ -2164,7 +2164,7 @@ must set the persist file). Host remediated live: vision keys
 recovered into the yui-data volume as /data/provider.env (0600,
 copied host-side only), compose patched, api recreated and healthy.
 
-### Batch D222 - procedural texture slots (2026-12-28)
+### Batch D222 - procedural texture slots (2026-12-22)
 
 `tex <pattern> scale=4 color2=#hex` per part with seven
 deterministic tile-periodic patterns (checker, stripes, dots,
@@ -2181,7 +2181,7 @@ generating the same scene GLB from two code trees (git worktree)
 and comparing bytes (16936, equal). 24 new tests. `tex` leaves
 the reserved words.
 
-### Batch D223 - eased keyframes (2026-12-28)
+### Batch D223 - eased keyframes (2026-12-22)
 
 ease=in (quadratic), out (inverse), inout (cubic smoothstep) join
 linear/step on key statements. Export uses densify-LINEAR: 8
@@ -2192,7 +2192,7 @@ every viewer interpolates identically, chosen over CUBICSPLINE.
 linear/step tracks untouched (byte-identical). 5 new tests incl.
 exact subkey float values read back from the BIN chunk.
 
-### Batch D224 - arc two docs (2026-12-28)
+### Batch D224 - arc two docs (2026-12-22)
 
 SKILL.md 1.6.0 (uv box, tex patterns + scale/color2, ease
 in/out/inout, reserved list now bone/skin only), RENDER-KERNEL.md
@@ -2203,7 +2203,7 @@ sculpt, core 848 passed + 16 skipped, web 58/58, tsc and biome
 clean. Remaining honest defers: photo comparison vs reference
 images (needs the vision host), skeletal skinning, morph targets.
 
-### Batch D225 - web build fix: browser-safe tile PNG encoder (2026-12-28)
+### Batch D225 - web build fix: browser-safe tile PNG encoder (2026-12-22)
 
 Dokploy image build failed: next build (web) died on
 UnhandledSchemeError node:zlib, pulled into the client bundle via
@@ -2222,7 +2222,7 @@ Docker command, npx turbo run build --filter=@yuika/web - green.
 worst-case noise, cross-scanline matches, byte determinism,
 tiny sizes). 241/241 in package; tsc and biome clean.
 
-### Batch D226 - session pill fix: live-state marker on hydration (2026-12-28)
+### Batch D226 - session pill fix: live-state marker on hydration (2026-12-22)
 
 User report: open a session mid-iteration (switch projects, work in
 another session, come back) and the persona looks idle with the
@@ -2253,7 +2253,7 @@ tests (markers present with correct shape for working, absent for
 done/null, since-branch untouched). 849 passed + 16 skipped core,
 88 api, 58 web, tsc and biome clean.
 
-### Batch D227 - photo comparison via vision, F7 closed (2026-12-28)
+### Batch D227 - photo comparison via vision, F7 closed (2026-12-22)
 
 The last open F7 item: comparing the rendered model against the REAL
 reference photo. D187 marked colorAndMaterial/majorGeometry/details as

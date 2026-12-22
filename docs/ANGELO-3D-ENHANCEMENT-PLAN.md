@@ -2496,7 +2496,7 @@ Angelo Reference-to-3D V1 is not complete until it can:
 
 **Final principle:** Angelo must model the subject as a coherent three-dimensional structure. It must not merely assemble objects that happen to resemble the subject from one camera angle.
 
-# Appendix D - Rekonsiliasi status repo (D185, 2026-12-23)
+# Appendix D - Rekonsiliasi status repo (D185, 2026-12-21)
 
 Dokumen ini versi 1.1 (v1.0 + addendum section 25-27). Bagian v1.0 yang
 menyatakan kapabilitas masa depan kini sebagian sudah terlunasi di repo;
