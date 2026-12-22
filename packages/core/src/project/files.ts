@@ -15,7 +15,7 @@ export interface FileNode {
   truncated?: boolean;
 }
 
-const SKIP_DIRS = new Set([".git", "node_modules", ".next", "__pycache__"]);
+const SKIP_DIRS = new Set([".git", "node_modules", ".next", "__pycache__", "_probes"]);
 // D125 (fix "tree terpotong"): pemotongan lama (600 entri, senyap) dinaikkan
 // + status truncation diekspos ke UI (buildFileTreeEx).
 // D126 (fix starvation pohon): walker lama DEPTH-FIRST dengan budget global

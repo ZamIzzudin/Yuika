@@ -21,6 +21,7 @@ export {
 export { parseSculpt } from "./parse.js";
 export {
   type ArgValue,
+  type DebugRenderMode,
   type MatAttr,
   type ParseIssue,
   type ParseResult,

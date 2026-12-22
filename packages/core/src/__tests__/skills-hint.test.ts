@@ -37,6 +37,16 @@ describe("matchSkillsForHint (D207)", () => {
   it("hint message menyebut skill_view wajib", () => {
     const msg = buildSkillHintMessage([INDEX[0]!]);
     expect(msg).toContain("[skill hint]");
-    expect(msg).toContain('skill_view("sculpt-studio")');
+    expect(msg).toContain("skill_view");
+    expect(msg).toContain("sculpt-studio");
+  });
+  it("D208: hint message mewajibkan TIAP skill yang cocok (multi-skill)", () => {
+    const msg = buildSkillHintMessage([INDEX[0]!, INDEX[1]!]);
+    expect(msg).toContain("sculpt-studio");
+    expect(msg).toContain("diagram-maker");
+    expect(msg).toContain("EACH skill");
+    expect(msg).toContain("not only the first");
+    // pesan lama (bias tunggal) tidak boleh muncul lagi
+    expect(msg).not.toMatch(/skill_view\("/);
   });
 });

@@ -68,14 +68,22 @@ export function matchSkillsForHint(userText: string, skills: SkillIndexEntry[]):
     .map((x) => x.skill);
 }
 
-/** Teks pengingat yang di-inject untuk turn itu (English, bukan UI copy). */
+/**
+ * Teks pengingat yang di-inject untuk turn itu (English, bukan UI copy).
+ * D208: MULTI-SKILL: semua kecocokan wajib dimuat, bukan cuma teratas;
+ * satu turn boleh (bahkan diharapkan) memakai beberapa skill: bagian
+ * analisis/riset/rencana/eksekusi/evaluasi bisa masing-masing beda skill.
+ */
 export function buildSkillHintMessage(matches: SkillIndexEntry[]): string {
   const names = matches.map((m) => m.name).join(", ");
-  const top = matches[0]!.name;
   return [
     `[skill hint] The user request matches these bundled skills: ${names}.`,
-    `You MUST call skill_view("${top}") now and follow that skill for this task`,
-    `instead of answering from memory. If it turns out to be a poor fit after`,
-    `reading it, say so and continue. This reminder applies to this turn only.`,
+    `You MUST call skill_view on EACH skill listed above that covers any part`,
+    `of this task (not only the first), and follow each one for the part it`,
+    `covers. One turn may combine several skills: a request that spans`,
+    `analysis, research, planning, execution, and evaluation may need one`,
+    `skill per kind of work. Answering any part from memory when a matching`,
+    `skill exists is a quality failure. If a skill turns out to be a poor fit`,
+    `after reading it, say so and continue. This reminder applies to this turn only.`,
   ].join(" ");
 }

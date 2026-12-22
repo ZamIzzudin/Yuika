@@ -11,6 +11,14 @@ describe("project files ( v0)", () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "yui-files-"));
   });
 
+  it("D209: direktori _probes (probe render 3D) disembunyikan dari tree", () => {
+    fs.mkdirSync(path.join(root, "_probes"));
+    fs.writeFileSync(path.join(root, "_probes", "bot-front.png"), "x");
+    fs.writeFileSync(path.join(root, "a.md"), "isi");
+    const t = buildFileTree(root);
+    expect(t.map((n) => n.name)).toEqual(["a.md"]); // _probes tidak muncul
+  });
+
   it("tree: folder dulu (AZ), file dotfile & node_modules disembunyikan", () => {
     fs.mkdirSync(path.join(root, "code"));
     fs.mkdirSync(path.join(root, ".git"));

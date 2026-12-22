@@ -214,6 +214,75 @@ describe("asset3d_render (D173)", () => {
     expect(fs.existsSync(path.join(ws, "assets", "bot-top.png"))).toBe(true);
   });
 
+  it("D209: probe render menulis ke _probes/ (hidden), bukan di samping aset", async () => {
+    await registry.dispatch("asset3d_eval", { path: "assets/bot.sculpt", source: BOT }, ctx());
+    const r = await registry.dispatch(
+      "asset3d_render",
+      { path: "assets/bot.sculpt", probe: true, clay: true, views: "front,top" },
+      ctx(),
+    );
+    expect(r.isError).toBeFalsy();
+    const res = r.result as Record<string, unknown>;
+    expect(res["probed"]).toBe(true);
+    const views = res["views"] as { view: string; png: string }[];
+    expect(views[0]!["png"]).toBe("_probes/bot-front.png");
+    expect(views[1]!["png"]).toBe("_probes/bot-top.png");
+    expect(fs.existsSync(path.join(ws, "_probes", "bot-front.png"))).toBe(true);
+    expect(fs.existsSync(path.join(ws, "assets", "bot-front.png"))).toBe(false);
+  });
+
+  it("D209: probe render keep-last — set probe baru membersihkan probe lama", async () => {
+    await registry.dispatch("asset3d_eval", { path: "assets/bot.sculpt", source: BOT }, ctx());
+    await registry.dispatch(
+      "asset3d_render",
+      { path: "assets/bot.sculpt", probe: true, views: "front,top" },
+      ctx(),
+    );
+    expect(fs.existsSync(path.join(ws, "_probes", "bot-front.png"))).toBe(true);
+    await registry.dispatch(
+      "asset3d_render",
+      { path: "assets/bot.sculpt", probe: true, views: "iso" },
+      ctx(),
+    );
+    expect(fs.existsSync(path.join(ws, "_probes", "bot-front.png"))).toBe(false);
+    expect(fs.existsSync(path.join(ws, "_probes", "bot-iso.png"))).toBe(true);
+  });
+
+  it("D209: simpan aset final (eval non-probe) membersihkan _probes/ + PNG sudut basi", async () => {
+    await registry.dispatch("asset3d_eval", { path: "assets/bot.sculpt", source: BOT }, ctx());
+    // review non-probe: PNG sudut tersimpan di samping aset
+    await registry.dispatch("asset3d_render", { path: "assets/bot.sculpt", views: "front" }, ctx());
+    expect(fs.existsSync(path.join(ws, "assets", "bot-front.png"))).toBe(true);
+    // probe render mengotori _probes/
+    await registry.dispatch("asset3d_render", { path: "assets/bot.sculpt", probe: true, views: "iso" }, ctx());
+    // simpan ulang (geometri berubah) → keduanya dibersihkan
+    await registry.dispatch("asset3d_eval", { path: "assets/bot.sculpt", source: BOT }, ctx());
+    expect(fs.existsSync(path.join(ws, "assets", "bot-front.png"))).toBe(false);
+    expect(fs.existsSync(path.join(ws, "_probes"))).toBe(false);
+    // aset final tetap utuh
+    expect(fs.existsSync(path.join(ws, "assets", "bot.png"))).toBe(true);
+    expect(fs.existsSync(path.join(ws, "assets", "bot.glb"))).toBe(true);
+  });
+
+  it("D209: probe render bebas-approval (path di luar prefix pun jalan saat probe)", async () => {
+    // ctx menolak semua approval; probe tidak meminta persetujuan
+    const rejectCtx = () =>
+      ({
+        sessionId: "s1",
+        turnId: "t1",
+        workspacePath: ws,
+        emit: () => {},
+        requestApproval: async () => { throw new Error("approval tidak boleh diminta untuk probe render"); },
+      }) as never;
+    await registry.dispatch("asset3d_eval", { path: "assets/bot.sculpt", source: BOT }, ctx());
+    const r = await registry.dispatch(
+      "asset3d_render",
+      { path: "assets/bot.sculpt", probe: true },
+      rejectCtx(),
+    );
+    expect(r.isError).toBeFalsy();
+  });
+
   it("tolak az di luar jangkauan (zod guard)", async () => {
     await registry.dispatch("asset3d_eval", { path: "assets/bot.sculpt", source: BOT }, ctx());
     const r = await registry.dispatch("asset3d_render", { path: "assets/bot.sculpt", az: 999 }, ctx());

@@ -7,7 +7,15 @@
 // viewer 3D interaktif = D174; persona Angelo = D175.
 import { z } from "zod";
 import { registry } from "../registry.js";
-import { buildSculpt, parseSculpt, evalSculpt, qualityReport, renderScene, type SculptDoc } from "@yuika/sculpt";
+import {
+  buildSculpt,
+  parseSculpt,
+  evalSculpt,
+  qualityReport,
+  renderScene,
+  type RenderResult,
+  type SculptDoc,
+} from "@yuika/sculpt";
 import { safeProjectPath } from "../project/files.js";
 import { moduleLogger } from "../logger.js";
 import * as fs from "node:fs";
@@ -47,6 +55,32 @@ function stemOf(rel: string): { sculpt: string; glb: string; png: string } {
   return { sculpt: rel, glb: `${noExt}.glb`, png: `${noExt}.png` };
 }
 
+const PROBES_DIR = "_probes";
+const VIEW_NAMES = ["front", "back", "left", "right", "top", "iso"];
+
+/** D209: probe render tulis ke _probes/ — disembunyikan dari tree Files
+ *  dan zip project. Keep-last: probe render baru membersihkan isi lama
+ *  (deterministik di mesin, tidak bergantung perilaku model). */
+async function purgeProbes(workspacePath: string): Promise<void> {
+  try {
+    await fs.promises.rm(safeProjectPath(workspacePath, PROBES_DIR), { recursive: true, force: true });
+  } catch {
+    /* best-effort: tree tetap menyembunyikan sisanya */
+  }
+}
+
+/** D209: <stem>-<view>.png = render sudut dari geometri LAMA; source
+ *  disimpan ulang → render itu basi → dihapus supaya workspace bersih. */
+async function removeStaleViewPngs(workspacePath: string, png: string): Promise<void> {
+  for (const v of VIEW_NAMES) {
+    try {
+      await fs.promises.rm(safeProjectPath(workspacePath, png.replace(/\.png$/, `-${v}.png`)), { force: true });
+    } catch {
+      /* best-effort */
+    }
+  }
+}
+
 export function registerSculptTools(): void {
   /** D201: format durasi ms jujur (ms di bawah 1s; s satu desimal). */
 function fmtDur(ms: number): string {
@@ -55,7 +89,7 @@ function fmtDur(ms: number): string {
 registry.register({
     name: "asset3d_eval",
     description:
-      "Bangun aset 3D dari source DSL yui-sculpt v1 (clean-room Yuika, in-process). Menulis 3 file di workspace: source .sculpt (teks, bisa di-edit ulang), .glb (glTF 2.0 Y-up, PBR factors — siap dipakai kode three.js/game/web), .png (render studio deterministik, zero-GPU — thumbnail/kartu artefak). probe=true (D198): validasi+eval TANPA menulis file — iterasi cepat, workspace tetap bersih; simpan final sekali saja di SATU path per aset. Grammar: part NAME = prim(...) + prim(...) - prim(...) dengan postfix .move(x,y,z) .rot(deg) .scale(s) .mirror(x=1) .on(part, face, gap=) .repeat(n, r=) ; primitif: box(w,h,d) cyl(r,h,r2,seg) sphere(r,seg) torus(R,r,seg) revolve(pts,deg,seg) extrude(pts,h) ; atribut part: mat color=#rrggbb metal=0..1 rough=0..1 emissive= alpha= name=, pivot x y z, parent otherPart. Konvensi: Y-up, satuan METER, primitif bottom-anchored (berdiri di lantai). Response menyertakan facts (volume, bbox, tris) + warning — perbaiki lalu tulis ulang bila ada warning. Satuan meter: objek stylized biasanya 0.2-3 m.",
+      "Bangun aset 3D dari source DSL yui-sculpt v1 (clean-room Yuika, in-process). Menulis 3 file di workspace: source .sculpt (teks, bisa di-edit ulang), .glb (glTF 2.0 Y-up, PBR factors — siap dipakai kode three.js/game/web), .png (render studio deterministik, zero-GPU — thumbnail/kartu artefak). probe=true (D198): validasi+eval TANPA menulis file — iterasi cepat, workspace tetap bersih; simpan final sekali saja di SATU path per aset (menyimpan otomatis membersihkan _probes/ dan PNG sudut basi, D209). Grammar: part NAME = prim(...) + prim(...) - prim(...) dengan postfix .move(x,y,z) .rot(deg) .scale(s) .mirror(x=1) .on(part, face, gap=) .repeat(n, r=) ; primitif: box(w,h,d) cyl(r,h,r2,seg) sphere(r,seg) torus(R,r,seg) revolve(pts,deg,seg) extrude(pts,h) ; atribut part: mat color=#rrggbb metal=0..1 rough=0..1 emissive= alpha= name=, pivot x y z, parent otherPart. Konvensi: Y-up, satuan METER, primitif bottom-anchored (berdiri di lantai). Response menyertakan facts (volume, bbox, tris) + warning — perbaiki lalu tulis ulang bila ada warning. Satuan meter: objek stylized biasanya 0.2-3 m.",
     parameters: evalSchema,
     approvalPolicy: (args: z.infer<typeof evalSchema>) =>
       // D198: probe tak menulis apa pun — bebas-approval; path kosong
@@ -66,7 +100,7 @@ registry.register({
     handler: async (args: z.infer<typeof evalSchema>, ctx) => {
       const probe = args.probe === true;
       const rel = (args.path ?? "").replace(/\\/g, "/");
-      if (!probe && (!rel || !rel.toLowerCase().endsWith(".sculpt"))) {
+      if (!probe && !rel?.toLowerCase().endsWith(".sculpt")) {
         return { result: { error: "path is required and must end with .sculpt (or set probe=true to iterate without writing files)" }, isError: true };
       }
       const res = await buildSculpt(args.source);
@@ -83,6 +117,10 @@ registry.register({
         await fs.promises.writeFile(abs, args.source, "utf-8");
         await fs.promises.writeFile(safeProjectPath(ctx.workspacePath, glb), res.glb);
         await fs.promises.writeFile(safeProjectPath(ctx.workspacePath, png), res.png);
+        // D209: aset final tersimpan → probe render & PNG sudut dari
+        // geometri lama tidak dipakai lagi → dibersihkan otomatis.
+        await purgeProbes(ctx.workspacePath);
+        await removeStaleViewPngs(ctx.workspacePath, png);
       }
       log.info({ path: rel, probe, parts: res.facts.parts.length, tris: res.facts.totalTris }, "sculpt built");
       // D190 (Batch 4): quality gate kernel - severity jujur (critical blokir PASS).
@@ -177,7 +215,7 @@ registry.register({
   registry.register({
     name: "asset3d_render",
     description:
-      "Render ulang PNG studio dari file .sculpt yang ada (ubah kamera/format tanpa mengubah geometri): az (azimuth derajat), el (elevasi derajat), w/h (64..4096), bg (#rrggbb), clay (true = netral abu tanpa warna, untuk menilai bentuk), views (daftar sudut dipisah koma: front/back/left/right/top/iso — menulis satu PNG per sudut, D206 multi-angle satu perintah). Menulis ulang .png (dan .glb — deterministik, byte identik bila source tak berubah). Pakai untuk iterasi angle/thumbnail/review multi-sudut.",
+      "Render ulang PNG studio dari file .sculpt yang ada (ubah kamera/format tanpa mengubah geometri): az (azimuth derajat), el (elevasi derajat), w/h (64..4096), bg (#rrggbb), clay (true = netral abu tanpa warna, untuk menilai bentuk), views (daftar sudut dipisah koma: front/back/left/right/top/iso — menulis satu PNG per sudut, D206 multi-angle satu perintah). debug (normal/depth/shadow/ao/albedo/direct/ambient/wireframe — visualisasi satu subsystem untuk diagnosis artefak, D210), shading (blinn-phong default | ggx microfacet, D210), shadowRes (256 default | 512 utk PCF 5x5), aoSamples (8 default | 12 | 16). Menulis ulang .png (dan .glb — deterministik, byte identik bila source tak berubah). probe=true (D209): PNG ke _probes/ sementara (tersembunyi + auto-bersih) untuk iterasi review. Pakai untuk iterasi angle/thumbnail/review multi-sudut.",
     parameters: z.object({
       path: z.string().min(1).describe("path relatif workspace file .sculpt"),
       az: z.number().min(-360).max(360).optional().describe("azimuth kamera (derajat)"),
@@ -187,10 +225,26 @@ registry.register({
       bg: z.string().regex(/^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/).optional().describe("warna latar #rrggbb"),
       clay: z.boolean().optional().describe("mode clay: semua part abu netral (menilai bentuk tanpa warna)"),
       views: z.string().regex(/^[a-z,]+$/).optional().describe("sudut multi-render dipisah koma (front/back/left/right/top/iso)"),
+      debug: z.enum(["normal", "depth", "shadow", "ao", "albedo", "direct", "ambient", "wireframe"]).optional().describe("mode diagnostik: visualisasi satu subsystem (normal/depth/shadow/ao/albedo/direct/ambient/wireframe)")
+        ,
+      shading: z.enum(["blinn-phong", "ggx"]).optional().describe("model shading: blinn-phong (default, look studio) atau ggx (microfacet, roughness-aware)")
+        ,
+      shadowRes: z.union([z.literal(256), z.literal(512)]).optional().describe("resolusi shadow map: 256 (PCF 3x3) atau 512 (PCF 5x5)")
+        ,
+      aoSamples: z.union([z.literal(8), z.literal(12), z.literal(16)]).optional().describe("jumlah sampel SSAO: 8/12/16 (pola tetap)")
+        ,
+      probe: z.boolean().optional().describe("D209: render sementara ke _probes/ (tersembunyi dari Files, otomatis dibersihkan saat aset final disimpan) — iterasi review tanpa mengotori workspace"),
     }),
-    approvalPolicy: (args: { path: string }) => sculptPrefix(args.path.replace(/\\/g, "/")),
+    approvalPolicy: (args: { path: string; probe?: boolean }) =>
+      // D209: probe render tak menyentuh file project → bebas-approval.
+      args.probe === true ? null : sculptPrefix(args.path.replace(/\\/g, "/")),
     handler: async (
-      args: { path: string; az?: number; el?: number; w?: number; h?: number; bg?: string; clay?: boolean; views?: string },
+      args: { path: string; az?: number; el?: number; w?: number; h?: number; bg?: string; clay?: boolean; views?: string;
+          debug?: "normal" | "depth" | "shadow" | "ao" | "albedo" | "direct" | "ambient" | "wireframe";
+          shading?: "blinn-phong" | "ggx";
+          shadowRes?: 256 | 512;
+          aoSamples?: 8 | 12 | 16;
+          probe?: boolean },
       ctx,
     ) => {
       const rel = args.path.replace(/\\/g, "/");
@@ -229,8 +283,22 @@ registry.register({
           bg: args.bg ?? ev.render.bg,
           lights: ev.lights,
           clay: args.clay === true,
+          // D210: opsi kernel render (diagnostik + kualitas) — opsional,
+          // default = perilaku lama (blinn-phong, shadow 256, AO 8).
+          ...(args.debug ? { debug: args.debug } : {}),
+          ...(args.shading ? { shading: args.shading } : {}),
+          ...(args.shadowRes ? { shadowRes: args.shadowRes } : {}),
+          ...(args.aoSamples ? { ao: { samples: args.aoSamples } } : {}),
         };
         const { glb, png } = stemOf(rel);
+        // D209: probe → semua PNG ke _probes/ (keep-last; tersembunyi;
+        // dibersihkan otomatis saat aset final disimpan via asset3d_eval).
+        const probe = args.probe === true;
+        if (probe) {
+          await purgeProbes(ctx.workspacePath);
+          await fs.promises.mkdir(safeProjectPath(ctx.workspacePath, PROBES_DIR), { recursive: true });
+        }
+        const basePng = probe ? `${PROBES_DIR}/${png.split("/").pop()}` : png;
         const viewNames = (args.views ?? "")
           .split(",")
           .map((v) => v.trim())
@@ -242,7 +310,7 @@ registry.register({
         }
         if (viewNames.length > 0) {
           // multi-sudut: satu PNG per sudut <stem>-<view>.png
-          const out: { view: string; png: string; renderMs: number }[] = [];
+          const out: { view: string; png: string; renderMs: number; report: RenderResult["report"] }[] = [];
           for (const v of viewNames) {
             const t0 = Date.now();
             const rr = await renderScene(ev.renderParts, {
@@ -250,9 +318,9 @@ registry.register({
               az: VIEWS[v]!.az,
               el: VIEWS[v]!.el,
             });
-            const vpng = png.replace(/\.png$/, `-${v}.png`);
+            const vpng = basePng.replace(/\.png$/, `-${v}.png`);
             await fs.promises.writeFile(safeProjectPath(ctx.workspacePath, vpng), rr.png);
-            out.push({ view: v, png: vpng, renderMs: Date.now() - t0 });
+            out.push({ view: v, png: vpng, renderMs: Date.now() - t0, report: rr.report });
           }
           log.info({ path: rel, views: viewNames.join(",") }, "sculpt multi-view rendered");
           return {
@@ -260,6 +328,12 @@ registry.register({
               path: rel,
               views: out,
               clay: args.clay === true,
+              ...(probe
+                ? {
+                    probed: true,
+                    note: "probe: render sementara di _probes/ (tidak tampil di Files, otomatis dibersihkan saat aset final disimpan) — panggil ulang tanpa probe untuk menyimpan PNG sudut secara permanen",
+                  }
+                : {}),
               renderMs: Date.now() - rt0,
             },
           };
@@ -269,15 +343,23 @@ registry.register({
           az: args.az ?? ev.render.az,
           el: args.el ?? ev.render.el,
         });
-        await fs.promises.writeFile(safeProjectPath(ctx.workspacePath, png), rr.png);
+        await fs.promises.writeFile(safeProjectPath(ctx.workspacePath, basePng), rr.png);
         log.info({ path: rel, w: rr.w, h: rr.h, clay: args.clay === true }, "sculpt re-rendered");
         return {
           result: {
             path: rel,
-            png,
+            png: basePng,
             w: rr.w,
             h: rr.h,
             clay: args.clay === true,
+            // D210: report render (kamera/lights/quality) utk audit.
+            report: rr.report,
+            ...(probe
+              ? {
+                  probed: true,
+                  note: "probe: render sementara di _probes/ (tidak tampil di Files, otomatis dibersihkan saat aset final disimpan) — panggil ulang tanpa probe untuk menyimpan PNG secara permanen",
+                }
+              : {}),
             // D201: durasi render (ms, wall-clock).
             renderMs: Date.now() - rt0,
           },

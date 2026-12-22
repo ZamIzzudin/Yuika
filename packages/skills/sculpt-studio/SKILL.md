@@ -27,18 +27,32 @@ Write a `.sculpt` file with `asset3d_eval`. It evaluates in-process
 The response returns geometry facts (volume, bbox, triangle count) and
 warnings. Fix every warning before calling the asset done.
 
-## Workspace hygiene (D198)
+## Workspace hygiene (D198, updated D209)
 
 Every save writes three files at once, so iterating by saving pollutes
-the workspace fast. Iterate with `asset3d_eval` `probe: true` - it
-validates and evaluates the source and returns the same facts and
-warnings WITHOUT writing anything. Save exactly once per asset at ONE
-stable path (e.g. `assets/robot.sculpt`) when the result is good:
-re-evaluating the same path overwrites the three files in place.
-Never create versioned copies (`robot-v2.sculpt`, `probe-*.png`) -
-if stale files from earlier work exist, remove them with
-`delete_file` (old text content is snapshotted to revisions, so it
-stays recoverable from the Files tab).
+the workspace fast. Two probe tools keep the workspace clean, and the
+engine cleans up automatically:
+
+- Geometry iteration: `asset3d_eval` `probe: true` - validates and
+  evaluates the source and returns the same facts and warnings WITHOUT
+  writing anything.
+- Camera and angle review: `asset3d_render` `probe: true` (D209) -
+  renders to a hidden `_probes/` directory. Probe renders never appear
+  in the Files tree and the engine keeps only the latest probe set
+  (keep-last), so repeated view checks cannot pile up.
+- Saving the final asset (`asset3d_eval` with a path) automatically
+  purges `_probes/` and deletes stale multi-angle PNGs rendered from
+  the old geometry. You do not need to clean probes yourself.
+
+Save exactly once per asset at ONE stable path (e.g.
+`assets/robot.sculpt`) when the result is good: re-evaluating the
+same path overwrites the three files in place. Never create versioned
+copies (`robot-v2.sculpt`, `probe-*.png`). If stale files from
+earlier work exist, remove them with `delete_file` (old text content
+is snapshotted to revisions, so it stays recoverable from the Files
+tab). Multi-angle PNGs next to the asset (`robot-front.png`, ...) are
+deliberate deliverables: render them without `probe` only when the
+asset is final and the angles are part of the deliverable.
 
 ## When to use this
 

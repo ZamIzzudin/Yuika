@@ -20,7 +20,7 @@ export function registerSkillTools(skillsDir: string): void {
 
   registry.register({
     name: "skill_view",
-    description: "Baca isi penuh satu skill (instruksi lengkap) berdasarkan nama.",
+    description: "Baca isi penuh satu skill (instruksi lengkap) berdasarkan nama. D208: dipanggil berkali-kali dalam satu turn utk memuat BEBERAPA skill (mis. analisis, riset, rencana, eksekusi, evaluasi beda skill).",
     parameters: z.object({ name: z.string().min(1) }),
     handler: async (args: { name: string }) => {
       const skill = listSkills(skillsDir).find((s) => s.name === args.name);

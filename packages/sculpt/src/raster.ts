@@ -1,30 +1,79 @@
-// @yuika/sculpt, D206: rasterizer software MURNI — arsitektur
-// multi-pass hasil konsultasi expert (docs/RENDER-KERNEL.md + ulasan):
-//   pass 0  shadow map ortho dari key light (256x256, depth = MAX,
-//            PCF 3x3 + normal-offset + bias saat sampling)
+// @yuika/sculpt, D210: rasterizer software MURNI — multi-pass sesuai
+// spesifikasi enhancement (D:\download\...enhancement-spec.md):
+//   pass 0  shadow map ortho dari key light (256 default / 512 "high",
+//            PCF 3x3 / 5x5, normal-offset + bias saat sampling)
 //   pass 1  G-buffer: eyeZ + triRef (part/tri/bary) per piksel,
 //            near-plane clip Sutherland-Hodgman, backface cull
-//   pass 2  shading per piksel: Blinn-Phong, key light dikalikan
-//            faktor shadow, ambient dikalikan SSAO (8 sampel tetap),
+//   pass 2  shading per piksel: Blinn-Phong (default) ATAU GGX
+//            (opt-in, spec 8.3), key light x shadow, ambient x SSAO,
 //            soft-clip > 0.8 LINIER, supersampling opsional (rata-rata
 //            linier sebelum gamma), sRGB encode deterministik (dmath).
-// Normal: crease-angle 40 deg (muka beda arah > 40 deg TIDAK digabung —
-// kubus flat per sisi; bola tetap halus) + weld posisi 5 desimal.
-// Determinisme lintas mesin: hanya operasi dasar + sqrt + dmath
-// (Math.sin/pow/hypot "implementation-approximated" dilarang di sini).
-// Mode: clay (netral abu), debugBackfaces (magenta), samples 1|2.
-// Part shadowOnly: dilewati pass warna, ikut pass shadow (plafon
-// ruangan tak terlihat tapi meneduhi — ulasan expert bagian 5).
-// Aman di-bundle browser (tanpa node:zlib — PNG di-encode render.ts).
+//
+// D210 (fase 1 — correctness, spec P0):
+//   * interpolasi PERSPECTIVE-CORRECT: 1/z affine di layar → z = 1/Σλi·izi;
+//     barycentric asli (utk rekonstruksi pos/normal di pass 2) di-
+//     perspektif-koreksi dengan bobot λi·izi (spec 5.1 — kode lama
+//     menginterpolasi affinely di ruang layar: salah utk segitiga yang
+//     membentang kedalaman, mis. lantai).
+//   * sampel di PUSAT piksel/sub-piksel (x+0.5, y+0.5), bukan sudut.
+//   * FILL CONVENTION top-left (spec 5.2): tepi bersama dua segitiga
+//     tergambar TEPAT SEKALI (tanpa crack, tanpa double-shade).
+//     Aturan: boundary diterima iff dy<0 || (dy==0 && dx>0) pada tepi
+//     terarah (interior di sisi w>=0) — diverifikasi diagonal quad.
+//   * segitiga degenerate (area<=0) di-skip; klaster crease tidak
+//     tercemar (rep cluster hanya muka valid).
+//   * matematika deterministik (dmath) + sqrt IEEE — Math.sin/pow/hypot
+//     dilarang (implementation-approximated, lintas mesin beda).
+//
+// D210 (fase 2 — diagnostik + kualitas, spec 6.5/7.3/13):
+//   * debug modes: normal/depth/shadow/ao/albedo/direct/ambient/wireframe
+//     (beauty & clay & debugBackfaces tetap). Diagnostik menjawab
+//     "subsystem mana yang menyebabkan artefak ini?".
+//   * shadowRes 256|512 (PCF 3x3|5x5), AO samples 8|12|16 + intensity.
+//
+// D210 (fase 3 — material, spec 8.3):
+//   * shading "ggx" opt-in (D_GGX + Smith height-correlated + Schlick,
+//     roughness floor 0.05, diffuse turun saat metal naik); Blinn-Phong
+//     tetap default & kompatibel (byte lama berubah karena koreksi
+//     perspektif + pusat piksel — RENDER_VERSION 3).
+//
+// D210 (fase 4 — color, spec 9): sRGB piecewise (0.0031308/12.92/
+// 1.055·x^(1/2.4)-0.055), soft-clip C1-kontinu monoton (0.8..1),
+// supersampling rata-rata LINIER sebelum gamma; background tanpa
+// soft-clip. Report render terstruktur (spec 16.2) dikembalikan.
+//
+// Part shadowOnly: dilewati pass warna, ikut pass shadow. Aman di-bundle
+// browser (tanpa node:zlib — PNG di-encode render.ts).
 import { type PartResult } from "./eval.js";
 import { resolveLights, type ResolvedLights } from "./lights.js";
-import { parseHexColor, type RenderOpts } from "./model.js";
+import { parseHexColor, type DebugRenderMode, type RenderOpts } from "./model.js";
 import { dasin, datan2, dcos, dPowInt, dPowInv2_4, dsin, dtan } from "./dmath.js";
+
+export interface RasterReport {
+  camera: {
+    mode: "auto" | "explicit";
+    az: number;
+    el: number;
+    dist: number;
+    fovYDeg: number;
+    near: number;
+  };
+  lights: { slot: string; space: "camera" | "world"; dir: [number, number, number]; intensity: number }[];
+  quality: {
+    ssaa: 1 | 2;
+    shading: "blinn-phong" | "ggx";
+    shadowRes: number;
+    aoSamples: number;
+    aoIntensity: number;
+    debug: DebugRenderMode | null;
+  };
+}
 
 export interface RasterResult {
   rgb: Uint8Array;
   w: number;
   h: number;
+  report: RasterReport;
 }
 
 interface V3 {
@@ -34,7 +83,7 @@ interface V3 {
 }
 
 const sub = (a: V3, b: V3): V3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
-const add = (a: V3, b: V3): V3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
+const add = (a: V3, b: V3): V3 => { return { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }; };
 const mul = (a: V3, s: number): V3 => ({ x: a.x * s, y: a.y * s, z: a.z * s });
 const dot = (a: V3, b: V3): number => a.x * b.x + a.y * b.y + a.z * b.z;
 const cross = (a: V3, b: V3): V3 => ({
@@ -63,11 +112,30 @@ function azElFromDir(d: V3): { az: number; el: number } {
   return { az, el };
 }
 
-// ---- mesh shading: crease-angle vertex normals (ulasan 2.1) ----
+/** Soft-clip highlight linier (spec 9.3): C1-kontinu di 0.8, monoton,
+ *  saturasi halus menuju 1.0 (murni putih tetap terbedakan dari
+ *  hampir-putih). Ekspor untuk test properti (D210). */
+export function softClip(x: number): number {
+  if (x <= 0.8) return x;
+  const t = (x - 0.8) / 0.2;
+  return 0.8 + (0.2 * t) / (1 + t);
+}
+
+function toByte(x: number): number {
+  const v = Math.min(1, Math.max(0, x));
+  const enc = v <= 0.0031308 ? v * 12.92 : 1.055 * dPowInv2_4(v) - 0.055;
+  return Math.round(Math.min(1, Math.max(0, enc)) * 255);
+}
+
+// ---- mesh shading: crease-angle vertex normals (baseline D206) ----
 
 /** Mesh hasil weld posisi + split klaster arah muka: muka yang
  *  normalnya berbeda > creaseDeg TIDAK berbagi vertex — kubus flat
- *  per sisi, bola tetap halus. Urutan iterasi tetap = deterministik. */
+ *  per sisi, bola tetap halus. Urutan iterasi tetap = deterministik.
+ *  D210 (spec 5.4): weld POSISI dan smoothing NORMAL adalah keputusan
+ *  terpisah (klaster = smoothing group); normal tersimpan per corner
+ *  klaster, bukan direkonstruksi dari posisi gabungan. Segitiga
+ *  degenerate tidak mencemar klaster (rep hanya muka valid). */
 interface ShadingMesh {
   pos: Float32Array;
   nrm: Float32Array;
@@ -84,15 +152,15 @@ function buildShadingMesh(positions: Float32Array, indices: Uint32Array, creaseD
     const va: V3 = { x: positions[ia * 3] ?? 0, y: positions[ia * 3 + 1] ?? 0, z: positions[ia * 3 + 2] ?? 0 };
     const vb: V3 = { x: positions[ib * 3] ?? 0, y: positions[ib * 3 + 1] ?? 0, z: positions[ib * 3 + 2] ?? 0 };
     const vc: V3 = { x: positions[ic * 3] ?? 0, y: positions[ic * 3 + 1] ?? 0, z: positions[ic * 3 + 2] ?? 0 };
-    triN.push(norm(cross(sub(vb, va), sub(vc, va))));
+    const cr = cross(sub(vb, va), sub(vc, va));
+    // D210: muka degenerate (luas ~0) → normal (0,0,0), TIDAK ikut
+    // klaster (dot=0 < creaseCos → klaster sendiri; segitiga ini juga
+    // tidak pernah ter-raster karena area layar <= 0).
+    triN.push(norm(cr));
   }
-  // klaster per posisi (key 5 desimal): representative = akumulasi
-  // normal muka (area-weighted via cross tak dinormalisasi? di sini
-  // unit — cukup: klaster dipisah sudut, bobot pakai frekuensi).
   const groups = new Map<string, { rep: V3 }[][]>();
   const vertKey = (vi: number): string =>
     `${(positions[vi * 3] ?? 0).toFixed(5)},${(positions[vi * 3 + 1] ?? 0).toFixed(5)},${(positions[vi * 3 + 2] ?? 0).toFixed(5)}`;
-  // cornerCluster[t][c] = klaster id di posisi corner itu
   const cornerCluster: number[][] = [];
   for (let t = 0; t + 2 < indices.length; t += 3) {
     const row: number[] = [];
@@ -125,7 +193,6 @@ function buildShadingMesh(positions: Float32Array, indices: Uint32Array, creaseD
     }
     cornerCluster.push(row);
   }
-  // vertex baru per (posisi, klaster)
   const vertMap = new Map<string, number>();
   const pos: number[] = [];
   const nrm: number[] = [];
@@ -160,8 +227,12 @@ interface Camera {
   up: V3;
   f: number;
   near: number;
+  far: number;
   camAz: number;
   camEl: number;
+  camDist: number;
+  explicit: boolean;
+  fovYDeg: number;
 }
 
 function buildCamera(opts: RenderOpts, center: V3, radius: number): Camera {
@@ -169,7 +240,9 @@ function buildCamera(opts: RenderOpts, center: V3, radius: number): Camera {
   let fovY: number;
   let camAz: number;
   let camEl: number;
+  let explicit = false;
   if (opts.camera) {
+    explicit = true;
     eye = { x: opts.camera.eye[0], y: opts.camera.eye[1], z: opts.camera.eye[2] };
     const ae = azElFromDir(
       sub(
@@ -210,33 +283,37 @@ function buildCamera(opts: RenderOpts, center: V3, radius: number): Camera {
     up,
     f: 1 / dtan(fovY / 2),
     near: Math.max(0.01, dist - radius * 2.5),
+    far: dist + radius * 2.5,
     camAz,
     camEl,
+    camDist: dist,
+    explicit,
+    fovYDeg: fovY / DEG,
   };
 }
 
 // ---- pass 0: shadow map ortho dari key light ----
 
-const SHADOW_RES = 256;
-
 interface ShadowMap {
   depth: Float32Array;
+  res: number;
   right: V3;
   up: V3;
   ldir: V3;
   extent: number;
   depthR: number;
+  pcf: number; // 1 → 3x3, 2 → 5x5
 }
 
-function buildShadowMap(parts: PartResult[], L: ResolvedLights, center: V3, radius: number): ShadowMap {
+function buildShadowMap(parts: PartResult[], L: ResolvedLights, center: V3, radius: number, res: number): ShadowMap {
   const ldir = L.key.dir;
   const worldUp: V3 = { x: 0, y: 1, z: 0 };
   const right = norm(cross(mul(ldir, -1), Math.abs(ldir.y) > 0.98 ? { x: 1, y: 0, z: 0 } : worldUp));
   const up = cross(right, ldir);
   const extent = radius * 1.6;
   const depthR = radius * 1.2;
-  const depth = new Float32Array(SHADOW_RES * SHADOW_RES);
-  const W = SHADOW_RES;
+  const depth = new Float32Array(res * res);
+  const W = res;
   for (const part of parts) {
     const positions = part.positions;
     const indices = part.indices;
@@ -248,6 +325,7 @@ function buildShadowMap(parts: PartResult[], L: ResolvedLights, center: V3, radi
         const rel = sub(p, center);
         exy.push({ x: dot(rel, right), y: dot(rel, up), z: dot(rel, ldir) });
       }
+      // D210: sampel pusat texel (x+0.5) — konsisten dengan pass 1.
       const x0 = ((exy[0]!.x / extent + 1) / 2) * (W - 1);
       const y0 = ((1 - exy[0]!.y / extent) / 2) * (W - 1);
       const x1 = ((exy[1]!.x / extent + 1) / 2) * (W - 1);
@@ -266,8 +344,10 @@ function buildShadowMap(parts: PartResult[], L: ResolvedLights, center: V3, radi
       const d2 = (exy[2]!.z + depthR) / (2 * depthR);
       for (let y = minYt; y <= maxYt; y++) {
         for (let x = minXt; x <= maxXt; x++) {
-          const w0 = ((x1 - x) * (y2 - y) - (x2 - x) * (y1 - y)) / area;
-          const w1 = ((x2 - x) * (y0 - y) - (x0 - x) * (y2 - y)) / area;
+          // proyeksi ORTHO: interpolasi layar-affine = eksak (spec 5.1
+          // hanya menuntut koreksi perspektif untuk proyeksi perspektif).
+          const w0 = ((x1 - (x + 0.5)) * (y2 - (y + 0.5)) - (x2 - (x + 0.5)) * (y1 - (y + 0.5))) / area;
+          const w1 = ((x2 - (x + 0.5)) * (y0 - (y + 0.5)) - (x0 - (x + 0.5)) * (y2 - (y + 0.5))) / area;
           const w2 = 1 - w0 - w1;
           if (w0 < 0 || w1 < 0 || w2 < 0) continue;
           const d = w0 * d0 + w1 * d1 + w2 * d2;
@@ -277,37 +357,58 @@ function buildShadowMap(parts: PartResult[], L: ResolvedLights, center: V3, radi
       }
     }
   }
-  return { depth, right, up, ldir, extent, depthR };
+  return { depth, res, right, up, ldir, extent, depthR, pcf: res >= 512 ? 2 : 1 };
 }
 
-/** PCF 3x3 + normal-offset + bias — 1 = terang, 0 = shadow penuh. */
+/** PCF 3x3 (256) / 5x5 (512) + normal-offset + bias — 1 = terang,
+ *  0 = shadow penuh. D210: texel penampung = floor(u), tap tetangga. */
 function shadowFactor(sm: ShadowMap, pos: V3, n: V3, center: V3, radius: number): number {
   const p = add(pos, mul(n, radius * 0.004));
   const rel = sub(p, center);
-  const u = ((dot(rel, sm.right) / sm.extent + 1) / 2) * (SHADOW_RES - 1);
-  const v = ((1 - dot(rel, sm.up) / sm.extent) / 2) * (SHADOW_RES - 1);
+  const u = ((dot(rel, sm.right) / sm.extent + 1) / 2) * (sm.res - 1);
+  const v = ((1 - dot(rel, sm.up) / sm.extent) / 2) * (sm.res - 1);
   const d = (dot(rel, sm.ldir) + sm.depthR) / (2 * sm.depthR);
   const bias = 0.0022;
   let lit = 0;
-  const cx = Math.round(u);
-  const cy = Math.round(v);
-  for (let dy = -1; dy <= 1; dy++) {
-    for (let dx = -1; dx <= 1; dx++) {
-      const sx = Math.min(SHADOW_RES - 1, Math.max(0, cx + dx));
-      const sy = Math.min(SHADOW_RES - 1, Math.max(0, cy + dy));
-      const stored = sm.depth[sy * SHADOW_RES + sx] ?? 0;
+  const cx = Math.floor(u);
+  const cy = Math.floor(v);
+  const taps = sm.pcf * 2 + 1;
+  for (let dy = -sm.pcf; dy <= sm.pcf; dy++) {
+    for (let dx = -sm.pcf; dx <= sm.pcf; dx++) {
+      const sx = Math.min(sm.res - 1, Math.max(0, cx + dx));
+      const sy = Math.min(sm.res - 1, Math.max(0, cy + dy));
+      const stored = sm.depth[sy * sm.res + sx] ?? 0;
       if (d + bias >= stored) lit++;
     }
   }
-  return lit / 9;
+  return lit / (taps * taps);
 }
 
-// ---- SSAO: depth-difference, 8 sampel tetap (ulasan 3.2) ----
+// ---- SSAO: depth-difference, sampel tetap (8/12/16, D210 spec 7.3) ----
 
 const INV_SQRT2 = Math.SQRT2 / 2; // 0.7071067811865476 — eksak via konstanta std
-const AO_SAMPLES: [number, number][] = [
-  [1, 0], [INV_SQRT2, INV_SQRT2], [0, 1], [-INV_SQRT2, INV_SQRT2],
-  [-1, 0], [-INV_SQRT2, -INV_SQRT2], [0, -1], [INV_SQRT2, -INV_SQRT2],
+/** Pola tetap deterministik (tanpa rotasi acak). 12/16 = ring 8 +
+ *  offset 22.5 deg (kosinus disimpan sebagai literal eksak, bukan
+ *  Math.cos runtime). */
+const AO_SAMPLES: [number, number][][] = [
+  [
+    [1, 0], [INV_SQRT2, INV_SQRT2], [0, 1], [-INV_SQRT2, INV_SQRT2],
+    [-1, 0], [-INV_SQRT2, -INV_SQRT2], [0, -1], [INV_SQRT2, -INV_SQRT2],
+  ],
+  [
+    [1, 0], [INV_SQRT2, INV_SQRT2], [0, 1], [-INV_SQRT2, INV_SQRT2],
+    [-1, 0], [-INV_SQRT2, -INV_SQRT2], [0, -1], [INV_SQRT2, -INV_SQRT2],
+    [0.9238795325112867, 0.3826834323650898], [0.3826834323650898, 0.9238795325112867],
+    [-0.3826834323650898, 0.9238795325112867], [-0.9238795325112867, 0.3826834323650898],
+  ],
+  [
+    [1, 0], [0.9238795325112867, 0.3826834323650898], [INV_SQRT2, INV_SQRT2],
+    [0.3826834323650898, 0.9238795325112867], [0, 1], [-0.3826834323650898, 0.9238795325112867],
+    [-INV_SQRT2, INV_SQRT2], [-0.9238795325112867, 0.3826834323650898], [-1, 0],
+    [-0.9238795325112867, -0.3826834323650898], [-INV_SQRT2, -INV_SQRT2],
+    [-0.3826834323650898, -0.9238795325112867], [0, -1], [0.3826834323650898, -0.9238795325112867],
+    [INV_SQRT2, -INV_SQRT2], [0.9238795325112867, -0.3826834323650898],
+  ],
 ];
 
 function aoFactor(
@@ -319,12 +420,15 @@ function aoFactor(
   refZ: number,
   radiusPx: number,
   radiusEye: number,
+  sampleCount: number,
+  intensity: number,
 ): number {
   const z0 = eyeZ[y * w + x] ?? Number.POSITIVE_INFINITY;
   if (!Number.isFinite(z0)) return 1;
+  const pattern = AO_SAMPLES[sampleCount === 16 ? 2 : sampleCount === 12 ? 1 : 0]!;
   let occ = 0;
-  for (let s = 0; s < 8; s++) {
-    const [dx, dy] = AO_SAMPLES[s]!;
+  for (let s = 0; s < pattern.length; s++) {
+    const [dx, dy] = pattern[s]!;
     const r = (radiusPx * ((s % 4) + 1)) / 4;
     const sx = Math.min(w - 1, Math.max(0, Math.round(x + dx * r)));
     const sy = Math.min(h - 1, Math.max(0, Math.round(y + dy * r)));
@@ -335,27 +439,38 @@ function aoFactor(
     // dan dalam radius penghalang scene-relative.
     if (diff < -0.001 * refZ && -diff < radiusEye * 0.35) occ++;
   }
-  return 1 - Math.min(1, (occ / 8) * 0.85);
+  return 1 - Math.min(1, (occ / pattern.length) * intensity);
 }
 
-// ---- soft-clip highlight (linier) + sRGB encode deterministik ----
+// ---- GGX (D210 fase 3, spec 8.3) — semua dmath/sqrt, tanpa Math.* approx ----
 
-function softClip(x: number): number {
-  if (x <= 0.8) return x;
-  const t = (x - 0.8) / 0.2;
-  return 0.8 + (0.2 * t) / (1 + t);
+const PI = Math.PI;
+
+/** D_GGX: a2 / (pi (NoH^2 (a2-1) + 1)^2). */
+function ggxD(noH: number, a2: number): number {
+  const d = noH * noH * (a2 - 1) + 1;
+  return a2 / (PI * d * d);
 }
 
-function toByte(x: number): number {
-  const v = Math.min(1, Math.max(0, x));
-  const enc = v <= 0.0031308 ? v * 12.92 : 1.055 * dPowInv2_4(v) - 0.055;
-  return Math.round(Math.min(1, Math.max(0, enc)) * 255);
+/** Smith height-correlated: G = 1 / (1 + LambdaV + LambdaL),
+ *  Lambda(No) = (sqrt(1 + a2 (1-No^2)/No^2) - 1) / 2. */
+function ggxG(noV: number, noL: number, a2: number): number {
+  const nv = Math.max(noV, 1e-4);
+  const nl = Math.max(noL, 1e-4);
+  const lv = (Math.sqrt(1 + (a2 * (1 - nv * nv)) / (nv * nv)) - 1) / 2;
+  const ll = (Math.sqrt(1 + (a2 * (1 - nl * nl)) / (nl * nl)) - 1) / 2;
+  return 1 / (1 + lv + ll);
+}
+
+/** Schlick: F0 + (1 - F0) (1 - VoH)^5. */
+function schlick(f0: number, voH: number): number {
+  return f0 + (1 - f0) * dPowInt(1 - Math.min(1, Math.max(0, voH)), 5);
 }
 
 // ---- rasterizer utama ----
 
-/** Rasterisasi seluruh scene → RGB 8-bit (w*h*3, baris atas dulu).
- *  Deterministik lintas mesin JS; sinkron murni. */
+/** Rasterisasi seluruh scene → RGB 8-bit (w*h*3, baris atas dulu) +
+ *  report terstruktur (spec 16.2). Deterministik lintas mesin JS. */
 export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterResult {
   const samples = opts.samples === 2 ? 2 : 1;
   const w = Math.round(opts.w ?? 960);
@@ -364,6 +479,11 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
   const SH = h * samples;
   const bg = parseHexColor(opts.bg ?? "#f4f6f8");
   const bgc = "error" in bg ? { r: 0.957, g: 0.965, b: 0.973 } : bg;
+  const debug = opts.debug ?? null;
+  const shading: "blinn-phong" | "ggx" = opts.shading === "ggx" ? "ggx" : "blinn-phong";
+  const shadowRes = opts.shadowRes === 512 ? 512 : 256;
+  const aoSamples = opts.ao?.samples === 16 ? 16 : opts.ao?.samples === 12 ? 12 : 8;
+  const aoIntensity = Math.min(1, Math.max(0, opts.ao?.intensity ?? 0.85));
 
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
@@ -380,20 +500,44 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
     maxZ = Math.max(maxZ, p.bboxMax[2]);
   }
   const rgb = new Uint8Array(w * h * 3);
+  const report: RasterReport = {
+    camera: { mode: "auto", az: 0, el: 0, dist: 0, fovYDeg: 32, near: 0.01 },
+    lights: [],
+    quality: { ssaa: samples, shading, shadowRes, aoSamples, aoIntensity, debug },
+  };
   if (!Number.isFinite(minX)) {
     for (let i = 0; i < w * h; i++) {
       rgb[i * 3] = toByte(bgc.r);
       rgb[i * 3 + 1] = toByte(bgc.g);
       rgb[i * 3 + 2] = toByte(bgc.b);
     }
-    return { rgb, w, h };
+    return { rgb, w, h, report };
   }
   const center: V3 = { x: (minX + maxX) / 2, y: (minY + maxY) / 2, z: (minZ + maxZ) / 2 };
   const radius = Math.max(maxX - minX, maxY - minY, maxZ - minZ) / 2 || 1;
 
   const cam = buildCamera(opts, center, radius);
   const L = resolveLights(opts.lights ?? [], cam.camAz, cam.camEl);
-  const sm = buildShadowMap(parts, L, center, radius);
+  const sm = buildShadowMap(parts, L, center, radius, shadowRes);
+  report.camera = {
+    mode: cam.explicit ? "explicit" : "auto",
+    az: cam.camAz,
+    el: cam.camEl,
+    dist: cam.camDist,
+    fovYDeg: cam.fovYDeg,
+    near: cam.near,
+  };
+  report.lights = (opts.lights ?? []).map((ld) => {
+    const resolved =
+      ld.slot === "key" ? L.key : ld.slot === "fill" ? L.fill : ld.slot === "rim" ? L.rim : null;
+    const dir = resolved ? resolved.dir : L.key.dir;
+    return {
+      slot: ld.slot,
+      space: ld.space === "world" ? "world" : "camera",
+      dir: [dir.x, dir.y, dir.z],
+      intensity: resolved ? resolved.i : 1,
+    };
+  });
 
   // mesh shading per part (cache — dipakai pass 1, debug, pass 2)
   const meshes: (ShadingMesh | undefined)[] = parts.map(
@@ -404,7 +548,10 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
     if (parts[i]?.mat.shadowOnly !== true) visParts.push(i);
   }
 
-  // pass 1: G-buffer — eyeZ + triRef (part/tri/bary asli)
+  // pass 1: G-buffer — eyeZ + triRef (part/tri/bary asli).
+  // D210: PERSPECTIVE-CORRECT — per vertex clip disimpan iz = 1/ez;
+  // 1/z affine di ruang layar → z piksel = 1 / Σ(λi·izi) (eksak);
+  // barycentric asli diperspektif-koreksi: W = Σ(λi·wi·izi) / Σ(λi·izi).
   const eyeZ = new Float32Array(SW * SH).fill(Number.POSITIVE_INFINITY);
   const gPart = new Int32Array(SW * SH).fill(-1);
   const gTri = new Int32Array(SW * SH).fill(-1);
@@ -439,11 +586,12 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
       const ic = mesh.idx[t + 2] ?? 0;
       // near-plane clip (Sutherland-Hodgman, bidang ez >= near) —
       // bary asli diinterpolasi affine di eye space (eksak).
-      type Vt = { sx: number; sy: number; ez: number; w0: number; w1: number };
+      type Vt = { sx: number; sy: number; ez: number; iz: number; w0: number; w1: number };
       const mk = (i: number, w0: number, w1: number): Vt => ({
         sx: px(sx[i] ?? 0),
         sy: py(sy[i] ?? 0),
         ez: ez[i] ?? 0,
+        iz: 1 / Math.max(ez[i] ?? 1e-9, 1e-9),
         w0,
         w1,
       });
@@ -463,37 +611,62 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
             sx: px((cam.f / aspect) * (exI / cam.near)),
             sy: py(cam.f * (eyI / cam.near)),
             ez: cam.near,
+            iz: 1 / cam.near,
             w0: a.w0 + tt * (b.w0 - a.w0),
             w1: a.w1 + tt * (b.w1 - a.w1),
           });
         }
       }
       if (out.length < 3) continue;
+      // fan triangulasi polygon clip
       for (let f = 1; f + 1 < out.length; f++) {
         const v0 = out[0]!;
         const v1 = out[f]!;
         const v2 = out[f + 1]!;
         const area = (v1.sx - v0.sx) * (v2.sy - v0.sy) - (v2.sx - v0.sx) * (v1.sy - v0.sy);
-        if (area <= 0) continue;
+        if (area <= 0) continue; // backface / degenerate
         const minXt = Math.max(0, Math.floor(Math.min(v0.sx, v1.sx, v2.sx)));
         const maxXt = Math.min(SW - 1, Math.ceil(Math.max(v0.sx, v1.sx, v2.sx)));
         const minYt = Math.max(0, Math.floor(Math.min(v0.sy, v1.sy, v2.sy)));
         const maxYt = Math.min(SH - 1, Math.ceil(Math.max(v0.sy, v1.sy, v2.sy)));
         if (maxXt < minXt || maxYt < minYt) continue;
+        // D210 top-left fill (spec 5.2): tepi bersama tergambar tepat
+        // sekali. Tepi terarah (interior sisi w>=0): w_k == 0 ↔ tepi
+        // (k+1 → k+2). Boundary diterima iff dy < 0 || (dy==0 && dx>0).
+        const e01x = v1.sx - v0.sx;
+        const e01y = v1.sy - v0.sy; // tepi v0→v1 (w2 == 0)
+        const e12x = v2.sx - v1.sx;
+        const e12y = v2.sy - v1.sy; // tepi v1→v2 (w0 == 0)
+        const e20x = v0.sx - v2.sx;
+        const e20y = v0.sy - v2.sy; // tepi v2→v0 (w1 == 0)
+        const acc02 = e01y < 0 || (e01y === 0 && e01x > 0);
+        const acc00 = e12y < 0 || (e12y === 0 && e12x > 0);
+        const acc01 = e20y < 0 || (e20y === 0 && e20x > 0);
         for (let y = minYt; y <= maxYt; y++) {
           for (let x = minXt; x <= maxXt; x++) {
-            const w0 = ((v1.sx - x) * (v2.sy - y) - (v2.sx - x) * (v1.sy - y)) / area;
-            const w1 = ((v2.sx - x) * (v0.sy - y) - (v0.sx - x) * (v2.sy - y)) / area;
+            // sampel di PUSAT piksel (D210)
+            const fx = x + 0.5;
+            const fy = y + 0.5;
+            const w0 = ((v1.sx - fx) * (v2.sy - fy) - (v2.sx - fx) * (v1.sy - fy)) / area;
+            const w1 = ((v2.sx - fx) * (v0.sy - fy) - (v0.sx - fx) * (v2.sy - fy)) / area;
             const w2 = 1 - w0 - w1;
             if (w0 < 0 || w1 < 0 || w2 < 0) continue;
-            const z = w0 * v0.ez + w1 * v1.ez + w2 * v2.ez;
+            // boundary (w==0 tepat): top-left convention
+            if (w0 === 0 && !acc00) continue;
+            if (w1 === 0 && !acc01) continue;
+            if (w2 === 0 && !acc02) continue;
+            // perspective-correct (spec 5.1): 1/z affine di layar
+            const den = w0 * v0.iz + w1 * v1.iz + w2 * v2.iz;
+            if (den <= 0) continue;
+            const z = 1 / den;
             const i = y * SW + x;
             if (z >= (eyeZ[i] ?? Number.POSITIVE_INFINITY)) continue;
             eyeZ[i] = z;
             gPart[i] = pi;
             gTri[i] = t;
-            gW0[i] = w0 * v0.w0 + w1 * v1.w0 + w2 * v2.w0;
-            gW1[i] = w0 * v0.w1 + w1 * v1.w1 + w2 * v2.w1;
+            // bary asli diperspektif-koreksi (atribut affine di eye space)
+            gW0[i] = (w0 * v0.w0 * v0.iz + w1 * v1.w0 * v1.iz + w2 * v2.w0 * v2.iz) / den;
+            gW1[i] = (w0 * v0.w1 * v0.iz + w1 * v1.w1 * v1.iz + w2 * v2.w1 * v2.iz) / den;
           }
         }
       }
@@ -504,10 +677,8 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
   if (opts.debugBackfaces) {
     for (const pi of visParts) {
       const mesh = meshes[pi]!;
-      const nVerts = mesh.pos.length / 3;
       for (let t = 0; t + 2 < mesh.idx.length; t += 3) {
         const vts: V3[] = [];
-        let front = false;
         for (let c = 0; c < 3; c++) {
           const i = mesh.idx[t + c] ?? 0;
           const p: V3 = { x: mesh.pos[i * 3] ?? 0, y: mesh.pos[i * 3 + 1] ?? 0, z: mesh.pos[i * 3 + 2] ?? 0 };
@@ -521,10 +692,7 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
         const x2 = px((cam.f / aspect) * (vts[2]!.x / Math.max(vts[2]!.z, 1e-9)));
         const y2 = py(cam.f * (vts[2]!.y / Math.max(vts[2]!.z, 1e-9)));
         const area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
-        if (area >= 0) {
-          front = true;
-        }
-        if (front) continue;
+        if (area >= 0) continue;
         const minXt = Math.max(0, Math.floor(Math.min(x0, x1, x2)));
         const maxXt = Math.min(SW - 1, Math.ceil(Math.max(x0, x1, x2)));
         const minYt = Math.max(0, Math.floor(Math.min(y0, y1, y2)));
@@ -566,6 +734,8 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
         y: w0 * (mesh.pos[ia * 3 + 1] ?? 0) + w1 * (mesh.pos[ib * 3 + 1] ?? 0) + w2 * (mesh.pos[ic * 3 + 1] ?? 0),
         z: w0 * (mesh.pos[ia * 3 + 2] ?? 0) + w1 * (mesh.pos[ib * 3 + 2] ?? 0) + w2 * (mesh.pos[ic * 3 + 2] ?? 0),
       };
+      // normal diinterpolasi (perspective-correct bary) lalu DINORMALISASI
+      // sebelum lighting (spec 5.1/5.4).
       const n = norm({
         x: w0 * (mesh.nrm[ia * 3] ?? 0) + w1 * (mesh.nrm[ib * 3] ?? 0) + w2 * (mesh.nrm[ic * 3] ?? 0),
         y: w0 * (mesh.nrm[ia * 3 + 1] ?? 0) + w1 * (mesh.nrm[ib * 3 + 1] ?? 0) + w2 * (mesh.nrm[ic * 3 + 1] ?? 0),
@@ -577,35 +747,133 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
         ? [clayAlb, clayAlb, clayAlb]
         : [mat.color[0], mat.color[1], mat.color[2]];
       const metal = opts.clay ? 0 : mat.metal;
-      const rough = opts.clay ? 0.6 : mat.rough;
+      const rough = opts.clay ? 0.6 : Math.max(0.05, mat.rough);
       let r = opts.clay ? 0 : mat.emissive[0];
       let g = opts.clay ? 0 : mat.emissive[1];
       let b = opts.clay ? 0 : mat.emissive[2];
+
+      // --- diagnostik murni (spec 13): tanpa lighting ---
+      if (debug === "albedo") {
+        lin[i * 3] = alb[0];
+        lin[i * 3 + 1] = alb[1];
+        lin[i * 3 + 2] = alb[2];
+        continue;
+      }
+      if (debug === "normal") {
+        lin[i * 3] = n.x * 0.5 + 0.5;
+        lin[i * 3 + 1] = n.y * 0.5 + 0.5;
+        lin[i * 3 + 2] = n.z * 0.5 + 0.5;
+        continue;
+      }
+      if (debug === "depth") {
+        const tt = Math.min(1, Math.max(0, 1 - ((eyeZ[i] ?? 1) - cam.near) / Math.max(1e-9, cam.far - cam.near)));
+        lin[i * 3] = tt;
+        lin[i * 3 + 1] = tt;
+        lin[i * 3 + 2] = tt;
+        continue;
+      }
+      if (debug === "wireframe") {
+        // topologi: piksel edge = gTri beda tetangga (siluet ikut)
+        const cur = gTri[i] ?? -1;
+        const isEdge =
+          (x > 0 && (gTri[i - 1] ?? -1) !== cur) ||
+          (x < SW - 1 && (gTri[i + 1] ?? -1) !== cur) ||
+          (y > 0 && (gTri[i - SW] ?? -1) !== cur) ||
+          (y < SH - 1 && (gTri[i + SW] ?? -1) !== cur);
+        const v = isEdge ? 0.92 : 0.16;
+        lin[i * 3] = v;
+        lin[i * 3 + 1] = v;
+        lin[i * 3 + 2] = v;
+        continue;
+      }
+
       const refZ = eyeZ[i] ?? 1;
       const radiusPx = Math.min(64, Math.max(4, (radius * cam.f * (SH - 1)) / (2 * refZ)));
-      const ao = aoFactor(eyeZ, SW, SH, x, y, refZ, radiusPx, radius);
+      const ao = aoFactor(eyeZ, SW, SH, x, y, refZ, radiusPx, radius, aoSamples, aoIntensity);
       const sh = shadowFactor(sm, pos, n, center, radius);
+      if (debug === "ao") {
+        lin[i * 3] = ao;
+        lin[i * 3 + 1] = ao;
+        lin[i * 3 + 2] = ao;
+        continue;
+      }
+      if (debug === "shadow") {
+        lin[i * 3] = sh;
+        lin[i * 3 + 1] = sh;
+        lin[i * 3 + 2] = sh;
+        continue;
+      }
+
       const lights: [V3, { r: number; g: number; b: number }, number, boolean][] = [
         [L.key.dir, L.key.col, L.key.i, true],
         [L.fill.dir, L.fill.col, L.fill.i, false],
         [L.rim.dir, L.rim.col, L.rim.i, false],
       ];
+      const noV = Math.max(1e-4, dot(n, viewDir));
+      const rough2 = rough * rough;
+      const a2 = rough2 * rough2;
+      const f0: [number, number, number] = [
+        0.04 + (alb[0] - 0.04) * metal,
+        0.04 + (alb[1] - 0.04) * metal,
+        0.04 + (alb[2] - 0.04) * metal,
+      ];
       for (const [ld, lc, li, isKey] of lights) {
         const ndl = Math.max(0, dot(n, ld));
-        const hvec = norm(add(ld, viewDir));
-        const shininess = Math.max(4, Math.round(2 / (rough * rough + 1e-4) - 2));
-        const specPow = dPowInt(Math.max(0, dot(n, hvec)), shininess);
-        const spec: [number, number, number] = metal > 0.5 ? [alb[0], alb[1], alb[2]] : [1, 1, 1];
-        const ks = 0.06 + metal * 0.7;
         const shadowMul = isKey ? sh : 1;
-        r += ndl * li * shadowMul * (alb[0] * (1 - metal) * lc.r + specPow * ks * spec[0]);
-        g += ndl * li * shadowMul * (alb[1] * (1 - metal) * lc.g + specPow * ks * spec[1]);
-        b += ndl * li * shadowMul * (alb[2] * (1 - metal) * lc.b + specPow * ks * spec[2]);
+        let dr = 0;
+        let dg = 0;
+        let db = 0;
+        if (shading === "ggx") {
+          if (ndl > 0) {
+            const hvec = norm(add(ld, viewDir));
+            const noH = Math.max(0, dot(n, hvec));
+            const voH = Math.max(0, dot(viewDir, hvec));
+            const D = ggxD(noH, a2);
+            const G = ggxG(noV, ndl, a2);
+            const denom = 4 * noV * Math.max(ndl, 1e-4);
+            // spec: F = F0 + (1-F0)(1-VoH)^5 per kanal
+            const fs = dPowInt(1 - voH, 5);
+            const kr = (f0[0] + (1 - f0[0]) * fs) * ((D * G) / denom);
+            const kg = (f0[1] + (1 - f0[1]) * fs) * ((D * G) / denom);
+            const kb = (f0[2] + (1 - f0[2]) * fs) * ((D * G) / denom);
+            // diffuse turun saat metal naik (kd = 1-metal)
+            dr = ndl * li * shadowMul * (alb[0] * (1 - metal) * lc.r + kr * lc.r);
+            dg = ndl * li * shadowMul * (alb[1] * (1 - metal) * lc.g + kg * lc.g);
+            db = ndl * li * shadowMul * (alb[2] * (1 - metal) * lc.b + kb * lc.b);
+          }
+        } else {
+          const hvec = norm(add(ld, viewDir));
+          const shininess = Math.max(4, Math.round(2 / (rough * rough + 1e-4) - 2));
+          const specPow = dPowInt(Math.max(0, dot(n, hvec)), shininess);
+          const spec: [number, number, number] = metal > 0.5 ? [alb[0], alb[1], alb[2]] : [1, 1, 1];
+          const ks = 0.06 + metal * 0.7;
+          dr = ndl * li * shadowMul * (alb[0] * (1 - metal) * lc.r + specPow * ks * spec[0]);
+          dg = ndl * li * shadowMul * (alb[1] * (1 - metal) * lc.g + specPow * ks * spec[1]);
+          db = ndl * li * shadowMul * (alb[2] * (1 - metal) * lc.b + specPow * ks * spec[2]);
+        }
+        if (debug === "direct") {
+          r += dr;
+          g += dg;
+          b += db;
+        } else {
+          r += dr;
+          g += dg;
+          b += db;
+        }
       }
       const hemi = (n.y + 1) / 2;
-      r += (L.ambient.top.r * hemi + L.ambient.bottom.r * (1 - hemi)) * alb[0] * ao;
-      g += (L.ambient.top.g * hemi + L.ambient.bottom.g * (1 - hemi)) * alb[1] * ao;
-      b += (L.ambient.top.b * hemi + L.ambient.bottom.b * (1 - hemi)) * alb[2] * ao;
+      const ar = (L.ambient.top.r * hemi + L.ambient.bottom.r * (1 - hemi)) * alb[0] * ao;
+      const ag = (L.ambient.top.g * hemi + L.ambient.bottom.g * (1 - hemi)) * alb[1] * ao;
+      const ab = (L.ambient.top.b * hemi + L.ambient.bottom.b * (1 - hemi)) * alb[2] * ao;
+      if (debug === "ambient") {
+        lin[i * 3] = ar;
+        lin[i * 3 + 1] = ag;
+        lin[i * 3 + 2] = ab;
+        continue;
+      }
+      r += ar;
+      g += ag;
+      b += ab;
       lin[i * 3] = r;
       lin[i * 3 + 1] = g;
       lin[i * 3 + 2] = b;
@@ -614,6 +882,9 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
 
   // downsample (rata-rata LINIER sebelum gamma) + soft-clip + encode;
   // background TANPA soft-clip (warna yang di-author, bukan highlight).
+  // Diagnostik murni (albedo/normal/depth/shadow/ao/wireframe) TANPA
+  // soft-clip (nilai data, bukan cahaya — spec 13).
+  const noSoftClip = debug !== null && debug !== "direct" && debug !== "ambient";
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       let r = 0;
@@ -640,11 +911,14 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
         continue;
       }
       const inv = 1 / bf;
-      rgb[o] = toByte(softClip(r * inv));
-      rgb[o + 1] = toByte(softClip(g * inv));
-      rgb[o + 2] = toByte(softClip(b * inv));
+      const fr = noSoftClip ? r * inv : softClip(r * inv);
+      const fg = noSoftClip ? g * inv : softClip(g * inv);
+      const fb = noSoftClip ? b * inv : softClip(b * inv);
+      rgb[o] = toByte(fr);
+      rgb[o + 1] = toByte(fg);
+      rgb[o + 2] = toByte(fb);
     }
   }
 
-  return { rgb, w, h };
+  return { rgb, w, h, report };
 }

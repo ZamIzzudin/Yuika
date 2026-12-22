@@ -37,6 +37,17 @@ Agent support: asset3d_render gained clay mode and multi-view
 renders; facts gained renderVersion and an approximate placement
 report (floating / intersecting / outside parent).
 
+Probe lifecycle (D209): agent iteration no longer dirties the project
+workspace. asset3d_render accepts probe=true: render PNGs (single or
+multi-view) go to a hidden _probes/ directory instead of next to the
+asset, the engine keeps only the latest probe set (each new probe
+purges the previous one), the Files tree and the project zip skip
+_probes/ entirely, and saving the final asset via asset3d_eval purges
+_probes/ plus stale multi-angle PNGs rendered from the old geometry.
+Probe renders are approval-free (they touch no project files), so
+agents can iterate views freely; non-probe multi-view renders remain
+deliberate deliverables.
+
 Validation (render2.test.ts): fixed scenes (cube, floor plus
 resting box, white vs metal, room with window) assert per-face
 flatness, contact shadow darkness, AO darkening near contact,

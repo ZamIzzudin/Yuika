@@ -122,7 +122,18 @@ export interface LightDef {
  *  supersampling opsional, soft-clip linear, sRGB encode deterministik,
  *  near-plane clip, clay, world-space light, part shadowonly).
  *  Naik saat gambar acuan berubah supaya perbandingan eval tetap adil. */
-export const RENDER_VERSION = 2;
+export const RENDER_VERSION = 3;
+
+/** D210: mode diagnostik raster (opsi render.debug, spec 13). */
+export type DebugRenderMode =
+  | "normal"
+  | "depth"
+  | "shadow"
+  | "ao"
+  | "albedo"
+  | "direct"
+  | "ambient"
+  | "wireframe";
 
 export interface RenderOpts {
   w?: number;
@@ -155,6 +166,22 @@ export interface RenderOpts {
   /** D206: debug — muka terbalik (culled backface) digambar magenta flat
    *  alih-alih dibuang (audit orientasi mesh). */
   debugBackfaces?: boolean;
+  /** D210: mode diagnostik render (spec 13) — visualisasi satu
+   *  subsystem: normal/depth/shadow/ao/albedo/direct/ambient/wireframe.
+   *  Menjawab "bagian mana yang bikin artefak ini?" tanpa menebak.
+   *  Diagnostik murni TANPA soft-clip (nilai data). */
+  debug?: DebugRenderMode;
+  /** D210: model shading mikro-permukaan (spec 8.3) — "blinn-phong"
+   *  (default, look studio lama) atau "ggx" (D_GGX + Smith
+   *  height-correlated + Schlick; roughness floor 0.05; diffuse turun
+   *  saat metal naik). Keduanya memakai intensitas cahaya yang sama. */
+  shading?: "blinn-phong" | "ggx";
+  /** D210: resolusi shadow map (spec 6.5) — 256 default (PCF 3x3)
+   *  atau 512 utk quality tinggi (PCF 5x5). */
+  shadowRes?: 256 | 512;
+  /** D210: pengaturan SSAO (spec 7.3) — samples 8 (default) | 12 | 16
+   *  (pola tetap deterministik), intensity 0..1 (default 0.85). */
+  ao?: { samples?: 8 | 12 | 16; intensity?: number };
 }
 
 export interface SculptDoc {

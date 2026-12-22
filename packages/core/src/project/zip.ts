@@ -8,7 +8,7 @@ import { deflateRawSync } from "node:zlib";
 import fs from "node:fs";
 import path from "node:path";
 
-const SKIP_DIRS = new Set([".git", "node_modules", ".next", "__pycache__", ".turbo"]);
+const SKIP_DIRS = new Set([".git", "node_modules", ".next", "__pycache__", ".turbo", "_probes"]);
 const MAX_ENTRIES = 2000;
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 256 * 1024 * 1024;
