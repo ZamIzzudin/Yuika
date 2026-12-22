@@ -206,6 +206,12 @@ that PNG is a WYSIWYG approximation of the user view, NOT the
 canonical render. Canonical geometry/PNG ground truth remains
 asset3d_eval (deterministic kernel render).
 
+CAMERA: the web viewer has two camera modes - the default orbit and
+a free-fly drone camera (W/A/S/D, Q/E, drag to look, wheel to
+dolly, Shift to boost, Esc to exit). The user controls this; you
+cannot. Any exported or attached view PNG reflects the user's
+chosen angle (orbit or drone).
+
 TIMING: asset3d_eval reports sections (parse/eval/glb/png/total,
 milliseconds wall-clock) and asset3d_render reports renderMs.
 Refine loops report durationMs per iteration. Use these numbers

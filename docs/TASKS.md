@@ -4348,3 +4348,49 @@ Ritual: sculpt 83 (+1 timings); core 828; api 85 (+1 D201b); e2e
    regresi sculpt 5/5 + pose 1/1 + smoke + chat-slash + files-
    tree/delete 12/12; typecheck 7/7; biome per-package exit 0;
    boundary exit 0 (ChatView 793 < 800); web build hijau.
+## D202 - Kamera drone (free-fly) di Sculpt viewer
+
+Permintaan user: kamera viewer saat ini orbit di sekitar pusat model
+dengan radius tertentu; ingin kamera DRONE yang bisa terbang ke
+manapun dan melihat model dari berbagai segi. (Konfirmasi sekalian:
+export PNG berbasis viewport user SUDAH jalan sejak D201 - WYSIWYG
+dari angle kamera apa pun, termasuk angle drone.)
+
+Desain:
+1. viewer.ts: setCameraMode('orbit' | 'drone') + tipe
+   SculptCameraMode + opts.onCameraModeChange (Esc dari dalam viewer
+   sinkron balik ke state UI).
+2. Modul BARU apps/web/src/lib/sculpt/drone.ts (165 baris; viewer.ts
+   tetap 754 < boundary 800, preseden ekstrak D180/D201): state +
+   input drone hidup di modul - keyboard window (W/A/S/D + arrow,
+   Q/E turun-naik world-Y, Shift boost 2.6x) digate hover-canvas +
+   target bukan input teks; wheel = dolly searah pandangan;
+   pointerenter/leave + window blur menghentikan gerak; tick() per
+   frame (dt clamp 50ms; return true = drone aktif, viewer skip
+   controls.update). Esc -> onExit -> viewer mengembalikan orbit
+   (target = pusat model; posisi kamera tetap di posisi drone).
+3. viewer.ts pointer: drag = look (yaw 0.0045 rad/px, pitch clamp
+   +-1.55; lx/ly delta; threshold 6px tetap membedakan klik-seleksi
+   vs drag-look); klik tetap memilih part di mode drone; marquee
+   Shift+drag tetap jalan; controls.enabled selalu cek
+   !drone.active() (onUp/onCancel).
+4. frame(): drone.setSpeed(max(radius*1.8, 0.25)) - kecepatan
+   proporsional ukuran model (meter/detik).
+5. SculptTab: tombol toggle (icon Drone phosphor; aria-label
+   'Drone camera' / 'Orbit camera' saat aktif) + hint overlay
+   kontrol (hanya saat drone aktif + bukan mode UV).
+
+Trap D202: (fh) e2e keyboard drone WAJIB hover canvas dulu
+   (page.mouse.move) - gerak digate hover, bukan cuma camMode; (fi)
+   boundary viewer.ts > 800 setelah inline drone -> WAJIB ekstrak
+   modul drone.ts (viewer 754); (fj) script rep() newText yang
+   menyimpan baris asli + hapus -> duplikat identifier 'rig' (tsc
+   menangkap cepat; verifikasi blok interface setelah patch); (fk)
+   marquee onUp/onCancel re-enable controls WAJIB cek drone.active()
+   (kalau tidak, orbit menyala diam-diam di tengah mode drone).
+
+Ritual: e2e BARU sculpt-drone 1/1 (fly W ubah view, drag look ubah
+   view, export PNG dari angle drone, Esc kembali orbit + hint
+   hilang) + regresi 11/11 (sculpt/pose/inspect/smoke/chat-slash);
+   web unit 58; typecheck 7/7; biome exit 0; boundary exit 0
+   (viewer 754 < 800); web build hijau.

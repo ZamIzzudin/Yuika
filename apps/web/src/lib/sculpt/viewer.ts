@@ -5,6 +5,7 @@
 // Invariant: scene dibangun dari GLB bytes hasil kernel browser
 // ("preview = export"), bukan geometri tiruan.
 import type { DirLight, ResolvedLights, SceneFacts } from "@yuika/sculpt/web";
+import { createDroneCam } from "./drone";
 
 export interface SculptViewer {
   /** Ganti aset: GLB bytes (dari kernel browser) → scene + auto-frame.
@@ -27,12 +28,18 @@ export interface SculptViewer {
   setMode(mode: SculptViewMode): void;
   /** D201: data UV per part (TEXCOORD_0) untuk render 2D di tab. */
   uvCharts(): UvChart[];
+  /** D202: mode kamera — "drone" = terbang bebas (W/A/S/D + Q/E,
+   *  drag = look, wheel = dolly, Esc = kembali orbit); "orbit" = standar. */
+  setCameraMode(mode: SculptCameraMode): void;
   dispose(): void;
 }
 
 /** D200: kontrol pose satu joint (dibaca dari extras yuikaJoint GLB). */
 /** D201: mode view (model = shaded default; rig = inspeksi rig). */
 export type SculptViewMode = "model" | "rig";
+
+/** D202: mode kamera viewer (orbit = standar; drone = free-fly). */
+export type SculptCameraMode = "orbit" | "drone";
 
 /** D201: chart UV satu part — pasangan (u,v) per vertex triangle
  *  (urutan index; 6 angka per triangle) untuk digambar 2D. */
@@ -54,6 +61,9 @@ export interface JointControl {
 export interface SculptViewerOpts {
   /** Dipanggil setiap seleksi berubah (klik, ctrl+click, marquee, setSelection). */
   onSelectionChange?: (names: string[]) => void;
+  /** D202: dipanggil saat mode kamera berubah dari DALAM viewer (Esc
+   *  mengembalikan orbit) supaya state UI ikut sinkron. */
+  onCameraModeChange?: (mode: SculptCameraMode) => void;
 }
 
 interface ViewerCtx {
@@ -389,7 +399,42 @@ export async function createSculptViewer(
     emitSel();
   }
 
-  let down: { x: number; y: number; marquee: boolean; moved: boolean } | null = null;
+  // ---- D202: kamera drone (free-fly; modul ./drone.ts) ----
+  // Viewer: look dari drag, toggle enter/exit, target orbit saat keluar;
+  // modul: keyboard/wheel/hover/blur + gerak per frame.
+  const drone = createDroneCam({
+    THREE,
+    camera,
+    canvas,
+    onExit: exitDrone,
+  });
+
+  function enterDrone(): void {
+    drone.enter();
+    controls.enabled = false;
+  }
+
+  function exitDrone(): void {
+    drone.deactivate();
+    // Orbit butuh target: arahkan ke pusat model (fallback origin);
+    // posisi kamera tetap di posisi drone terakhir (user bisa Recenter).
+    if (ctx.root) {
+      const b = new THREE.Box3().setFromObject(ctx.root);
+      controls.target.copy(b.getCenter(new THREE.Vector3()));
+    } else controls.target.set(0, 0, 0);
+    controls.enabled = true;
+    controls.update();
+    opts.onCameraModeChange?.("orbit");
+  }
+  let down: {
+    x: number;
+    y: number;
+    marquee: boolean;
+    moved: boolean;
+    drone: boolean;
+    lx: number;
+    ly: number;
+  } | null = null;
   let overlay: HTMLDivElement | null = null;
 
   function overlayStyle(x0: number, y0: number, w: number, h: number): void {
@@ -403,7 +448,7 @@ export async function createSculptViewer(
   const onDown = (e: PointerEvent): void => {
     if (e.button !== 0) return;
     if (e.shiftKey && ctx.meshesByPart.size > 0) {
-      down = { x: e.clientX, y: e.clientY, marquee: true, moved: false };
+      down = { x: e.clientX, y: e.clientY, marquee: true, moved: false, drone: false, lx: e.clientX, ly: e.clientY };
       controls.enabled = false;
       overlay = canvas.ownerDocument.createElement("div");
       Object.assign(overlay.style, {
@@ -419,12 +464,21 @@ export async function createSculptViewer(
       const rect = canvas.getBoundingClientRect();
       overlayStyle(e.clientX - rect.left, e.clientY - rect.top, 0, 0);
     } else {
-      down = { x: e.clientX, y: e.clientY, marquee: false, moved: false };
+      down = { x: e.clientX, y: e.clientY, marquee: false, moved: false, drone: drone.active(), lx: e.clientX, ly: e.clientY };
     }
   };
 
   const onMove = (e: PointerEvent): void => {
     if (!down) return;
+    if (down.drone) {
+      const dx = e.clientX - down.lx;
+      const dy = e.clientY - down.ly;
+      down.lx = e.clientX;
+      down.ly = e.clientY;
+      if (Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 6) down.moved = true;
+      if (dx !== 0 || dy !== 0) drone.look(dx, dy);
+      return;
+    }
     if (Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 6) down.moved = true;
     if (down.marquee && overlay) {
       const rect = canvas.getBoundingClientRect();
@@ -443,7 +497,7 @@ export async function createSculptViewer(
     const wasClick = !down.moved;
     down = null;
     if (start.marquee) {
-      controls.enabled = true;
+      controls.enabled = !drone.active();
       overlay?.remove();
       overlay = null;
     }
@@ -460,13 +514,15 @@ export async function createSculptViewer(
       overlay.remove();
       overlay = null;
     }
-    controls.enabled = true;
+    controls.enabled = !drone.active();
   };
 
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerup", onUp);
   canvas.addEventListener("pointercancel", onCancel);
+
+
 
   const ctx: ViewerCtx = {
     THREE,
@@ -496,7 +552,8 @@ export async function createSculptViewer(
 
   const loop = (): void => {
     ctx.raf = requestAnimationFrame(loop);
-    controls.update();
+    // D202: drone aktif = gerak manual; selain itu orbit damping.
+    if (!drone.tick()) controls.update();
     renderer.render(scene, camera);
   };
   loop();
@@ -528,6 +585,8 @@ export async function createSculptViewer(
     const dz = Math.max(bmax[2] - bmin[2], 0.01);
     const radius = Math.sqrt(dx * dx + dy * dy + dz * dz) / 2;
     const dist = (radius / Math.sin((camera.fov * Math.PI) / 360)) * 1.1;
+    // D202: kecepatan drone proporsional ukuran model (meter/detik).
+    drone.setSpeed(Math.max(radius * 1.8, 0.25));
     const az = (35 * Math.PI) / 180;
     const el = (18 * Math.PI) / 180;
     camera.position.set(
@@ -623,6 +682,10 @@ export async function createSculptViewer(
       if (mode === "rig") buildRig();
       else disposeRig();
     },
+    setCameraMode(mode) {
+      if (mode === "drone") enterDrone();
+      else exitDrone();
+    },
     uvCharts() {
       const out: UvChart[] = [];
       for (const [part, mesh] of ctx.meshesByPart) {
@@ -680,6 +743,7 @@ export async function createSculptViewer(
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerup", onUp);
       canvas.removeEventListener("pointercancel", onCancel);
+      drone.dispose();
       onCancel();
       disposeRig();
       disposeRoot();

@@ -7,14 +7,14 @@
 // angka deterministik kernel. TIDAK ada editing by design (persona =
 // sumber kebenaran; iterasi lewat chat asset3d_render).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BracketsCurly, Camera, ChatText, Cube, DownloadSimple, FrameCorners, GridFour, TreeStructure, X } from "@phosphor-icons/react";
+import { BracketsCurly, Camera, ChatText, Cube, DownloadSimple, Drone, FrameCorners, GridFour, TreeStructure, X } from "@phosphor-icons/react";
 import type { FileNode } from "@yuika/contracts";
 import type { SceneFacts } from "@yuika/sculpt/web";
 import { apiUrl, authFetch } from "@/lib/api";
 import { previewSculpt } from "@/lib/sculpt/bridge";
 import { makeSculptRefs, type SculptRefPayload, type SculptViewAttach, type SculptViewKind } from "@/lib/sculpt/ref";
 import { uploadFile } from "@/lib/upload";
-import { createSculptViewer, type SculptViewer } from "@/lib/sculpt/viewer";
+import { createSculptViewer, type SculptCameraMode, type SculptViewer } from "@/lib/sculpt/viewer";
 import { Button, EmptyState, Select } from "./ui";
 
 interface Row {
@@ -154,6 +154,8 @@ export function SculptTab({
   // D201: mode inspeksi — model (default) / rig (ghost + helper joint) /
   // uv (chart TEXCOORD_0 2D). Read-only; tidak mengubah aset.
   const [mode, setMode] = useState<SculptViewKind>("model");
+  // D202: mode kamera viewer (orbit standar / drone free-fly).
+  const [camMode, setCamMode] = useState<"orbit" | "drone">("orbit");
   // D201: durasi eval browser (ms) dari bridge + ticker saat busy.
   const [evalMs, setEvalMs] = useState<number | null>(null);
   const [busyElapsed, setBusyElapsed] = useState(0);
@@ -260,7 +262,11 @@ export function SculptTab({
       return;
     }
     let alive = true;
-    const p = createSculptViewer(canvasEl, { onSelectionChange: setSelParts });
+    const p = createSculptViewer(canvasEl, {
+        onSelectionChange: setSelParts,
+        // D202: Esc dari dalam viewer mengembalikan orbit — state ikut.
+        onCameraModeChange: setCamMode,
+      });
     viewerPRef.current = p;
     void p.then(
       (v) => {
@@ -299,6 +305,11 @@ export function SculptTab({
     setAttachDone(null);
     setAttachErr(null);
   }, [mode]);
+
+  // D202: mode kamera -> viewer (drone mematikan orbit; Esc sinkron balik).
+  useEffect(() => {
+    viewerRef.current?.setCameraMode(camMode);
+  }, [camMode]);
 
   // D201: gambar chart UV dari TEXCOORD_0 viewer saat mode uv aktif
   // (canvas overlay ter-mount pada render yang sama dengan mode).
@@ -485,6 +496,20 @@ export function SculptTab({
               <GridFour size={14} />
             </Button>
           </div>
+          {/* D202: kamera drone free-fly — WASD/QE + drag look + wheel
+              dolly; Esc kembali ke orbit. Export PNG tetap WYSIWYG dari
+              angle kamera manapun (orbit maupun drone). */}
+          <Button
+            variant={camMode === "drone" ? "primary" : "ghost"}
+            size="sm"
+            aria-label={camMode === "drone" ? "Orbit camera" : "Drone camera"}
+            title="Toggle free-fly drone camera (W/A/S/D move, Q/E down/up, drag look, Esc to exit)"
+            onClick={() =>
+              setCamMode((m) => (m === "drone" ? "orbit" : "drone"))
+            }
+          >
+            <Drone size={14} />
+          </Button>
           {/* D201: export PNG dari ANGLE KAMERA USER (WYSIWYG viewer,
               bukan render deterministik Angelo). */}
           <Button
@@ -589,6 +614,15 @@ export function SculptTab({
           <div className="pointer-events-none absolute bottom-2 left-3 rounded-md2 bg-inset/90 px-2 py-1 text-caption text-dim">
             Click a part to select · Ctrl+click adds · Shift+drag box-selects
           </div>
+          {/* D202: hint kontrol drone (hanya saat drone aktif + bukan UV). */}
+          {camMode === "drone" && mode !== "uv" ? (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute bottom-9 left-3 rounded-md2 border border-accent/30 bg-surface/95 px-2 py-1 font-mono text-caption text-secondary"
+            >
+              Drone camera: W A S D move · Q E down/up · drag look · wheel dolly · Esc exit
+            </div>
+          ) : null}
           {busy ? (
             <div className="absolute left-3 top-3 rounded-md2 bg-inset px-2 py-1 text-caption text-muted">
               Evaluating asset… {fmtMs(busyElapsed)}

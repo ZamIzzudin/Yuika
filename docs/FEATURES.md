@@ -496,6 +496,12 @@ Sisa (tangga lengkap di PLAN-DIAGRAM-3D):
       durationMs iterasi refine + busy elapsed di UI), reasoning
       tertutup default + pill/modal thinking live (thinking
       progress mm:ss + tail; live-only).
+- [x] **D202**: kamera drone free-fly di viewer - toggle orbit/
+      drone (icon Drone), W/A/S/D + Q/E gerak, drag = look, wheel =
+      dolly, Shift = boost, Esc = kembali orbit; kecepatan diskalakan
+      ke ukuran model; klik-seleksi + marquee tetap hidup; modul
+      drone.ts (viewer.ts tetap < 800 baris). Export/attach view
+      tetap WYSIWYG dari angle kamera manapun.
 - [ ] Lapis 2 rig ladder: keyframe anim function-of-t → glTF
       animation (feeder Nolan).
 - [ ] Lapis 2 texture: projection UV + tekstur prosedural canvas.

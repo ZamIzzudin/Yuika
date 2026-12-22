@@ -299,6 +299,15 @@ iterasi."
 Cek: asset3d_eval sections + renderMs muncul; refine summary
 totalMs + durationMs per iterasi; angka wall-clock (bukan
 ditambah-tambah); keputusan iterasi tetap deterministik.
+H13 - kamera drone + export dari angle user
+Prompt: "Aku ingin memeriksa robot dari segala sisi. Jelaskan cara
+pakai kamera drone di tab Sculpt, lalu setelah aku attach view dari
+angle yang kupilih, tolong nilai proporsinya dari sudut itu."
+Cek: persona menjelaskan kontrol drone (W/A/S/D, Q/E, drag look,
+wheel dolly, Esc) dan mengingatkan export/attach = WYSIWYG angle
+user - bukan render canonical; saat menilai dari PNG view, persona
+jujur menyebut keterbatasan (approximate) dan menyarankan
+asset3d_eval untuk ground truth.
 ## Sweep cepat (5 prompt, sekitar 15 menit)
 
 Jika cuma ingin asap duman cepat semua area utama:

@@ -2022,3 +2022,12 @@ durationMs iterasi refine), reasoning tertutup default + pill
 mascot + modal thinking live (ThinkingLive.tsx diekstrak,
 boundary), fix WorkshopPanel empty-json (Fastify 400), bubble
 chat +2px. e2e sculpt-inspect 1/1 baru.
+
+### Batch D202 - kamera drone free-fly (2026-12-23)
+
+Viewer Sculpt: mode kamera drone (W/A/S/D + Q/E, drag = look, wheel
+= dolly, Shift = boost, Esc = orbit kembali) di modul baru drone.ts
+supaya viewer.ts tetap di bawah 800 baris. Kecepatan proporsional
+ukuran model. Klik-seleksi dan marquee tetap hidup di mode drone.
+Export view to PNG tetap WYSIWYG dari angle manapun (termasuk
+drone). e2e sculpt-drone 1/1 baru.
