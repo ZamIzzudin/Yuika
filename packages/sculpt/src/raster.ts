@@ -61,6 +61,7 @@
 import { type PartResult } from "./eval.js";
 import { resolveLights, type ResolvedLights } from "./lights.js";
 import { parseHexColor, type DebugRenderMode, type RenderOpts } from "./model.js";
+import { sampleTexAlbedo } from "./textures.js";
 import { dasin, datan2, dcos, dPowInt, dPowInv2_4, dsin, dtan } from "./dmath.js";
 
 export interface RasterReport {
@@ -157,9 +158,18 @@ export interface ShadingMesh {
   pos: Float32Array;
   nrm: Float32Array;
   idx: Uint32Array;
+  /** D222: UV kanonik per CORNER output (2 float, sejajar idx) —
+   *  dipakai sampling tex prosedural di pass 2. Optional: caller
+   *  tanpa uvs (bake) mendapat mesh tanpa uv. */
+  uv?: Float32Array;
 }
 
-export function buildShadingMesh(positions: Float32Array, indices: Uint32Array, creaseDeg: number): ShadingMesh {
+export function buildShadingMesh(
+  positions: Float32Array,
+  indices: Uint32Array,
+  creaseDeg: number,
+  uvs?: Float32Array,
+): ShadingMesh {
   const creaseCos = dcos(creaseDeg * DEG);
   const triN: V3[] = [];
   for (let t = 0; t + 2 < indices.length; t += 3) {
@@ -216,6 +226,7 @@ export function buildShadingMesh(positions: Float32Array, indices: Uint32Array, 
   const vertMap = new Map<string, number>();
   const pos: number[] = [];
   const nrm: number[] = [];
+  const uv: number[] | null = uvs ? [] : null;
   const idx: number[] = [];
   for (let t = 0; t + 2 < indices.length; t += 3) {
     for (let c = 0; c < 3; c++) {
@@ -232,11 +243,21 @@ export function buildShadingMesh(positions: Float32Array, indices: Uint32Array, 
         const rep = groups.get(key)?.[cl]?.[0]?.rep ?? { x: 0, y: 1, z: 0 };
         const n = norm(rep);
         nrm.push(n.x, n.y, n.z);
+        // D222: UV corner — vertex weld menggabungkan source vertex
+        // dengan posisi sama; UV pertama yang menang (planar UV = fungsi
+        // posisi murni, jadi identik; box UV bisa beda axis di zona 45°
+        // — soft triplanar, bukan seam; deterministik urutan iterasi).
+        if (uv && uvs) uv.push(uvs[vi * 2] ?? 0, uvs[vi * 2 + 1] ?? 0);
       }
       idx.push(nv);
     }
   }
-  return { pos: new Float32Array(pos), nrm: new Float32Array(nrm), idx: new Uint32Array(idx) };
+  return {
+    pos: new Float32Array(pos),
+    nrm: new Float32Array(nrm),
+    idx: new Uint32Array(idx),
+    ...(uv ? { uv: new Float32Array(uv) } : {}),
+  };
 }
 
 // ---- kamera ----
@@ -633,9 +654,11 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
     };
   });
 
-  // mesh shading per part (cache — dipakai pass 1, debug, pass 2)
+  // mesh shading per part (cache — dipakai pass 1, debug, pass 2).
+  // D222: uvs kanonik part dibawa per corner — sampling tex di pass 2
+  // memakai barycentric perspektif-koreksi yang sama dengan pos/nrm.
   const meshes: (ShadingMesh | undefined)[] = parts.map(
-    (p) => buildShadingMesh(p.positions, p.indices, 40),
+    (p) => buildShadingMesh(p.positions, p.indices, 40, p.uvs),
   );
 
   // pass 1: G-buffer — eyeZ + triRef (part/tri/bary asli).
@@ -855,7 +878,20 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
       });
       const viewDir = norm(sub(cam.eye, pos));
       const mat = part.mat;
-      const alb = isClay ? CLAY_ALB : mat.color;
+      // D222: albedo ter-texture — pattern dievaluasi di titik UV
+      // interpolasi barycentric (PERSPEKTIF-KOREKSI, sama dengan pos).
+      // Clay mengabaikan tex (albedo netral), debug albedo ikut tex.
+      const albBase: readonly [number, number, number] = isClay ? CLAY_ALB : mat.color;
+      let alb: readonly [number, number, number] = albBase;
+      if (part.tex && mesh.uv && !isClay) {
+        const tu =
+          w0 * (mesh.uv[ia * 2] ?? 0) + w1 * (mesh.uv[ib * 2] ?? 0) + w2 * (mesh.uv[ic * 2] ?? 0);
+        const tv =
+          w0 * (mesh.uv[ia * 2 + 1] ?? 0) +
+          w1 * (mesh.uv[ib * 2 + 1] ?? 0) +
+          w2 * (mesh.uv[ic * 2 + 1] ?? 0);
+        alb = sampleTexAlbedo(part.tex, albBase, tu, tv);
+      }
       const metal = isClay ? 0 : mat.metal;
       const rough = isClay ? 0.6 : Math.max(0.05, mat.rough);
       let r = isClay ? 0 : mat.emissive[0];

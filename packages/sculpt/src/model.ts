@@ -91,6 +91,8 @@ export interface PartDef {
   blend?: { r: number; line: number };
   /** D221: mode UV TEXCOORD_0 part ("box" = triplanar lembut). */
   uvMode?: UvMode;
+  /** D222: slot tekstur prosedural (statement `tex` di blok part). */
+  tex?: TexDef;
   line: number;
 }
 
@@ -263,12 +265,44 @@ export interface SculptDoc {
 
 /** Keyword grammar yang DIRENCANAKAN fase berikutnya (informative error).
  *  D182: `light` sudah hidup (slot key/fill/rim/ambient). */
-export const RESERVED_KEYWORDS = ["tex", "bone", "skin"] as const;
+export const RESERVED_KEYWORDS = ["bone", "skin"] as const;
 
 /** D221: mode UV per part - "planar" (default, D195) atau
  *  "box" (triplanar-style box unwrap lembut; kunci dominan per vertex
  *  dari normal face terakumulasi). "uv" keluar dari reserved words. */
 export type UvMode = "planar" | "box";
+
+/** D222: pattern tekstur prosedural — semua PERIODIK pada [0,1)
+ *  (tile seamless; lihat textures.ts untuk definisi nilai m). */
+export type TexPattern =
+  | "checker"
+  | "stripes"
+  | "dots"
+  | "grid"
+  | "grain"
+  | "noise"
+  | "weave";
+
+export const TEX_PATTERNS: readonly TexPattern[] = [
+  "checker",
+  "stripes",
+  "dots",
+  "grid",
+  "grain",
+  "noise",
+  "weave",
+];
+
+/** D222: slot tekstur per part — albedo = lerp(base, color2,
+ *  m(u*scale, v*scale)); tanpa color2 → base*0.72 (eval). */
+export interface TexDef {
+  pattern: TexPattern;
+  /** tile repeats per UV span 0..1 (0.25..64, default 4). */
+  scale: number;
+  /** warna kedua "#rgb|#rrggbb" (m=1); resolve linear di eval. */
+  color2?: string;
+  line: number;
+}
 
 /** D219: `anim` sudah hidup (keyframe tracks) — dilepas dari reserved. */
 

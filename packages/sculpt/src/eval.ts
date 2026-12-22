@@ -10,6 +10,7 @@ import type { CrossSection as Cross, Manifold as Solid } from "manifold-3d";
 import { applyPose, resolvePoses } from "./pose.js";
 import { dcos, datan2, dsin } from "./dmath.js";
 import { boxUvs, planarUvs } from "./uv.js";
+import { resolveTex, type TexSlot } from "./textures.js";
 import * as manifold3dPkg from "manifold-3d";
 import {
   type ArgValue,
@@ -118,6 +119,8 @@ export interface PartResult {
   uvs: Float32Array;
   /** D221: mode UV yang dipakai (dari def.uvMode, default "planar"). */
   uvMode: "planar" | "box";
+  /** D222: slot tex ter-resolusi (color2 linear); undefined = tanpa tex. */
+  tex?: TexSlot;
 }
 
 export interface EvalResult {
@@ -1079,6 +1082,13 @@ export async function evalSculpt(doc: SculptDoc): Promise<EvalResult> {
       if (sizeMax > 100) {
         warnings.push(`part "${def.name}" spans ${sizeMax.toFixed(1)} m - sculpt units are meters, check your scale`);
       }
+      // D222: mat + tex di-resolve sekali (tex color2 butuh warna base).
+      const partMat = resolveMat(def.mat, def.name);
+      const partTexR = resolveTex(def.tex, partMat.color);
+      if (partTexR && "error" in partTexR) {
+        // konvensi resolveMat: pesan mentah — catch part menambah prefix line.
+        throw new SculptError(partTexR.error);
+      }
       parts.push({
         name: def.name,
         line: def.line,
@@ -1086,7 +1096,8 @@ export async function evalSculpt(doc: SculptDoc): Promise<EvalResult> {
         pivot: def.pivot,
         positions: mesh.positions,
         indices: mesh.indices,
-        mat: resolveMat(def.mat, def.name),
+        mat: partMat,
+        tex: partTexR,
         tris: mesh.indices.length / 3,
         verts: mesh.positions.length / 3,
         volume,

@@ -12,6 +12,8 @@ import { type JointDef } from "./model.js";
 import { poseNodeMatrix, type ResolvedPose } from "./pose.js";
 import { type AnimDef, type KeyDef, type Vec3 } from "./model.js";
 import { dcos, dsin } from "./dmath.js";
+import { writePng } from "./png.js";
+import { texTileRgb } from "./textures.js";
 
 interface GlbNode {
   name: string;
@@ -91,11 +93,20 @@ export function writeGlb(
   if (anims.length === 0) delete json.animations;
   const bin: number[] = [];
 
-  const addBufferView = (byteLength: number, target: number): number => {
+  const addBufferView = (byteLength: number, target?: number): number => {
+    // D222: align offset 4 — segmen PNG (image) tidak 4-aligned;
+    // accessor float32 berikutnya butuh offset 4-aligned. No-op untuk
+    // file tanpa tex (semua segmen lama sudah 4-aligned → byte-identik).
+    while (bin.length % 4 !== 0) bin.push(0);
     const byteOffset = bin.length;
     for (let i = 0; i < byteLength; i++) bin.push(0);
     const idx = (json.bufferViews as unknown[]).length;
-    (json.bufferViews as unknown[]).push({ buffer: 0, byteOffset, byteLength, target });
+    (json.bufferViews as unknown[]).push({
+      buffer: 0,
+      byteOffset,
+      byteLength,
+      ...(target !== undefined ? { target } : {}),
+    });
     return idx;
   };
 
@@ -103,6 +114,12 @@ export function writeGlb(
   const nodeIndexByName = new Map<string, number>();
   /** D195: UV per part, ditulis ke BIN sesuai urutan bufferView. */
   const partUvBytes: Float32Array[] = [];
+  // D222: tile PNG per part bertex — urutan alokasi = urutan tulis BIN
+  // (setelah uv, sebelum segmen anim). json.images/textures/samplers
+  // HANYA ditulis bila ada part bertex (file lama byte-identik).
+  const partTexBytes: Uint8Array[] = [];
+  const texImages: Record<string, unknown>[] = [];
+  const texTextures: Record<string, unknown>[] = [];
 
   // node per part; parent → children di-resolve setelah semua index ada.
   const pendingChildren: { parent: number; child: number }[] = [];
@@ -140,7 +157,27 @@ export function writeGlb(
       count: uvs.length / 2,
       type: "VEC2",
     });
-    partUvBytes.push(uvs);
+    // D222: part bertex — UV ditulis * scale (sampler REPEAT) dan tile
+    // PNG 128x128 (satu period pattern, seamless) dialokasikan di BIN.
+    let texIndex: number | undefined;
+    if (part.tex) {
+      const scale = part.tex.scale;
+      const scaled = new Float32Array(uvs.length);
+      for (let i = 0; i < uvs.length; i += 2) {
+        scaled[i] = (uvs[i] ?? 0) * scale;
+        scaled[i + 1] = (uvs[i + 1] ?? 0) * scale;
+      }
+      partUvBytes.push(scaled);
+      const tile = texTileRgb(part.tex.pattern, part.mat.color, part.tex.color2, 128);
+      const png = writePng(128, 128, tile);
+      const imgView = addBufferView(png.length);
+      texImages.push({ mimeType: "image/png", bufferView: imgView });
+      texTextures.push({ sampler: 0, source: texImages.length - 1 });
+      texIndex = texTextures.length - 1;
+      partTexBytes.push(png);
+    } else {
+      partUvBytes.push(uvs);
+    }
     (json.meshes as unknown[]).push({
       name: part.name,
       primitives: [
@@ -159,7 +196,14 @@ export function writeGlb(
     const material: Record<string, unknown> = {
       name: mat.name ?? mat.preset ?? part.name,
       pbrMetallicRoughness: {
-        baseColorFactor: [mat.color[0], mat.color[1], mat.color[2], outAlpha],
+        // D222: part bertex → factor putih + baseColorTexture (tile
+        // memuat warna absolut lerp(base, color2, m); konsisten kernel).
+        ...(texIndex !== undefined
+          ? {
+              baseColorFactor: [1, 1, 1, outAlpha],
+              baseColorTexture: { index: texIndex, texCoord: 0 },
+            }
+          : { baseColorFactor: [mat.color[0], mat.color[1], mat.color[2], outAlpha] }),
         metallicFactor: mat.metal,
         roughnessFactor: mat.rough,
       },
@@ -363,13 +407,28 @@ export function writeGlb(
       for (let i = 0; i < uvBytes.length; i++) bin[binCursor + i] = uvBytes[i] ?? 0;
       binCursor += uvBytes.length;
     }
+    const png = partTexBytes.shift();
+    if (png !== undefined) {
+      // D222: tile PNG — panjang bebas; padding antar-segmen sudah
+      // ditangani addBufferView (offset align 4 saat alokasi berikut).
+      for (let i = 0; i < png.length; i++) bin[binCursor + i] = png[i] ?? 0;
+      binCursor += png.length;
+    }
   }
   // D219: segmen binary anim (urutan alokasi = urutan tulis, seperti part).
   for (const seg of animBinSegments) {
     const segBytes = new Uint8Array(seg.buffer, seg.byteOffset, seg.byteLength);
     for (let i = 0; i < segBytes.length; i++) bin[binCursor + i] = segBytes[i] ?? 0;
     binCursor += segBytes.length;
-  }  const binPadded = bin.length;
+  }
+  // D222: field images/textures/samplers hanya bila ada part bertex.
+  // Sampler REPEAT (10497) — UV > 1 wajar (scale); tile periodik.
+  if (texImages.length > 0) {
+    json.images = texImages;
+    json.textures = texTextures;
+    json.samplers = [{ wrapS: 10497, wrapT: 10497 }];
+  }
+  const binPadded = bin.length;
   (json.buffers as unknown[]).push({ byteLength: binPadded });
 
   const jsonStr = JSON.stringify(json);

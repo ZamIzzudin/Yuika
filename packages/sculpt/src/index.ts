@@ -30,6 +30,9 @@ export {
   type RenderOpts,
   RESERVED_KEYWORDS,
   type SculptDoc,
+  TEX_PATTERNS,
+  type TexDef,
+  type TexPattern,
   type Vec3,
 } from "./model.js";
 export { writeGlb } from "./glb.js";
@@ -43,6 +46,15 @@ export {
   type BakedPart,
 } from "./bake.js";
 export { writeBakedGlb } from "./bake-glb.js";
+// D222: tekstur prosedural — pattern periodik + resolve + sampling
+// (kernel raster/bake) + tile RGB untuk embed GLB.
+export {
+  resolveTex,
+  sampleTexAlbedo,
+  texPatternValue,
+  texTileRgb,
+  type TexSlot,
+} from "./textures.js";
 // D200: pose statis (variant) — murni, dipakai eval/glb/web.
 export { applyPose, poseNodeMatrix, resolvePoses, type ResolvedPose } from "./pose.js";
 export { renderScene, type RenderResult } from "./render.js";

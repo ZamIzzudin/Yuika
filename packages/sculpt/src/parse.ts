@@ -28,6 +28,9 @@ import {
   type AnimProp,
   type KeyDef,
   MATERIAL_PRESETS,
+  TEX_PATTERNS,
+  type TexDef,
+  type TexPattern,
   type ParseIssue,
   type ParseResult,
   type Pt2,
@@ -339,6 +342,7 @@ export function parseSculpt(source: string): ParseResult {
     bevel?: { w: number; line: number };
     blend?: { r: number; line: number };
     uvMode?: "planar" | "box";
+    tex?: TexDef;
   }[] = [];
   // D219: track anim aktif (header `anim`) — baris `key` menempel di sini.
   const anims: {
@@ -780,6 +784,53 @@ export function parseSculpt(source: string): ParseResult {
       current.bevel = { w, line: lineNo };
       return;
     }
+    if (kw === "tex") {
+      // D222: `tex <pattern> scale=4 color2=#hex` — slot tekstur
+      // prosedural per part (albedo = lerp(base, color2, m));
+      // pattern periodik tile seamless (lihat textures.ts).
+      if (!current) {
+        issues.push({ line: lineNo, message: `"tex" appears before any "part" statement` });
+        return;
+      }
+      if (current.tex) {
+        issues.push({ line: lineNo, message: `part "${current.name}" already has a tex; only one tex per part is allowed` });
+        return;
+      }
+      const patTok = next(st);
+      const pat = patTok?.type === "ident" ? patTok.value : "";
+      if (!(TEX_PATTERNS as readonly string[]).includes(pat)) {
+        issues.push({ line: lineNo, message: `unknown tex pattern "${pat}" (available: ${TEX_PATTERNS.join(", ")})` });
+        return;
+      }
+      const tb = parseBareArgs(st, lineNo);
+      if (tb.error) {
+        issues.push({ line: lineNo, message: `tex: ${tb.error}` });
+        return;
+      }
+      const tArgs = tb.args ?? {};
+      let scale = 4;
+      if (tArgs.scale !== undefined) {
+        if (typeof tArgs.scale !== "number") {
+          issues.push({ line: lineNo, message: "tex scale must be a number, e.g. tex checker scale=4" });
+          return;
+        }
+        scale = tArgs.scale;
+      }
+      if (scale < 0.25 || scale > 64) {
+        issues.push({ line: lineNo, message: `tex scale must be 0.25..64 (got ${scale})` });
+        return;
+      }
+      let color2: string | undefined;
+      if (tArgs.color2 !== undefined) {
+        if (typeof tArgs.color2 !== "string") {
+          issues.push({ line: lineNo, message: "tex color2 must be a #rrggbb color" });
+          return;
+        }
+        color2 = tArgs.color2;
+      }
+      current.tex = { pattern: pat as TexPattern, scale, color2, line: lineNo };
+      return;
+    }
     if (kw === "uv") {
       // D221: `uv planar` (default) atau `uv box` — mode proyeksi
       // TEXCOORD_0 per part. "box" = triplanar lembut: kunci dominan
@@ -1064,6 +1115,7 @@ export function parseSculpt(source: string): ParseResult {
         bevel: p.bevel,
         blend: p.blend,
         uvMode: p.uvMode,
+        tex: p.tex,
         line: p.line,
       })),
       joints,

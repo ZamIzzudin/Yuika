@@ -40,6 +40,8 @@ export interface SceneFacts {
    *  part, proyeksi sumbu dominan; tanpa tekstur bitmap). Kontrak
    *  eksplisit: viewer tahu cara membaca TEXCOORD_0 dari file ini. */
   uv: "planar" | "box";
+  /** D222: ringkasan tex per part (name=pattern@scale, koma); null = tanpa tex. */
+  tex: string | null;
   /** D206: versi pipeline render kernel (naik saat gambar acuan
    *  berubah — perbandingan eval lintas versi harus sadar ini). */
   renderVersion: number;
@@ -208,6 +210,13 @@ export function sceneFacts(res: EvalResult): SceneFacts {
     footprintM:
       boundsMin && boundsMax ? r4((boundsMax[0] - boundsMin[0]) * (boundsMax[2] - boundsMin[2])) : null,
     uv: res.parts.some((p: PartResult) => p.uvMode === "box") ? "box" : "planar",
+    // D222: ringkasan tex per part (name=pattern@scale); null = tanpa tex.
+    tex: res.parts.some((p: PartResult) => p.tex)
+      ? res.parts
+          .filter((p: PartResult) => p.tex)
+          .map((p: PartResult) => `${p.name}=${p.tex?.pattern}@${p.tex?.scale}`)
+          .join(", ")
+      : null,
     renderVersion: RENDER_VERSION,
     placement: placementHeuristics(res),
     joints: (res.joints ?? []).map((j) => ({

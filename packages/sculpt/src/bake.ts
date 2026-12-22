@@ -27,6 +27,7 @@
 import { type PartResult } from "./eval.js";
 import { type LightDef } from "./model.js";
 import { resolveLights } from "./lights.js";
+import { sampleTexAlbedo } from "./textures.js";
 import {
   buildShadingMesh,
   buildShadowMap,
@@ -64,6 +65,9 @@ export interface BakedPart {
   normals: Float32Array;
   /** UV atlas 0..1 (2 float/vertex, half-texel inset per region). */
   uvs: Float32Array;
+  /** D222: UV kanonik part (planar/box) per vertex unwrap — sumber
+   *  sampling tex prosedural per texel (bukan UV atlas). */
+  srcUvs: Float32Array;
   /** Indeks segitiga hasil rebuild (urutan sama dengan source). */
   indices: Uint32Array;
   /** AO per vertex hasil raycast (0..1) — inspeksi/debug. */
@@ -576,7 +580,7 @@ export function bakeScene(parts: PartResult[], opts: BakeOpts = {}): BakeResult 
   const rw = Math.floor(cell / 3);
   const rh = Math.floor(cell / 2);
   const outParts: BakedPart[] = bakedParts.map((part, pi) => {
-    const mesh = buildShadingMesh(part.positions, part.indices, 40);
+    const mesh = buildShadingMesh(part.positions, part.indices, 40, part.uvs);
     const vAo = vertexAo[pi]!;
     const cx = (pi % G) * cell;
     const cy = Math.floor(pi / G) * cell;
@@ -588,6 +592,7 @@ export function bakeScene(parts: PartResult[], opts: BakeOpts = {}): BakeResult 
     const posArr: number[] = [];
     const nrmArr: number[] = [];
     const uvArr: number[] = [];
+    const srcUvArr: number[] = [];
     const aoArr: number[] = [];
     const idxArr: number[] = [];
     const vertMap = new Map<number, number>();
@@ -612,6 +617,8 @@ export function bakeScene(parts: PartResult[], opts: BakeOpts = {}): BakeResult 
           aoArr.push(vAo[vi] ?? 1);
           const pv: V3 = { x: mesh.pos[vi * 3] ?? 0, y: mesh.pos[vi * 3 + 1] ?? 0, z: mesh.pos[vi * 3 + 2] ?? 0 };
           const { u, v } = projectUv(pv, plane, part.bboxMin, ext);
+          // D222: UV kanonik part (mesh.uv sejajar vertex shading mesh).
+          srcUvArr.push(mesh.uv?.[vi * 2] ?? 0, mesh.uv?.[vi * 2 + 1] ?? 0);
           // half-texel inset: vertex tepi bbox tidak menempel batas
           // region (anti-bleed antar region meski sampler REPEAT).
           const px = x0 + u * (rw - 1) + 0.5;
@@ -628,6 +635,7 @@ export function bakeScene(parts: PartResult[], opts: BakeOpts = {}): BakeResult 
       positions: new Float32Array(posArr),
       normals: new Float32Array(nrmArr),
       uvs: new Float32Array(uvArr),
+      srcUvs: new Float32Array(srcUvArr),
       indices: new Uint32Array(idxArr),
       ao: new Float32Array(aoArr),
     };
@@ -698,6 +706,23 @@ export function bakeScene(parts: PartResult[], opts: BakeOpts = {}): BakeResult 
             part.bboxMax[2] - part.bboxMin[2],
           ]);
           const aoI = gridSample(grid, plane, uvT.u, uvT.v);
+          // D222: albedo ter-texture — pattern dievaluasi di UV kanonik
+          // texel (barycentric atas srcUvs = UV asli part, bukan atlas).
+          let al0 = alb[0];
+          let al1 = alb[1];
+          let al2 = alb[2];
+          if (part.tex) {
+            const su =
+              bp.srcUvs[a * 2]! * wa + bp.srcUvs[b * 2]! * wb + bp.srcUvs[c * 2]! * wc;
+            const sv =
+              bp.srcUvs[a * 2 + 1]! * wa +
+              bp.srcUvs[b * 2 + 1]! * wb +
+              bp.srcUvs[c * 2 + 1]! * wc;
+            const ta = sampleTexAlbedo(part.tex, alb, su, sv);
+            al0 = ta[0];
+            al1 = ta[1];
+            al2 = ta[2];
+          }
           // ---- formula kernel (raster.ts pass 2), tanpa spekular ----
           let r = emis[0];
           let g = emis[1];
@@ -708,14 +733,14 @@ export function bakeScene(parts: PartResult[], opts: BakeOpts = {}): BakeResult 
             const ndl = Math.max(0, dot(nrm, dl.dir));
             if (ndl <= 0) continue;
             const shadowMul = dl === L.key ? shadowFactor(sm, pos, nrm, center, radius) : 1;
-            r += ndl * dl.i * shadowMul * alb[0] * (1 - metal) * dl.col.r;
-            g += ndl * dl.i * shadowMul * alb[1] * (1 - metal) * dl.col.g;
-            b2 += ndl * dl.i * shadowMul * alb[2] * (1 - metal) * dl.col.b;
+            r += ndl * dl.i * shadowMul * al0 * (1 - metal) * dl.col.r;
+            g += ndl * dl.i * shadowMul * al1 * (1 - metal) * dl.col.g;
+            b2 += ndl * dl.i * shadowMul * al2 * (1 - metal) * dl.col.b;
           }
           const hemi = (ny + 1) / 2;
-          r += (L.ambient.top.r * hemi + L.ambient.bottom.r * (1 - hemi)) * alb[0] * aoI;
-          g += (L.ambient.top.g * hemi + L.ambient.bottom.g * (1 - hemi)) * alb[1] * aoI;
-          b2 += (L.ambient.top.b * hemi + L.ambient.bottom.b * (1 - hemi)) * alb[2] * aoI;
+          r += (L.ambient.top.r * hemi + L.ambient.bottom.r * (1 - hemi)) * al0 * aoI;
+          g += (L.ambient.top.g * hemi + L.ambient.bottom.g * (1 - hemi)) * al1 * aoI;
+          b2 += (L.ambient.top.b * hemi + L.ambient.bottom.b * (1 - hemi)) * al2 * aoI;
           const i = y * w + x;
           rgb[i * 3] = toByte(softClip(r));
           rgb[i * 3 + 1] = toByte(softClip(g));
