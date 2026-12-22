@@ -74,7 +74,7 @@ export interface SceneFacts {
     prop: "rot" | "pos" | "scale";
     keys: number;
     duration: number;
-    ease: "linear" | "step";
+    ease: "linear" | "step" | "in" | "out" | "inout";
   }[];
   pose?: {
     joint: string;

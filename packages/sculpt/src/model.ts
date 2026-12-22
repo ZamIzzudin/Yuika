@@ -134,10 +134,21 @@ export interface KeyDef {
   t: number;
   /** rot: derajat Euler XYZ; pos/scale: meter/factor absolut. */
   value: Vec3;
-  /** glTF interpolation per-track: linear (default) atau step. */
-  ease: "linear" | "step";
+  /** Interpolasi per-track: linear (default), step, atau kurva eased
+   *  (D223: in/out/inout — densify 8 subkey LINEAR saat ekspor GLB). */
+  ease: "linear" | "step" | "in" | "out" | "inout";
+
   line: number;
 }
+
+/** D223: nilai ease yang valid (parser + facts share). */
+export const KEY_EASE_MODES: readonly KeyDef["ease"][] = [
+  "linear",
+  "step",
+  "in",
+  "out",
+  "inout",
+];
 
 export interface AnimDef {
   name: string;

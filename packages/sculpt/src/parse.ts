@@ -29,6 +29,7 @@ import {
   type KeyDef,
   MATERIAL_PRESETS,
   TEX_PATTERNS,
+  KEY_EASE_MODES,
   type TexDef,
   type TexPattern,
   type ParseIssue,
@@ -597,8 +598,8 @@ export function parseSculpt(source: string): ParseResult {
         next(st);
         next(st);
         const v = next(st);
-        if (v?.type !== "ident" || (v.value !== "linear" && v.value !== "step")) {
-          issues.push({ line: lineNo, message: `key ease must be "linear" or "step" (got "${v?.value ?? "nothing"}") — easing curves are deferred` });
+        if (v?.type !== "ident" || !(KEY_EASE_MODES as readonly string[]).includes(v.value)) {
+          issues.push({ line: lineNo, message: `key ease must be "linear", "step", "in", "out" or "inout" (got "${v?.value ?? "nothing"}")` });
           return;
         }
         ease = v.value as KeyDef["ease"];
@@ -1047,7 +1048,7 @@ export function parseSculpt(source: string): ParseResult {
     }
     const eases = new Set(a.keys.map((k) => k.ease));
     if (eases.size > 1) {
-      issues.push({ line: a.line, message: `anim "${a.name}": all keys must use the same ease (linear or step)` });
+      issues.push({ line: a.line, message: `anim "${a.name}": all keys must use the same ease (linear, step, in, out or inout)` });
     }
   }
   const jointIds = new Set<string>();

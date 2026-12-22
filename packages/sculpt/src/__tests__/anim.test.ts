@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { parseSculpt } from "../index.js";
 import { evalSculpt } from "../eval.js";
-import { writeGlb } from "../glb.js";
+import { easeFactor, writeGlb } from "../glb.js";
 import { sceneFacts } from "../facts.js";
 
 const BOT = `scene "SpinBot"
@@ -57,8 +57,9 @@ describe("anim parse (D219)", () => {
   });
 
   it("ease tidak valid ditolak; tuple salah ditolak", () => {
-    const bad5 = parseSculpt(`${BOT}\nanim x part=base prop=rot\n  key 0 (0, 0, 0)\n  key 1 (0, 90, 0) ease=out\n`);
-    expect(bad5.issues[0]!.message).toContain('ease must be "linear" or "step"');
+    // D223: ease=in/out/inout kini VALID — bad case memakai nilai asing.
+    const bad5 = parseSculpt(`${BOT}\nanim x part=base prop=rot\n  key 0 (0, 0, 0)\n  key 1 (0, 90, 0) ease=wobble\n`);
+    expect(bad5.issues[0]!.message).toContain('ease must be "linear", "step", "in", "out" or "inout"');
     const bad6 = parseSculpt(`${BOT}\nanim x part=base prop=rot\n  key 0 (0, 0)\n`);
     expect(bad6.issues[0]!.message).toContain("exactly three numbers");
   });
@@ -148,5 +149,102 @@ describe("anim GLB export (D219)", () => {
     expect(facts.anims).toHaveLength(2);
     expect(facts.anims![0]!).toMatchObject({ name: "spin", part: "lamp", prop: "rot", keys: 2, duration: 2, ease: "linear" });
     expect(facts.anims![1]!).toMatchObject({ name: "bob", keys: 3, duration: 2 });
+  });
+});
+
+describe("D223 easing (densify-LINEAR)", () => {
+  it("parse: ease in/out/inout valid + facts passthrough", { timeout: 30000 }, async () => {
+    const src = `${BOT}\nanim ea part=lamp prop=pos\n  key 0 (0, 0, 0) ease=in\n  key 1 (0, 1, 0) ease=in\n`;
+    const r = parseSculpt(src);
+    expect(r.issues).toEqual([]);
+    expect(r.doc!.anims[0]!.keys[0]!.ease).toBe("in");
+    const ev = await evalSculpt(r.doc!);
+    const facts = sceneFacts(ev);
+    expect(facts.anims![0]!.ease).toBe("in");
+  });
+
+  it("formula: in kuadratik, out kebalikan, inout smoothstep (eksak)", () => {
+    expect(easeFactor("in", 0.25)).toBeCloseTo(0.0625, 12);
+    expect(easeFactor("in", 0.5)).toBeCloseTo(0.25, 12);
+    expect(easeFactor("out", 0.25)).toBeCloseTo(0.4375, 12);
+    expect(easeFactor("out", 0.5)).toBeCloseTo(0.75, 12);
+    expect(easeFactor("inout", 0.5)).toBeCloseTo(0.5, 12);
+    expect(easeFactor("inout", 0.25)).toBeCloseTo(3 * 0.0625 - 2 * 0.015625, 12);
+    // endpoint eksak: monotone [0,1]
+    for (const m of ["in", "out", "inout"] as const) {
+      expect(easeFactor(m, 0)).toBe(0);
+      expect(easeFactor(m, 1)).toBe(1);
+    }
+  });
+
+  it("densify: 1 + 8*(n-1) key, waktu strictly increasing, LINEAR", { timeout: 30000 }, async () => {
+    const src = `${BOT}\nanim ea part=lamp prop=pos\n  key 0 (0, 0, 0) ease=inout\n  key 1 (0, 1, 0) ease=inout\n  key 2 (0, 0, 0) ease=inout\n`;
+    const ev = await evalSculpt(parseSculpt(src).doc!);
+    const glb = writeGlb(ev.parts, ev.title, ev.joints, ev.poses, ev.anims);
+    const j = glbJson(glb);
+    const anims = j.animations as { samplers: { input: number; output: number; interpolation: string }[] }[];
+    expect(anims[0]!.samplers[0]!.interpolation).toBe("LINEAR");
+    const accs = j.accessors as { count: number }[];
+    const inAcc = anims[0]!.samplers[0]!.input;
+    const outAcc = anims[0]!.samplers[0]!.output;
+    // 3 key → 1 + 8*2 = 17 subkey
+    expect(accs[inAcc]!.count).toBe(17);
+    expect(accs[outAcc]!.count).toBe(17);
+    // baca times float32 dari BIN — strictly increasing + endpoint eksak
+    const dv = new DataView(glb.buffer, glb.byteOffset, glb.byteLength);
+    const jsonLen = dv.getUint32(12, true);
+    const binOff = 12 + 8 + jsonLen + 8;
+    const views = j.bufferViews as { byteOffset: number; byteLength: number }[];
+    const iv = views[(accs[inAcc] as unknown as { bufferView: number }).bufferView ?? 0];
+    const off = binOff + (iv!.byteOffset ?? 0);
+    const times: number[] = [];
+    for (let i = 0; i < 17; i++) times.push(dv.getFloat32(off + i * 4, true));
+    for (let i = 1; i < times.length; i++) {
+      expect(times[i]!).toBeGreaterThan(times[i - 1]!);
+    }
+    expect(times[0]).toBeCloseTo(0, 6);
+    expect(times[16]).toBeCloseTo(2, 6);
+    // subkey pertama segmen 1: t = 1/8, subkey ke-8: t = 1 eksak
+    expect(times[8]).toBeCloseTo(1, 6);
+  });
+
+  it("nilai subkey = formula eased (VEC3 pos, eksak float)", { timeout: 30000 }, async () => {
+    const src = `${BOT}\nanim ea part=lamp prop=pos\n  key 0 (0, 0, 0) ease=out\n  key 1 (2, 4, -2) ease=out\n`;
+    const ev = await evalSculpt(parseSculpt(src).doc!);
+    const glb = writeGlb(ev.parts, ev.title, ev.joints, ev.poses, ev.anims);
+    const j = glbJson(glb);
+    const anims = j.animations as { samplers: { output: number }[] }[];
+    const accs = j.accessors as { count: number; bufferView: number }[];
+    const outAcc = anims[0]!.samplers[0]!.output;
+    expect(accs[outAcc]!.count).toBe(9);
+    const dv = new DataView(glb.buffer, glb.byteOffset, glb.byteLength);
+    const jsonLen = dv.getUint32(12, true);
+    const binOff = 12 + 8 + jsonLen + 8;
+    const views = j.bufferViews as { byteOffset: number }[];
+    const off = binOff + (views[accs[outAcc]!.bufferView ?? 0]!.byteOffset ?? 0);
+    const end: [number, number, number] = [2, 4, -2];
+    for (let s = 0; s <= 8; s++) {
+      const u = s / 8;
+      const f = easeFactor("out", u);
+      const i = s * 3;
+      expect(dv.getFloat32(off + i * 4, true)).toBeCloseTo(end[0] * f, 5);
+      expect(dv.getFloat32(off + (i + 1) * 4, true)).toBeCloseTo(end[1] * f, 5);
+      expect(dv.getFloat32(off + (i + 2) * 4, true)).toBeCloseTo(end[2] * f, 5);
+    }
+  });
+
+  it("determinisme byte; linear/step TIDAK didensifikasi (count asli)", { timeout: 30000 }, async () => {
+    const src = `${BOT}\nanim ea part=lamp prop=pos\n  key 0 (0, 0, 0) ease=in\n  key 1 (0, 1, 0) ease=in\nanim ln part=lamp prop=scale\n  key 0 (1, 1, 1)\n  key 1 (1.5, 1.5, 1.5)\n`;
+    const ev = await evalSculpt(parseSculpt(src).doc!);
+    const b1 = writeGlb(ev.parts, ev.title, ev.joints, ev.poses, ev.anims);
+    const b2 = writeGlb(ev.parts, ev.title, ev.joints, ev.poses, ev.anims);
+    expect([...b1]).toEqual([...b2]);
+    const j = glbJson(b1);
+    const anims = j.animations as { samplers: { input: number }[] }[];
+    const accs = j.accessors as { count: number }[];
+    const eaIn = anims[0]!.samplers[0]!.input;
+    const lnIn = anims[1]!.samplers[0]!.input;
+    expect(accs[eaIn]!.count).toBe(9); // eased: densified
+    expect(accs[lnIn]!.count).toBe(2); // linear: apa adanya
   });
 });

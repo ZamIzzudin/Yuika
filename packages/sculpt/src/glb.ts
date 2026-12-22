@@ -70,6 +70,51 @@ function eulerDegToQuat(e: Vec3): [number, number, number, number] {
     cx * cy * cz - sx * sy * sz,
   ];
 }
+
+
+/** D223: kurva ease di progress segmen t ∈ [0,1] — in = kuadratik
+ *  (awal lambat), out = kebalikannya, inout = smoothstep kubik.
+ *  Diekspor untuk test formula (unit) — nilai eksak deterministik. */
+export function easeFactor(mode: "in" | "out" | "inout", t: number): number {
+  if (mode === "in") return t * t;
+  if (mode === "out") return 1 - (1 - t) * (1 - t);
+  return t * t * (3 - 2 * t);
+}
+
+/** D223: jumlah subkey per segmen untuk densify-LINEAR (8 = cukup
+ *  mulus untuk kurva kuadratik/smoothstep pada playback three.js). */
+const EASE_SUBKEYS = 8;
+
+/** D223: densify keys eased → subkey LINEAR. Satu key pertama utuh,
+ *  lalu 8 subkey per segmen (waktu & nilai eased; k=8 = key akhir
+ *  eksak). Waktu strictly increasing; rot didensifikasi di ruang
+ *  euler SEBELUM konversi quaternion (pemanggil). */
+function densifyEase(keys: KeyDef[], mode: "in" | "out" | "inout"): KeyDef[] {
+  const out: KeyDef[] = [];
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i]!;
+    if (i === 0) {
+      out.push({ ...k, ease: "linear" });
+      continue;
+    }
+    const p = keys[i - 1]!;
+    for (let s = 1; s <= EASE_SUBKEYS; s++) {
+      const u = s / EASE_SUBKEYS;
+      const f = easeFactor(mode, u);
+      out.push({
+        t: p.t + (k.t - p.t) * u,
+        value: [
+          p.value[0] + (k.value[0] - p.value[0]) * f,
+          p.value[1] + (k.value[1] - p.value[1]) * f,
+          p.value[2] + (k.value[2] - p.value[2]) * f,
+        ],
+        ease: "linear",
+        line: k.line,
+      });
+    }
+  }
+  return out;
+}
 export function writeGlb(
   parts: PartResult[],
   title?: string,
@@ -321,7 +366,9 @@ export function writeGlb(
   sceneRoots.sort((a, b) => a - b);
   (json.scenes as { nodes: number[] }[])[0]!.nodes = sceneRoots;
 
-  // D219: keyframe tracks → glTF animations. Field `animations` HANYA
+  // D219: keyframe tracks → glTF animations (D223: ease in/out/inout
+  // didensifikasi ke subkey LINEAR — 8/segmen, kurva kuadratik/smoothstep).
+  // Field `animations` HANYA
   // ditulis bila ada track (file tanpa anim tetap byte-identik dengan
   // format lama). Interpolasi per-track dari ease key (parser menolak
   // campuran). rot → quaternion VEC4 (euler XYZ derajat); pos/scale
@@ -331,7 +378,14 @@ export function writeGlb(
   for (const a of anims) {
     const nodeIdx = byName.get(a.part);
     if (nodeIdx === undefined) continue; // parser sudah memvalidasi
-    const times = new Float32Array(a.keys.map((k) => k.t));
+    // D223: ease in/out/inout → densify 8 subkey/segmen (semua
+    // LINEAR); linear/step tetap apa adanya (file lama byte-identik).
+    const rawEase = a.keys[0]?.ease ?? "linear";
+    const keys =
+      rawEase === "in" || rawEase === "out" || rawEase === "inout"
+        ? densifyEase(a.keys, rawEase)
+        : a.keys;
+    const times = new Float32Array(keys.map((k) => k.t));
     const inView = addBufferView(times.length * 4, 34962);
     const inAcc = (json.accessors as unknown[]).length;
     (json.accessors as unknown[]).push({
@@ -345,9 +399,9 @@ export function writeGlb(
     animBinSegments.push(times);
     const isQuat = a.prop === "rot";
     const comps = isQuat ? 4 : 3;
-    const values = new Float32Array(a.keys.length * comps);
-    for (let i = 0; i < a.keys.length; i++) {
-      const k = a.keys[i] as KeyDef;
+    const values = new Float32Array(keys.length * comps);
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i] as KeyDef;
       if (isQuat) {
         const q = eulerDegToQuat(k.value);
         values[i * 4] = q[0];
@@ -365,7 +419,7 @@ export function writeGlb(
     (json.accessors as unknown[]).push({
       bufferView: outView,
       componentType: 5126,
-      count: a.keys.length,
+      count: keys.length,
       type: isQuat ? "VEC4" : "VEC3",
     });
     animBinSegments.push(values);
@@ -376,7 +430,8 @@ export function writeGlb(
       samplers: [{
         input: inAcc,
         output: outAcc,
-        interpolation: (a.keys[0]?.ease ?? "linear") === "step" ? "STEP" : "LINEAR",
+        // D223: eased track sudah densified → LINEAR; step tetap STEP.
+        interpolation: rawEase === "step" ? "STEP" : "LINEAR",
       }],
     });
   }
