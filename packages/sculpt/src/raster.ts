@@ -138,7 +138,7 @@ export function softClip(x: number): number {
   return 0.8 + (0.2 * t) / (1 + t);
 }
 
-function toByte(x: number): number {
+export function toByte(x: number): number {
   const v = Math.min(1, Math.max(0, x));
   const enc = v <= 0.0031308 ? v * 12.92 : 1.055 * dPowInv2_4(v) - 0.055;
   return Math.round(Math.min(1, Math.max(0, enc)) * 255);
@@ -153,13 +153,13 @@ function toByte(x: number): number {
  *  terpisah (klaster = smoothing group); normal tersimpan per corner
  *  klaster, bukan direkonstruksi dari posisi gabungan. Segitiga
  *  degenerate tidak mencemar klaster (rep hanya muka valid). */
-interface ShadingMesh {
+export interface ShadingMesh {
   pos: Float32Array;
   nrm: Float32Array;
   idx: Uint32Array;
 }
 
-function buildShadingMesh(positions: Float32Array, indices: Uint32Array, creaseDeg: number): ShadingMesh {
+export function buildShadingMesh(positions: Float32Array, indices: Uint32Array, creaseDeg: number): ShadingMesh {
   const creaseCos = dcos(creaseDeg * DEG);
   const triN: V3[] = [];
   for (let t = 0; t + 2 < indices.length; t += 3) {
@@ -316,7 +316,7 @@ function buildCamera(opts: RenderOpts, center: V3, radius: number): Camera {
 
 // ---- pass 0: shadow map ortho dari key light ----
 
-interface ShadowMap {
+export interface ShadowMap {
   depth: Float32Array;
   res: number;
   right: V3;
@@ -327,7 +327,7 @@ interface ShadowMap {
   pcf: number; // 1 → 3x3, 2 → 5x5
 }
 
-function buildShadowMap(parts: PartResult[], L: ResolvedLights, center: V3, radius: number, res: number): ShadowMap {
+export function buildShadowMap(parts: PartResult[], L: ResolvedLights, center: V3, radius: number, res: number): ShadowMap {
   const ldir = L.key.dir;
   const worldUp: V3 = { x: 0, y: 1, z: 0 };
   const right = norm(cross(mul(ldir, -1), Math.abs(ldir.y) > 0.98 ? { x: 1, y: 0, z: 0 } : worldUp));
@@ -397,7 +397,7 @@ function buildShadowMap(parts: PartResult[], L: ResolvedLights, center: V3, radi
 
 /** PCF 3x3 (256) / 5x5 (512) + normal-offset + bias — 1 = terang,
  *  0 = shadow penuh. D210: texel penampung = floor(u), tap tetangga. */
-function shadowFactor(sm: ShadowMap, pos: V3, n: V3, center: V3, radius: number): number {
+export function shadowFactor(sm: ShadowMap, pos: V3, n: V3, center: V3, radius: number): number {
   const p = add(pos, mul(n, radius * 0.004));
   const rel = sub(p, center);
   const u = ((dot(rel, sm.right) / sm.extent + 1) / 2) * (sm.res - 1);
