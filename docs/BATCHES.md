@@ -2203,3 +2203,22 @@ sculpt, core 848 passed + 16 skipped, web 58/58, tsc and biome
 clean. Remaining honest defers: photo comparison vs reference
 images (needs the vision host), skeletal skinning, morph targets.
 
+### Batch D225 - web build fix: browser-safe tile PNG encoder (2026-12-28)
+
+Dokploy image build failed: next build (web) died on
+UnhandledSchemeError node:zlib, pulled into the client bundle via
+glb.ts -> png.ts (D222 embedded tile PNGs). png.ts is Node-only by
+contract (the browser path uses canvas), and writeGlb is exported
+to the browser through web.ts/bridge.ts - so the GLB tile encoder
+must not import node builtins. Fix: new pnglite.ts, a pure-JS PNG
+encoder (zlib wrapper + fixed-Huffman DEFLATE, greedy LZ77 hash
+chain, window 32k) used by glb.ts instead of png.ts. Determinism
+improves too: tile bytes are now a pure function of the input
+independent of the host zlib version (checker 128px tile ~0.7KB).
+Local type-check and node-env vitest could not catch this (no
+client bundling step); the fix is verified by running the exact
+Docker command, npx turbo run build --filter=@yuika/web - green.
+5 new tests (roundtrip via the node zlib decoder as cross-check,
+worst-case noise, cross-scanline matches, byte determinism,
+tiny sizes). 241/241 in package; tsc and biome clean.
+

@@ -12,7 +12,9 @@ import { type JointDef } from "./model.js";
 import { poseNodeMatrix, type ResolvedPose } from "./pose.js";
 import { type AnimDef, type KeyDef, type Vec3 } from "./model.js";
 import { dcos, dsin } from "./dmath.js";
-import { writePng } from "./png.js";
+// D225: tile PNG via pnglite (browser-safe, tanpa node:zlib) — png.js
+// kontraknya Node-only, sedangkan writeGlb ikut client bundle web.
+import { writePngLite } from "./pnglite.js";
 import { texTileRgb } from "./textures.js";
 
 interface GlbNode {
@@ -214,7 +216,7 @@ export function writeGlb(
       }
       partUvBytes.push(scaled);
       const tile = texTileRgb(part.tex.pattern, part.mat.color, part.tex.color2, 128);
-      const png = writePng(128, 128, tile);
+      const png = writePngLite(128, 128, tile);
       const imgView = addBufferView(png.length);
       texImages.push({ mimeType: "image/png", bufferView: imgView });
       texTextures.push({ sampler: 0, source: texImages.length - 1 });

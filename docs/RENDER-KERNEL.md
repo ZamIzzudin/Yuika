@@ -390,7 +390,11 @@ construction (the core contract of this phase):
   UVs), and each texel samples the pattern there - not the atlas
   UV, so box-mode parts bake correctly too.
 - GLB: UV accessor values are written multiplied by scale; the tile
-  (128px PNG, one period of m, sRGB-encoded, pixel centers) is
+  (128px PNG, one period of m, sRGB-encoded, pixel centers; encoded
+  with pnglite, a browser-safe pure-JS fixed-Huffman DEFLATE - glb.ts
+  is part of the web client bundle and cannot import the node:zlib
+  png.ts; byte output is a pure function of the input, and tiles
+  compress well: a checker tile is ~0.7KB) is
   embedded as image/texture with sampler REPEAT 10497 and the
   material switches to white baseColorFactor + baseColorTexture
   (the tile carries the absolute lerp colors, consistent with the
@@ -456,6 +460,7 @@ densified (byte-identical files).
 | `packages/sculpt/src/raster.ts` | pure rasterizer: passes 0-2, color pipeline, report |
 | `packages/sculpt/src/uv.ts` | D221: planar/box UV computation (canonical part.uvs) |
 | `packages/sculpt/src/textures.ts` | D222: procedural patterns, sampling, tile RGB, resolveTex |
+| `packages/sculpt/src/pnglite.ts` | D225: browser-safe PNG encoder (fixed-Huffman DEFLATE, no node:zlib) |
 | `packages/sculpt/src/bake.ts` | D214: deterministic stylized bake (raycast AO, box unwrap, texel lighting) |
 | `packages/sculpt/src/bake-glb.ts` | D215: baked GLB writer (KHR_materials_unlit + atlas texture) |
 | glb.ts (writeGlb 5th param) | D219: glTF animations (channels/samplers, Euler-to-quaternion) |
