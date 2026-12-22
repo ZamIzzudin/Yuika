@@ -1,6 +1,7 @@
 // E2E D201: inspect modes (Rig ghost + helper joint; UV chart TEXCOORD_0),
-// Export PNG dari angle kamera user, Attach view ke chat (upload PNG →
-// chip composer → path ditanam ke pesan), dan bubble text +2px.
+// Export PNG dari angle kamera user, dan bubble text +2px.
+// D205: fitur Attach view ke chat dihapus (tidak dibutuhkan) — bagian
+// attach/chip/path-view di test ini dibuang.
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
@@ -20,7 +21,7 @@ joint neck parent=base child=head axis=y min=-90 max=90 x=0.4 y=1 z=0.4
 pose neck=45
 `;
 
-test("D201: Rig/UV view, Export PNG (user angle), Attach view to chat, bubble 15px", async ({ page }) => {
+test("D201: Rig/UV view, Export PNG (user angle), bubble 15px", async ({ page }) => {
   test.setTimeout(150_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
@@ -106,20 +107,11 @@ test("D201: Rig/UV view, Export PNG (user angle), Attach view to chat, bubble 15
   const download = await dl;
   expect(download.suggestedFilename()).toBe("posebot-view-uv.png");
 
-  // ---- Attach view: upload → chip di composer (tab Chat). ----
-  await page.getByRole("button", { name: "Attach view to chat" }).click();
-  await expect(page.getByText("Attached posebot-view-uv.png to the chat composer")).toBeVisible({
-    timeout: 20_000,
-  });
+  // ---- kirim pesan biasa → bubble user muncul (persist jujur). ----
   await page.getByRole("tab", { name: "Chat" }).click();
-  const chip = page.getByText("UV chart posebot-view-uv.png");
-  await expect(chip).toBeVisible({ timeout: 10_000 });
-
-  // kirim pesan → path view ditanam ke bubble user (persist jujur).
   await page.getByPlaceholder(/Describe a task|working…/).fill("check this view");
   await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.getByText("[sculpt views attached]").first()).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText(/uploads\/posebot-view-uv\.png/).first()).toBeVisible();
+  await expect(page.getByText("check this view").first()).toBeVisible({ timeout: 20_000 });
 
   // ---- Bubble text +2px: 13px → 15px (user & agent). ----
   const userFont = await page.evaluate(() => {

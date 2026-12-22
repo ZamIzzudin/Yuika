@@ -173,7 +173,7 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
   // basis kamera (lookAt -forward; right-handed ala glTF) — arah
   // pandang: camera eksplisit = eye → target; az/el default = eye → center.
   const fwdDir: V3 =
-    opts.camera && opts.camera.target
+    opts.camera?.target
       ? norm(
           sub(
             { x: opts.camera.target[0], y: opts.camera.target[1], z: opts.camera.target[2] },

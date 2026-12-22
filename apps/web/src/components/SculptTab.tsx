@@ -7,13 +7,12 @@
 // angka deterministik kernel. TIDAK ada editing by design (persona =
 // sumber kebenaran; iterasi lewat chat asset3d_render).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BracketsCurly, Camera, ChatText, Cube, DownloadSimple, Drone, FrameCorners, GridFour, TreeStructure, X } from "@phosphor-icons/react";
+import { BracketsCurly, ChatText, Cube, DownloadSimple, Drone, FrameCorners, GridFour, TreeStructure, X } from "@phosphor-icons/react";
 import type { FileNode } from "@yuika/contracts";
 import type { SceneFacts } from "@yuika/sculpt/web";
 import { apiUrl, authFetch } from "@/lib/api";
 import { loadSculptKernel, previewSculpt, renderViewPng, type SculptPreviewOk } from "@/lib/sculpt/bridge";
-import { makeSculptRefs, type SculptRefPayload, type SculptViewAttach, type SculptViewKind } from "@/lib/sculpt/ref";
-import { uploadFile } from "@/lib/upload";
+import { makeSculptRefs, type SculptRefPayload } from "@/lib/sculpt/ref";
 import { createSculptViewer, type SculptCameraMode, type SculptViewer } from "@/lib/sculpt/viewer";
 import { Button, EmptyState, Select } from "./ui";
 
@@ -123,8 +122,6 @@ export function SculptTab({
   initialPath,
   rev,
   onAttachToChat,
-  sessionKey,
-  onAttachViewToChat,
 }: {
   projectId: string;
   /** dari klik file .sculpt/.glb di tab Files. */
@@ -133,10 +130,6 @@ export function SculptTab({
   rev?: number;
   /** D180: part terpilih di-attach ke composer chat (chip; paritas D93). */
   onAttachToChat?: (refs: SculptRefPayload[]) => void;
-  /** D201: sesi aktif — upload view ter-attach ke uploads/ sesi ini. */
-  sessionKey?: string;
-  /** D201: VIEW (PNG user-captured) → chip composer chat. */
-  onAttachViewToChat?: (a: SculptViewAttach) => void;
 }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [sel, setSel] = useState<string>("");
@@ -153,16 +146,15 @@ export function SculptTab({
   const [poseVals, setPoseVals] = useState<Record<string, number>>({});
   // D201: mode inspeksi — model (default) / rig (ghost + helper joint) /
   // uv (chart TEXCOORD_0 2D). Read-only; tidak mengubah aset.
-  const [mode, setMode] = useState<SculptViewKind>("model");
+  // D205: mode tampilan lokal (SculptViewKind ref.ts dihapus bersama
+  // fitur attach-view).
+  type ViewMode = "model" | "rig" | "uv";
+  const [mode, setMode] = useState<ViewMode>("model");
   // D202: mode kamera viewer (orbit standar / drone free-fly).
   const [camMode, setCamMode] = useState<"orbit" | "drone">("orbit");
   // D201: durasi eval browser (ms) dari bridge + ticker saat busy.
   const [evalMs, setEvalMs] = useState<number | null>(null);
   const [busyElapsed, setBusyElapsed] = useState(0);
-  // D201: capture/attach view (model/rig/uv) — upload ke chat.
-  const [attachBusy, setAttachBusy] = useState(false);
-  const [attachDone, setAttachDone] = useState<string | null>(null);
-  const [attachErr, setAttachErr] = useState<string | null>(null);
   const uvCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const viewerRef = useRef<SculptViewer | null>(null);
@@ -176,7 +168,7 @@ export function SculptTab({
   // TIDAK PERNAH dibuat → kanvas polos. Fix: callback ref + state, efek
   // pembuat viewer berjalan saat elemen canvas benar-benar lahir.
   const [canvasEl, setCanvasElState] = useState<HTMLCanvasElement | null>(null);
-  // D201: simpan juga di ref (capture Export/Attach tanpa re-render).
+  // D201: simpan juga di ref (capture Export tanpa re-render).
   const setCanvasEl = (cv: HTMLCanvasElement | null) => {
     glCanvasRef.current = cv;
     setCanvasElState(cv);
@@ -219,29 +211,6 @@ export function SculptTab({
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-  }
-
-  async function attachView(): Promise<void> {
-    if (!sessionKey || attachBusy) return;
-    setAttachBusy(true);
-    setAttachErr(null);
-    setAttachDone(null);
-    try {
-      const blob = await captureView();
-      if (!blob) throw new Error("failed to capture the current view");
-      const fileName = `${baseName}-view-${mode}.png`;
-      const d = await uploadFile({
-        name: fileName,
-        data: await blob.arrayBuffer(),
-        scope: { session: sessionKey },
-      });
-      setAttachDone(fileName);
-      onAttachViewToChat?.({ kind: mode, fileName, uploadPath: d.path });
-    } catch (err) {
-      setAttachErr(err instanceof Error ? err.message : "upload failed");
-    } finally {
-      setAttachBusy(false);
-    }
   }
 
   const refreshList = useCallback(async () => {
@@ -319,8 +288,6 @@ export function SculptTab({
   // + helper joint; model = normal) + UV overlay digambar efek sendiri.
   useEffect(() => {
     void viewerRef.current?.setMode(mode === "rig" ? "rig" : "model");
-    setAttachDone(null);
-    setAttachErr(null);
   }, [mode]);
 
   // D202: mode kamera -> viewer (drone mematikan orbit; Esc sinkron balik).
@@ -337,11 +304,6 @@ export function SculptTab({
     drawUvChart(cv, viewerRef.current.uvCharts());
   }, [mode, facts]);
 
-  // D201: status attach di-reset saat aset berganti.
-  useEffect(() => {
-    setAttachDone(null);
-    setAttachErr(null);
-  }, [sel]);
 
   // D201: ticker jujur saat eval berjalan (berapa lama iterasi ini).
   useEffect(() => {
@@ -540,19 +502,6 @@ export function SculptTab({
           >
             <DownloadSimple size={14} />
           </Button>
-          {/* D201: attach view saat ini ke composer chat (upload PNG). */}
-          {onAttachViewToChat && (
-            <Button
-              variant={attachDone ? "primary" : "ghost"}
-              size="sm"
-              aria-label="Attach view to chat"
-              title="Upload the current view as PNG and attach it to the chat composer"
-              disabled={!facts || !sessionKey || attachBusy}
-              onClick={() => void attachView()}
-            >
-              <Camera size={14} />
-            </Button>
-          )}
           <Button
             variant="ghost"
             size="sm"
@@ -644,16 +593,6 @@ export function SculptTab({
           {busy ? (
             <div className="absolute left-3 top-3 rounded-md2 bg-inset px-2 py-1 text-caption text-muted">
               Evaluating asset… {fmtMs(busyElapsed)}
-            </div>
-          ) : null}
-          {attachDone ? (
-            <div className="absolute bottom-10 left-3 rounded-md2 bg-inset px-2 py-1 text-caption text-muted">
-              Attached {attachDone} to the chat composer
-            </div>
-          ) : null}
-          {attachErr ? (
-            <div className="absolute bottom-10 left-3 rounded-md2 bg-danger-soft px-2 py-1 text-caption text-secondary">
-              {attachErr}
             </div>
           ) : null}
         </div>

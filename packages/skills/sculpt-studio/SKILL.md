@@ -200,22 +200,18 @@ read-only):
   palette per part). If the scene has no UV data, the chart
   says so honestly.
 
-VIEW SHARING: the user can export the current viewer canvas to
-PNG (their camera angle) and attach it to the chat. Be honest:
-that PNG is a WYSIWYG approximation of the user view, NOT the
-canonical render. Canonical geometry/PNG ground truth remains
-asset3d_eval (deterministic kernel render).
-
-EXPORT VIEWS: the web export/attach is a REAL render by the kernel
+EXPORT VIEWS: the web export is a REAL render by the kernel
 software rasterizer at the user's chosen camera pose (orbit or
 drone) with lighting recomputed - not a WebGL screenshot. Pixels
 are deterministic from the rasterizer, but the canonical eval PNG
 remains asset3d_eval. UV mode exports the 2D UV chart canvas.
+There is no view-to-chat attach feature (removed in D205); users
+download the PNG themselves or attach part sources instead.
 
 CAMERA: the web viewer has two camera modes - the default orbit and
 a free-fly drone camera (W/A/S/D, Q/E, drag to look, wheel to
 dolly, Shift to boost, Esc to exit). The user controls this; you
-cannot. Any exported or attached view PNG reflects the user's
+cannot. Any exported view PNG reflects the user's
 chosen angle (orbit or drone).
 
 TIMING: asset3d_eval reports sections (parse/eval/glb/png/total,

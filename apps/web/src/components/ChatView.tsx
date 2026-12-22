@@ -2,7 +2,7 @@
 import { apiUrl, authFetch } from "@/lib/api";
 import { uploadFile } from "@/lib/upload";
 import { buildDesignAttachmentText, type DesignRefPayload } from "@/lib/designRef";
-import { buildSculptAttachmentText, buildSculptViewText, type SculptRefPayload, type SculptViewAttach } from "@/lib/sculpt/ref";
+import { buildSculptAttachmentText, type SculptRefPayload } from "@/lib/sculpt/ref";
 /**
  * ChatView, pola visual OpenBot (D:\projects\openbot):
  * pesan agent = teks polos + gutter wajah + nama muted; user = bubble terang rata kanan;
@@ -162,9 +162,6 @@ export function ChatView({
   sculptRefs,
   onRemoveSculptRef,
   onClearSculptRefs,
-  sculptViewAttachs,
-  onRemoveSculptViewAttach,
-  onClearSculptViewAttachs,
   projectId,
 }: {
   items: ChatItem[];
@@ -215,9 +212,6 @@ export function ChatView({
   onClearSculptRefs?: () => void;
   /** D201: VIEW (PNG user-captured: model/rig/UV) dari tab Sculpt — path
    *  di-upload ke uploads/ sesi, ditanam ke pesan saat dikirim. */
-  sculptViewAttachs?: SculptViewAttach[];
-  onRemoveSculptViewAttach?: (idx: number) => void;
-  onClearSculptViewAttachs?: () => void;
   /** D125: project scope utk download artefact (kartu file dok/report).
    *  Tanpa ini kartu artifact tetap tampil, tombol download disembunyikan. */
   projectId?: string;
@@ -454,12 +448,6 @@ export function ChatView({
     const srefs = sculptRefs ?? [];
     if (srefs.length > 0)
       text = `${text}${text ? "\n\n" : ""}${buildSculptAttachmentText(srefs)}`;
-    // D201: view (PNG user-captured) ditanam sebagai daftar path — persona
-    // bisa membaca file uploads/ tersebut (doc_read / vision).
-    const vrefs = sculptViewAttachs ?? [];
-    if (vrefs.length > 0)
-      text = `${text}${text ? "\n\n" : ""}${buildSculptViewText(vrefs)}`;
-    // satu composer, makna menurut konteks: run hidup → steer; toggle
     // Workflow Mode nyala → brief; selain itu turn chat biasa.
     if (workflow) {
       if (workflow.activeRun) {
@@ -468,7 +456,6 @@ export function ChatView({
         setAttachments([]);
         onClearDesignRefs?.();
         onClearSculptRefs?.();
-        onClearSculptViewAttachs?.();
         return;
       }
       if (workflow.armed) {
@@ -477,7 +464,6 @@ export function ChatView({
         setAttachments([]);
         onClearDesignRefs?.();
         onClearSculptRefs?.();
-        onClearSculptViewAttachs?.();
         return;
       }
     }
@@ -486,7 +472,6 @@ export function ChatView({
     setAttachments([]);
     onClearDesignRefs?.();
     onClearSculptRefs?.();
-    onClearSculptViewAttachs?.();
   }
 
   return (
@@ -649,8 +634,6 @@ export function ChatView({
             onRemoveDesignRef={onRemoveDesignRef}
             sculptRefs={sculptRefs}
             onRemoveSculptRef={onRemoveSculptRef}
-            sculptViewAttachs={sculptViewAttachs}
-            onRemoveSculptViewAttach={onRemoveSculptViewAttach}
             attachments={attachments}
             onRemoveAttachment={(i) =>
               setAttachments((prev) => prev.filter((_, j) => j !== i))

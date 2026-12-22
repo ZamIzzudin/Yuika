@@ -116,31 +116,6 @@ export interface ParsedSculptAttachment {
   source: string;
 }
 
-// ---- D201: attach VIEW (image) dari viewer ke chat ----
-
-/** Jenis view yang di-capture user dari tab Sculpt (read-only). */
-export type SculptViewKind = "model" | "rig" | "uv";
-
-/** Satu view ter-attach: PNG hasil capture di-upload ke uploads/ sesi. */
-export interface SculptViewAttach {
-  kind: SculptViewKind;
-  fileName: string;
-  /** path relatif sesi, mis. "uploads/posebot-view-rig.png". */
-  uploadPath: string;
-}
-
-/** Label chip composer utk view ter-attach. */
-export function sculptViewLabel(v: SculptViewAttach): string {
-  const kind = v.kind === "rig" ? "Rig view" : v.kind === "uv" ? "UV chart" : "Model view";
-  return `${kind} ${v.fileName}`;
-}
-
-/** Teks yang ditanam ke pesan user (dibaca persona; ter-persist). */
-export function buildSculptViewText(views: SculptViewAttach[]): string {
-  const lines = views.map((v) => `- ${v.kind} view (user-captured from the Sculpt tab): ${v.uploadPath}`);
-  return ["[sculpt views attached]", ...lines].join("\n");
-}
-
 /** Parse balik blok attachment dari konten riwayat (utk render chip). */
 export function parseSculptAttachment(content: string): ParsedSculptAttachment | null {
   const at = content.indexOf(SCULPT_ATTACH_MARKER);

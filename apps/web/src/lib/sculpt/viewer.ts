@@ -125,9 +125,17 @@ export async function createSculptViewer(
 
   // Studio environment (logam/roughness butuh refleksi env; tanpa ini
   // material metal= tinggi tampak hitam pekat).
+  // D205: environmentIntensity REDUP (0.25) + ACES tone mapping —
+  // sebelumnya IBL penuh + key/fill/rim + hemi TANPA tone mapping,
+  // highlight metal ter-clip putih (preview "silau", jauh lebih terang
+  // dari PNG render kernel yang hanya 3 lampu + hemi redup + gamma).
+  // Tone mapping = standar tampilan PBR yang sehat.
+  scene.environmentIntensity = 0.25;
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   pmrem.dispose();
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
 
   const hemi = new THREE.HemisphereLight("#ffffff", "#8e959f", 0.7);
   scene.add(hemi);

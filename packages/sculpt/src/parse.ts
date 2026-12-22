@@ -679,7 +679,7 @@ export function parseSculpt(source: string): ParseResult {
       const assign: { joint: string; deg: number }[] = [];
       for (;;) {
         const idTok = peek(st);
-        if (!idTok || idTok.type !== "ident") break;
+        if (idTok?.type !== "ident") break;
         const eq = st.toks[st.pos + 1];
         if (!(eq?.type === "punct" && eq.value === "=")) {
           issues.push({ line: lineNo, message: "pose expects joint=value pairs, e.g. pose neck=35 armL=-20" });

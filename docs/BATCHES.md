@@ -2053,3 +2053,14 @@ ulang resolveLights - bukan screenshot kanvas WebGL. Geometri
 memakai renderParts (pose D200 diterapkan); UV mode tetap kanvas
 2D. renderScene node tidak berubah byte (regresi penuh hijau);
 test raster kamera baru + e2e membaca byte PNG unduhan.
+
+### Batch D205 - attach-view removed, preview tone mapping, render kernel doc (2026-12-23)
+
+The D201 "attach view to chat" feature (upload PNG + composer chip)
+is removed end to end; part-attach (D180) and export PNG (D204) stay.
+The 3D preview no longer glares: the viewer was stacking a full IBL
+environment plus three lights with no tone mapping, so highlights
+clipped to white; it now uses a dim environment (0.25) and ACES filmic
+tone mapping, matching the kernel render family. New
+docs/RENDER-KERNEL.md documents the software render concept and nine
+open questions for expert consultation.

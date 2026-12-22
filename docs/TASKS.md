@@ -4513,3 +4513,65 @@ Ritual: sculpt 84/84 (test BARU: rasterizeScene camera eksplisit -
    kini baca BYTE file unduhan: magic PNG + >4000 byte dari angle
    drone; inspect/pose/sculpt regresi); typecheck 7/7; biome 0;
    boundary 0 (viewer 783, SculptTab 780); web build hijau.
+## D205 - Hapus fitur attach-view ke chat + preview anti-silau (tone mapping) + doc render kernel
+
+Permintaan user: (1) fitur "upload the current view as png and attach
+it to the chat composer" tidak dibutuhkan - HAPUS TOTAL; (2) preview
+viewer 3D sangat silau padahal render tidak; (3) buat file MD
+menjelaskan konsep render kernel untuk konsultasi dengan expert.
+
+1. ATTACH-VIEW DIHAPUS (D201 dibongkar, D180 part-attach TETAP):
+   - SculptTab.tsx: tombol Camera, fn attachView, 3 state, 2 toast,
+     2 efek reset, prop sessionKey + onAttachViewToChat, import
+     uploadFile/Camera; ViewMode lokal menggantikan SculptViewKind
+     (720 baris, turun dari 780).
+   - TaskDrawer.tsx: prop onSculptViewAttach + 2 pass ke SculptTab.
+   - page.tsx: state sculptViewAttachs + 3 callback + props ke DUA
+     ChatView + onSculptViewAttach ke ProjectTabs.
+   - ChatView.tsx: 3 prop, blok buildSculptViewText di submit, 3x
+     onClearSculptViewAttachs, pass ke chips.
+   - ComposerAttachChips.tsx: blok chip view + import Camera.
+   - ref.ts: SculptViewKind/SculptViewAttach/sculptViewLabel/
+     buildSculptViewText dihapus (parseSculptAttachment TETAP - bagian
+     part-attach D180; riwayat lama ber-marker "[sculpt views
+     attached]" tetap ter-render sebagai teks biasa, tidak pecah).
+   - e2e sculpt-inspect: bagian attach dihapus; tab Chat + kirim
+     pesan biasa tetap (cek bubble 15px).
+
+2. PREVIEW SILAU - akar masalah: viewer three.js menumpuk IBL
+   RoomEnvironment PENUH (PMREM) + 3 directional + hemisphere TANPA
+   tone mapping (default NoToneMapping) - diffuse irradiance IBL
+   kira-kira MENGGANDAKAN cahaya total, highlight metal ter-clip
+   putih; sedangkan PNG kernel hanya 3 lampu + hemi redup + gamma.
+   Fix D205 (viewer.ts): scene.environmentIntensity = 0.25 (IBL jadi
+   hint refleksi redup utk metal), ACESFilmicToneMapping + exposure
+   1.0 (rolloff highlight, bukan clip keras). Preview kini sekeluarga
+   dengan render kernel (bukan identik numerik - didokumentasikan
+   jujur di RENDER-KERNEL.md pertanyaan #9).
+
+3. DOCS/RENDER-KERNEL.md (BARU): referensi konsep render kernel utk
+   konsultasi expert - pipeline, model kamera (auto-framing vs
+   eksplisit), normal smooth merge-posisi, lighting 3-slot + hemi
+   kamera-relatif, Blinn-Phong, kontrak determinisme, tabel modul,
+   9 pertanyaan terbuka (PBR vs Blinn-Phong, clipping highlight,
+   AO, shadow map software, seam normal, AA supersampling, bake
+   UV, color management, paritas preview/render) + daftar keterbatasan
+   jujur.
+
+Trap D205: (fw) penghapusan blok via substring: blok state di
+   page.tsx di-cut sampai BARIS TERAKHIR file cuplikan - baris
+   'const attachSculptToChat = ...' ikut terpotong (tsc menangkap;
+   cuplikan anchor JANGAN menyertakan baris setelah target); (fx)
+   e2e inspect: blok attach yang dihapus mengandung 'klik tab Chat'
+   yang dibutuhkan composer VISIBLE sebelum fill - pesan tanpa
+   pindah tab = timeout 150s; (fy) biome paket sculpt setelah D204
+   menemukan 2 useOptionalChain baru (raster.ts fwdDir + parse
+   pre-existing) - selalu jalankan biome src FULL kedua paket, bukan
+   file yang diedit saja; (fz) tone mapping MENGUBAH semua probe
+   piksel viewer - e2e rig ghost (readback luminance) dan signature
+   drone diverifikasi ulang, tetap hijau.
+
+Ritual: web unit 58; e2e 12/12 (sculpt/inspect/pose/drone/smoke/
+   chat-slash); typecheck 7/7; biome web+sculpt 0 (2 fix unsafe);
+   boundary 0 (viewer 791, SculptTab 720); web build hijau; sculpt
+   kernel 84/84 tidak tersentuh.

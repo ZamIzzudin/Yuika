@@ -491,9 +491,7 @@ Sisa (tangga lengkap di PLAN-DIAGRAM-3D):
       TEXCOORD_0 2D + label part + pesan jujur bila UV hilang),
       Export view to PNG (D204: real render - rasterizer kernel
       pada pose kamera user, cahaya dihitung ulang, geometri posed;
-      canonical tetap asset3d_eval), Attach view to chat (PNG upload
-      session +
-      chip + embed path, persona baca via doc_read/vision),
+      canonical tetap asset3d_eval),
       timing per-section (BuildTimings + sections di tool result +
       durationMs iterasi refine + busy elapsed di UI), reasoning
       tertutup default + pill/modal thinking live (thinking
@@ -501,12 +499,18 @@ Sisa (tangga lengkap di PLAN-DIAGRAM-3D):
       D203: accordion + pill dihapus; kini hanya indikator avatar
       (44x44 button) + modal (auto-scroll pintar, tetap terbuka
       setelah selesai, fokus balik) + riwayat waktu per iterasi.
+- [x] **D205**: fitur attach-view-to-chat dihapus end-to-end
+      (part-attach D180 tetap; export PNG D204 tetap); preview viewer
+      anti-silau (environmentIntensity 0.25 + ACES tone mapping -
+      sebelumnya IBL penuh + 3 lampu tanpa tone mapping, highlight
+      metal ter-clip putih); docs/RENDER-KERNEL.md baru (referensi
+      konsep render kernel utk konsultasi expert).
 - [x] **D202**: kamera drone free-fly di viewer - toggle orbit/
       drone (icon Drone), W/A/S/D + Q/E gerak, drag = look, wheel =
       dolly, Shift = boost, Esc = kembali orbit; kecepatan diskalakan
       ke ukuran model; klik-seleksi + marquee tetap hidup; modul
       drone.ts (viewer.ts tetap < 800 baris). Export/attach view
-      tetap WYSIWYG dari angle kamera manapun.
+      tetap render angle kamera manapun (D204: real render).
 - [ ] Lapis 2 rig ladder: keyframe anim function-of-t → glTF
       animation (feeder Nolan).
 - [ ] Lapis 2 texture: projection UV + tekstur prosedural canvas.
