@@ -489,8 +489,10 @@ Sisa (tangga lengkap di PLAN-DIAGRAM-3D):
       (ghost + helper joint read-only: pivot/tripod/ring/pose-
       marker/hierarki, rebuild saat pose digeser), UV view (chart
       TEXCOORD_0 2D + label part + pesan jujur bila UV hilang),
-      Export view to PNG (WYSIWYG angle user; canonical tetap
-      asset3d_eval), Attach view to chat (PNG upload session +
+      Export view to PNG (D204: real render - rasterizer kernel
+      pada pose kamera user, cahaya dihitung ulang, geometri posed;
+      canonical tetap asset3d_eval), Attach view to chat (PNG upload
+      session +
       chip + embed path, persona baca via doc_read/vision),
       timing per-section (BuildTimings + sections di tool result +
       durationMs iterasi refine + busy elapsed di UI), reasoning

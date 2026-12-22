@@ -4455,3 +4455,61 @@ Ritual: e2e BARU chat-thinking 1/1 (indikator 44x44 <300px lebar;
    saat idle) + regresi 8/8 (chat-slash/smoke/vision/files); web unit
    58; typecheck 7/7; lint turbo 0; boundary 0 (ChatView 791,
    ThinkingLive 269); web build hijau.
+## D204 - Export view to PNG = RENDER BENERAN (bukan screenshot)
+
+Permintaan user (konsep dari Blender): GLB menyimpan BENDANYA
+(geometri + material), bukan fotonya - bayangan/gelap kolong/
+pantulan dihitung ulang aplikasi pembuka. Maka export PNG di Sculpt
+studio harus render beneran: set lampu, render, simpan PNG (jalur 1
+ilustrasi); BUKAN screenshot kanvas WebGL.
+
+Desain:
+1. KERNEL split: render.ts dipecah - raster.ts berisi rasterizer
+   MURNI rasterizeScene(parts, opts) -> {rgb, w, h} (sync, tanpa
+   node:zlib; aman di-bundle browser via web.ts), render.ts jadi
+   wrapper tipis (+ writePng). Byte PNG node TIDAK berubah
+   (regresi 83 test lama hijau).
+2. RenderOpts.camera { eye, target, fovYDeg } - kamera eksplisit
+   menang atas az/el + auto-framing: eye = posisi kamera user,
+   target = titik pandang, fovY mengikuti viewer (40 derajat);
+   near/far tetap dari bbox (clipping aman); lighting tetap
+   resolveLights relatif ARAH PANDANG (D182: default studio
+   3-point + hemisphere ikut kamera, persis konsep 'atur matahari
+   lalu render').
+3. web.ts ekspor rasterizeScene; bridge previewSculpt kini
+   mengembalikan renderParts (part POSED - pose D200 ikut) +
+   lightDefs (baris light mentah). Helper BARU bridge renderViewPng
+   (prev, pose, w, h): rasterize + RGB->RGBA + encode PNG via
+   canvas browser (piksel deterministik rasterizer; encoder native).
+4. viewer.ts getCameraPose(): orbit = position + controls.target;
+   drone = position + arah pandang diproyeksikan sejauh jarak
+   kamera ke pusat scene; fovYDeg = camera.fov; dibulatkan 3 desimal
+   (stabilitas float).
+5. SculptTab captureView: mode model/rig -> renderViewPng (aspek
+   kanvas user, tinggi 960, max lebar 1600); mode UV tetap kanvas
+   2D (chart UV artefak 2D). NOTE jujur: mode rig merender GEOMETRI
+   saja (helper rig = overlay viewer, bukan GLB). Export dan Attach
+   view to chat otomatis ikut jalur baru. Background PNG = studio
+   terang kernel (konsisten render canonical asset3d_eval),
+   independen GPU/state GL (preserveDrawingBuffer tak relevan lagi).
+
+Trap D204: (fr) raster.ts WAJIB modul terpisah - kalau web.ts
+   mengimpor render.js, dynamic import ./png.js (node:zlib) ikut
+   ke chunk browser dan build pecah; (fs) test kamera depan vs
+   belakang pada scene BOT hasilnya IDENTIK (box persegi + cyl +
+   sphere = simetris rotasi; lighting kamera-relatif juga sama) -
+   pakai depan vs DARI ATAS; (ft) edit bridge: oldText anchor
+   salah bisa MEMOTONG 'export async function previewSculpt' -
+   selalu re-grep fungsi utama setelah edit; (fu) y-component
+   interpolasi normal: w2 harus [ic*3+1] BUKAN [ic*3+2] (salin
+   ulang blok raster = rawan off-by-one komponen; determinisme
+   test menangkap); (fv) THREE namespace di viewer: file pakai
+   dynamic import - tipe pakai import("three").Vector3, bukan
+   THREE.Vector3 global.
+
+Ritual: sculpt 84/84 (test BARU: rasterizeScene camera eksplisit -
+   deterministik byte, sudut atas vs depan beda, renderScene+camera
+   PNG valid magic+dimensi); web unit 58; e2e 10/10 (sculpt-drone
+   kini baca BYTE file unduhan: magic PNG + >4000 byte dari angle
+   drone; inspect/pose/sculpt regresi); typecheck 7/7; biome 0;
+   boundary 0 (viewer 783, SculptTab 780); web build hijau.

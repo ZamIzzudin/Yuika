@@ -206,6 +206,12 @@ that PNG is a WYSIWYG approximation of the user view, NOT the
 canonical render. Canonical geometry/PNG ground truth remains
 asset3d_eval (deterministic kernel render).
 
+EXPORT VIEWS: the web export/attach is a REAL render by the kernel
+software rasterizer at the user's chosen camera pose (orbit or
+drone) with lighting recomputed - not a WebGL screenshot. Pixels
+are deterministic from the rasterizer, but the canonical eval PNG
+remains asset3d_eval. UV mode exports the 2D UV chart canvas.
+
 CAMERA: the web viewer has two camera modes - the default orbit and
 a free-fly drone camera (W/A/S/D, Q/E, drag to look, wheel to
 dolly, Shift to boost, Esc to exit). The user controls this; you

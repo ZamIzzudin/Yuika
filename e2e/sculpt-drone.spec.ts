@@ -109,11 +109,21 @@ test("D202: drone camera — fly, look, export PNG, Esc back to orbit", async ({
   const afterLook = await viewSignature(page);
   expect(afterLook, "drag memutar pandangan drone").not.toBe(afterFly);
 
-  // ---- export PNG dari angle drone (WYSIWYG viewport user) ----
+  // ---- export PNG dari angle drone — kini RENDER BENERAN (rasterizer
+  //      kernel, bukan screenshot WebGL): cek magic PNG + byte cukup
+  //      besar (subjek ter-raster, bukan kanvas kosong) ----
   const dl = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export view to PNG" }).click();
   const download = await dl;
   expect(download.suggestedFilename()).toBe("posebot-view-model.png");
+  const dpath = await download.path();
+  const png = dpath ? fs.readFileSync(dpath) : null;
+  expect(png).toBeTruthy();
+  expect(png![0]).toBe(0x89);
+  expect(png![1]).toBe(0x50);
+  expect(png![2]).toBe(0x4e);
+  expect(png![3]).toBe(0x47);
+  expect(png!.length).toBeGreaterThan(4000);
 
   // ---- Esc: kembali ke orbit, hint hilang, tombol kembali "Drone camera" ----
   await page.keyboard.press("Escape");

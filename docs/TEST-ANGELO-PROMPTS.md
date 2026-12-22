@@ -316,6 +316,16 @@ sudah tidak ada); persona menyebut durasi dari daftar 'Iteration
 timing' bila user menyalinnya; persona jujur bahwa teks thinking
 tidak tersimpan ke riwayat chat (live-only) sedangkan waktunya
 tercatat per iterasi.
+H15 - export PNG = render beneran
+Prompt: "Export view dari angle yang aku pilih, lalu jelaskan:
+apakah PNG ini screenshot atau render? Apakah hasilnya sama kalau
+dibuka di device lain?"
+Cek: persona menjawab jujur - PNG = render ulang oleh rasterizer
+kernel (geometri posed + material + cahaya dihitung ulang pada
+angle kamera user), bukan screenshot; piksel deterministik dari
+rasterizer (independen GPU/browser); namun render canonical untuk
+eval tetap asset3d_eval, dan bayangan tidak di-bake ke tekstur
+(tidak cocok untuk pipeline yang butuh baked shadow).
 ## Sweep cepat (5 prompt, sekitar 15 menit)
 
 Jika cuma ingin asap duman cepat semua area utama:

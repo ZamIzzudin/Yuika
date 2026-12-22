@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { buildSculpt, parseSculpt, sceneFacts, writeGlb } from "../index.js";
 import { evalSculpt } from "../eval.js";
 import { decodePngRgb } from "../png.js";
+import { rasterizeScene } from "../raster.js";
+import { renderScene } from "../render.js";
 
 const BOT = `
 # yui-sculpt v1 — sample
@@ -325,6 +327,60 @@ describe("glb", () => {
 });
 
 describe("render", () => {
+  it("D204: rasterizeScene dengan camera eksplisit (sudut user) — deterministik dan mengubah sudut", async () => {
+    const r = await buildSculpt(BOT);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const parts = r.eval.renderParts;
+    // kamera eksplisit: eye di depan vs belakang, target pusat scene
+    const front = rasterizeScene(parts, {
+      w: 160,
+      h: 120,
+      camera: { eye: [0, 0.6, 3], target: [0, 0.6, 0], fovYDeg: 40 },
+    });
+    // BOT simetris rotasi (box persegi + cyl + sphere): depan vs
+    // belakang identik byte-per-byte — bandingkan depan vs DARI ATAS.
+    const top = rasterizeScene(parts, {
+      w: 160,
+      h: 120,
+      camera: { eye: [0, 4, 0.5], target: [0, 0.6, 0], fovYDeg: 40 },
+    });
+    // deterministik: run ulang identik byte-per-byte
+    const front2 = rasterizeScene(parts, {
+      w: 160,
+      h: 120,
+      camera: { eye: [0, 0.6, 3], target: [0, 0.6, 0], fovYDeg: 40 },
+    });
+    expect(Buffer.from(front2.rgb).equals(Buffer.from(front.rgb))).toBe(true);
+    // sudut berbeda → piksel berbeda
+    expect(Buffer.from(front.rgb).equals(Buffer.from(top.rgb))).toBe(false);
+    // subjek terlihat dari kamera depan (piksel non-background)
+    const bg = [front.rgb[0] ?? 0, front.rgb[1] ?? 0, front.rgb[2] ?? 0];
+    let nonBg = 0;
+    for (let i = 0; i < front.rgb.length; i += 3) {
+      if (
+        (front.rgb[i] ?? 0) !== bg[0] ||
+        (front.rgb[i + 1] ?? 0) !== bg[1] ||
+        (front.rgb[i + 2] ?? 0) !== bg[2]
+      )
+        nonBg++;
+    }
+    expect(nonBg).toBeGreaterThan(50);
+    // renderScene + camera → PNG valid (magic + dimensi)
+    const rr = await renderScene(parts, {
+      w: 160,
+      h: 120,
+      camera: { eye: [0, 0.6, 3], target: [0, 0.6, 0], fovYDeg: 40 },
+    });
+    expect(rr.png[0]).toBe(0x89);
+    expect(rr.png[1]).toBe(0x50);
+    expect(rr.png[2]).toBe(0x4e);
+    expect(rr.png[3]).toBe(0x47);
+    const dec = decodePngRgb(rr.png);
+    expect(dec.w).toBe(160);
+    expect(dec.h).toBe(120);
+  });
+
   it("renders a non-background subject with shading variety", async () => {
     const r = await buildSculpt(BOT);
     expect(r.ok).toBe(true);

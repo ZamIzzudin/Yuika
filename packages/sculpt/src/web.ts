@@ -10,6 +10,9 @@ export { writeGlb } from "./glb.js";
 export { applyPose, poseNodeMatrix, resolvePoses, type ResolvedPose } from "./pose.js";
 export { sceneFacts, type SceneFacts } from "./facts.js";
 export { resolveLights, STUDIO_DEFAULTS, type AmbientLight, type Dir3, type DirLight, type ResolvedLights } from "./lights.js";
+// D204: rasterizer murni untuk browser — "export view = render beneran"
+// (tanpa writePng/node:zlib; PNG di-encode browser via canvas).
+export { rasterizeScene, type RasterResult } from "./raster.js";
 export {
   type ArgValue,
   LIGHT_SLOTS,

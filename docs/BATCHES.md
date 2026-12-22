@@ -2043,3 +2043,13 @@ juga menampilkan riwayat waktu per iterasi (jam mulai, durasi,
 ekor prompt, jumlah karakter reasoning) — direkam di level event
 (useApplyEvent/ThinkMark) supaya tahan batching React. e2e
 chat-thinking 1/1 baru (mock provider kini mendukung delayMs).
+
+### Batch D204 - export PNG = real render via kernel rasterizer (2026-12-23)
+
+Export/attach view (mode model/rig) kini dirender ulang oleh
+rasterizer software kernel (raster.ts murni-browser) pada pose
+kamera user (orbit/drone, fov viewer) dengan pencahayaan dihitung
+ulang resolveLights - bukan screenshot kanvas WebGL. Geometri
+memakai renderParts (pose D200 diterapkan); UV mode tetap kanvas
+2D. renderScene node tidak berubah byte (regresi penuh hijau);
+test raster kamera baru + e2e membaca byte PNG unduhan.

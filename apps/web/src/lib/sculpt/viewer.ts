@@ -31,6 +31,14 @@ export interface SculptViewer {
   /** D202: mode kamera — "drone" = terbang bebas (W/A/S/D + Q/E,
    *  drag = look, wheel = dolly, Esc = kembali orbit); "orbit" = standar. */
   setCameraMode(mode: SculptCameraMode): void;
+  /** D204: pose kamera aktif (orbit maupun drone) — eye/target/fov
+   *  untuk rasterizer kernel (export view = render beneran dari
+   *  sudut pandang user, cahaya dihitung ulang renderer). */
+  getCameraPose(): {
+    eye: [number, number, number];
+    target: [number, number, number];
+    fovYDeg: number;
+  };
   dispose(): void;
 }
 
@@ -685,6 +693,27 @@ export async function createSculptViewer(
     setCameraMode(mode) {
       if (mode === "drone") enterDrone();
       else exitDrone();
+    },
+    getCameraPose() {
+      const eye = camera.position;
+      let target = controls.target.clone();
+      if (drone.active()) {
+        // drone: arah pandang user — proyeksikan sejauh jarak kamera ke
+        // pusat scene (atau 2x radius) supaya basis kamera rasterizer
+        // menghadap ke mana user menatap, bukan ke pusat orbit.
+        const fwd = camera.getWorldDirection(new THREE.Vector3());
+        const c = ctx.root
+          ? new THREE.Box3().setFromObject(ctx.root).getCenter(new THREE.Vector3())
+          : new THREE.Vector3();
+        const d = Math.max(camera.position.distanceTo(c), 0.5);
+        target = camera.position.clone().addScaledVector(fwd, d);
+      }
+      const r = (v: import("three").Vector3): [number, number, number] => [
+        Math.round(v.x * 1000) / 1000,
+        Math.round(v.y * 1000) / 1000,
+        Math.round(v.z * 1000) / 1000,
+      ];
+      return { eye: r(eye), target: r(target), fovYDeg: camera.fov };
     },
     uvCharts() {
       const out: UvChart[] = [];

@@ -11,7 +11,7 @@ import { BracketsCurly, Camera, ChatText, Cube, DownloadSimple, Drone, FrameCorn
 import type { FileNode } from "@yuika/contracts";
 import type { SceneFacts } from "@yuika/sculpt/web";
 import { apiUrl, authFetch } from "@/lib/api";
-import { previewSculpt } from "@/lib/sculpt/bridge";
+import { loadSculptKernel, previewSculpt, renderViewPng, type SculptPreviewOk } from "@/lib/sculpt/bridge";
 import { makeSculptRefs, type SculptRefPayload, type SculptViewAttach, type SculptViewKind } from "@/lib/sculpt/ref";
 import { uploadFile } from "@/lib/upload";
 import { createSculptViewer, type SculptCameraMode, type SculptViewer } from "@/lib/sculpt/viewer";
@@ -166,6 +166,10 @@ export function SculptTab({
   const uvCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const viewerRef = useRef<SculptViewer | null>(null);
+  // D204: preview kernel terakhir (renderParts + lightDefs) — bahan
+  // rasterizer untuk export view = RENDER BENERAN (cahaya dihitung
+  // ulang dari geometri + material, bukan screenshot kanvas WebGL).
+  const previewRef = useRef<SculptPreviewOk | null>(null);
   // D177: canvas di-mount LAMBAT — render pertama masih "Loading…"
   // (EmptyState) sehingga <canvas> belum ada di DOM saat efek mount [];
   // efek lama batal permanen (cvRef.current null → return) dan viewer
@@ -184,14 +188,27 @@ export function SculptTab({
 
   const fmtMs = (ms: number): string => (ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`);
 
-  /** D201: capture tampilan aktif — WebGL canvas (model/rig; angle
-   *  kamera user, preserveDrawingBuffer=true) atau UV overlay 2D. */
+  /** D204: capture tampilan aktif — RENDER BENERAN lewat rasterizer
+   *  kernel (mode model/rig): geometri posed (renderParts) + material
+   *  + cahaya dihitung ulang (resolveLights relatif arah kamera),
+   *  kamera = pose viewport user (orbit maupun drone). BUKAN screenshot
+   *  kanvas WebGL. Mode UV tetap kanvas 2D (chart UV adalah artefak 2D).
+   *  NOTE jujur: mode rig merender GEOMETRI saja (helper rig adalah
+   *  overlay viewer, bukan bagian GLB). Logika render+encode hidup di
+   *  bridge renderViewPng (file tetap di bawah batas 800 baris). */
   async function captureView(): Promise<Blob | null> {
     const cv = mode === "uv" ? uvCanvasRef.current : glCanvasRef.current;
     if (!cv) return null;
-    return await new Promise((res) => cv.toBlob(res, "image/png"));
+    if (mode === "uv") return await new Promise((res) => cv.toBlob(res, "image/png"));
+    const prev = previewRef.current;
+    const v = viewerRef.current;
+    if (!prev || !v) return null;
+    // resolusi: aspek kanvas user, tinggi 960 (biaya raster software
+    // proporsional piksel — cukup tajam tanpa memboroskan waktu render).
+    const h = 960;
+    const w = Math.min(1600, Math.max(160, Math.round((h * cv.width) / Math.max(cv.height, 1))));
+    return await renderViewPng(prev, v.getCameraPose(), w, h);
   }
-
   async function exportViewPng(): Promise<void> {
     const blob = await captureView();
     if (!blob) return;
@@ -363,6 +380,7 @@ export function SculptTab({
         setSource(j.content ?? "");
         const prev = await previewSculpt(j.content ?? "");
         if (!alive) return;
+        previewRef.current = prev.ok ? prev : null;
         if (prev.ok) {
           setIssues(null);
           setWarnings(prev.warnings);
@@ -516,7 +534,7 @@ export function SculptTab({
             variant="ghost"
             size="sm"
             aria-label="Export view to PNG"
-            title="Download the current view as PNG (your camera angle)"
+            title="Export a real render (recomputed lighting) at your current camera angle"
             disabled={!facts}
             onClick={() => void exportViewPng()}
           >

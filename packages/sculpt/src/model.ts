@@ -117,6 +117,15 @@ export interface RenderOpts {
   gap?: number;
   /** D182: baris `light` dari source (diresolusi renderer terhadap kamera). */
   lights?: LightDef[];
+  /** D204: kamera eksplisit (sudut pandang user dari viewer web — orbit
+   *  maupun drone). Menang atas az/el + auto-framing: eye/target = posisi
+   *  kamera + titik pandang; fovYDeg mengikuti kamera viewer. Lighting
+   *  tetap di-resolve relatif arah pandang (D182). */
+  camera?: {
+    eye: [number, number, number];
+    target: [number, number, number];
+    fovYDeg?: number;
+  };
 }
 
 export interface SculptDoc {

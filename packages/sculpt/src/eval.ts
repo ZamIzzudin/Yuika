@@ -94,7 +94,7 @@ export interface PartResult {
 
 export interface EvalResult {
   title?: string;
-  render: Required<Omit<RenderOpts, "bg" | "lights">> & { bg: string };
+  render: Required<Omit<RenderOpts, "bg" | "lights" | "camera">> & { bg: string };
   /** D182: baris light dari source (belum diresolusi — butuh az/el kamera). */
   lights: LightDef[];
   parts: PartResult[];
