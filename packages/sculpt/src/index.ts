@@ -22,6 +22,7 @@ export { parseSculpt } from "./parse.js";
 export {
   type ArgValue,
   type DebugRenderMode,
+  type RenderProfile,
   type MatAttr,
   type ParseIssue,
   type ParseResult,
@@ -35,6 +36,8 @@ export { writeGlb } from "./glb.js";
 // D200: pose statis (variant) — murni, dipakai eval/glb/web.
 export { applyPose, poseNodeMatrix, resolvePoses, type ResolvedPose } from "./pose.js";
 export { renderScene, type RenderResult } from "./render.js";
+// D210: strategy layer kamera (spec fase 5) — profil dari fakta adegan.
+export { planCameraProfile, type PlannedCamera } from "./strategy.js";
 // D192: decode PNG (RGB filter-0) dipakai validasi siluet referensi
 // (camera-matched check di @yuika/core). Jalur "./web" tetap bebas zlib.
 export { decodePngRgb } from "./png.js";

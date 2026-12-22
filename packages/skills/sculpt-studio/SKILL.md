@@ -148,8 +148,20 @@ render is byte-identical to the classic studio look.
 **Reusing parts**: reference an earlier part as a term:
 `part hand_r = hand_l.mirror(x=1)`.
 
-**Render options**: `render w= h= bg= az= el= gap=`. Iterate camera
-angles with `asset3d_render` (no geometry change).
+**Render options**: `render w= h= bg= az= el= gap= profile=` (profile:
+auto / iso / closeup / interior, D210 camera strategy from scene facts;
+explicit az/el wins over profiles). Iterate camera angles with
+`asset3d_render` (no geometry change).
+
+**Render upgrades (D210)**: `asset3d_render` also takes `shading=ggx`
+(microfacet specular, roughness-aware; blinn-phong stays default),
+`shadowRes=512` (softer contact shadows), `aoSamples=8|12|16`, and
+`debug=<mode>` diagnostics (albedo / normal / depth / shadow / ao /
+direct / ambient / wireframe) that visualize one subsystem at a time.
+Use debug modes to answer which subsystem causes an artifact before
+changing anything: albedo for the material, normal for orientation,
+shadow/ao for contact darkening, wireframe for topology. Every render
+returns a structured report (camera, lights, quality) for auditing.
 
 ## Craft guidance
 

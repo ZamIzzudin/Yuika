@@ -98,11 +98,13 @@ describe("D206 render validation (ulasan expert bagian 7)", () => {
       }
       return out;
     };
-    // strip empiris: muka redup (front, ndl key kecil → specular tak
-    // terlihat) = tengah siluet; muka terang di tepi (gradien specular
-    // wajar di Blinn-Phong — bukan cacat normal).
-    const flat = region(Math.floor(minX + (maxX - minX) * 0.5));
-    const bright = region(Math.floor(minX + (maxX - minX) * 0.15));
+    // strip empiris: muka redup (front, ndl key kecil) = kiri siluet;
+    // muka terang (+X, ndl key besar) = kanan. D210: pasca fix cull
+    // (muka DEPAN yang kini ter-render) + klaster crease benar, sampling
+    // di 0.3 (front, datar) vs 0.85 (+X) — gradien specular wajar di
+    // Blinn-Phong, bukan cacat normal.
+    const flat = region(Math.floor(minX + (maxX - minX) * 0.3));
+    const bright = region(Math.floor(minX + (maxX - minX) * 0.85));
     const spread = (v: number[]): number => Math.max(...v) - Math.min(...v);
     // muka datar dengan key redup: shading RATA — inilah bukti crease
     // (normal posisi-merge tanpa crease membuat gradien melengkung).
@@ -115,15 +117,37 @@ describe("D206 render validation (ulasan expert bagian 7)", () => {
 
   it("lantai + kotak bertumpu: bayangan key light menapak (tahap 1)", async () => {
     const ev = await partsOf(FLOOR_BOX);
-    // kamera atas-miring supaya lantai terlihat luas
-    const { rgb, w, h } = rasterizeScene(ev.renderParts, { w: 200, h: 150, az: 30, el: 55 });
-    // arah key default = kamera-relatif az+40 el+32 → bayangan jatuh
-    // menjauhi kamera; bandingkan lantai JAUH (pojok) vs lantai tepat
-    // DI BAWAH sisi kotak (y sedikit di bawah proyeksi kotak).
-    const far = lum(rgb, Math.round(h * 0.15) * w + Math.round(w * 0.08));
-    const near = lum(rgb, Math.round(h * 0.62) * w + Math.round(w * 0.52));
-    // far harus lebih TERANG daripada dekat dasar kotak (bayangan)
-    expect(far - near).toBeGreaterThan(10);
+    // D210: kamera el 35 supaya cincin bayangan terlihat (el tinggi →
+    // bayangan vertical tepat di kolong, tersembunyi di belakang kotak).
+    // Key default = kamera-relatif az+40 el+32 → el 67: bayangan menjauh
+    // dari arah cahaya dan MENAPAK di lantai di sisi kotak.
+    // Asersi scan (bukan piksel tetap): piksel lantai TERGELAP di area
+    // bawah vs rata-rata lantai jauh — robust terhadap framing.
+    const { rgb, w, h } = rasterizeScene(ev.renderParts, { w: 200, h: 150, az: 30, el: 35 });
+    let minLum = 255;
+    let farSum = 0;
+    let farN = 0;
+    for (let y = 60; y < 110; y++) {
+      for (let x = 20; x < 180; x++) {
+        const i = y * w + x;
+        const rr = rgb[i * 3] ?? 0;
+        const gg = rgb[i * 3 + 1] ?? 0;
+        const bb = rgb[i * 3 + 2] ?? 0;
+        // skip background (#f4f6f8) dan muka kotak emas (r >> g)
+        if (Math.abs(rr - 244) < 3 && Math.abs(gg - 246) < 3) continue;
+        if (rr > gg + 8) continue;
+        const l = (rr + gg + bb) / 3;
+        minLum = Math.min(minLum, l);
+        if (y < 75 && x < 60) {
+          farSum += l;
+          farN++;
+        }
+      }
+    }
+    expect(farN).toBeGreaterThan(50);
+    const farAvg = farSum / farN;
+    // bayangan menapak: area gelap jelas di lantai dekat kotak
+    expect(farAvg - minLum).toBeGreaterThan(30);
   });
 
   it("AO: lantai menempel kotak lebih gelap daripada lantai jauh (tahap 2)", async () => {

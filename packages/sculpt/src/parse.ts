@@ -399,15 +399,21 @@ export function parseSculpt(source: string): ParseResult {
         return;
       }
       for (const [k, v] of Object.entries(a.args ?? {})) {
-        if (!["w", "h", "bg", "az", "el", "gap"].includes(k)) {
+        if (!["w", "h", "bg", "az", "el", "gap", "profile"].includes(k)) {
           issues.push({
             line: lineNo,
-            message: `unknown render option "${k}" (available: w, h, bg, az, el, gap)`,
+            message: `unknown render option "${k}" (available: w, h, bg, az, el, gap, profile)`,
           });
           continue;
         }
-        if (k === "bg" ? typeof v !== "string" : typeof v !== "number") {
-          issues.push({ line: lineNo, message: `render "${k}" must be ${k === "bg" ? "a #rrggbb color" : "a number"}` });
+        if (k === "profile" ? (typeof v !== "string" || !["auto", "iso", "closeup", "interior"].includes(v)) : k === "bg" ? typeof v !== "string" : typeof v !== "number") {
+          issues.push({
+            line: lineNo,
+            message:
+              k === "profile"
+                ? `render "profile" must be one of: auto, iso, closeup, interior`
+                : `render "${k}" must be ${k === "bg" ? "a #rrggbb color" : "a number"}`,
+          });
           continue;
         }
         render[k] = v;

@@ -172,7 +172,10 @@ function buildShadingMesh(positions: Float32Array, indices: Uint32Array, creaseD
         posClusters = [];
         groups.set(key, posClusters);
       }
-      const fn = triN[t] ?? { x: 0, y: 1, z: 0 };
+      // D210 fix: triN/cornerCluster diindeks ORDINAL segitiga (t/3),
+      // bukan basis loop t (0,3,6...) — bug warisan D206 membuat segitiga
+      // ke-2+ selalu memakai fallback fn=(0,1,0) → cluster crease bogus.
+      const fn = triN[t / 3] ?? { x: 0, y: 1, z: 0 };
       let found = -1;
       for (let ci = 0; ci < posClusters.length; ci++) {
         const rep = norm(posClusters[ci]![posClusters[ci]!.length - 1]!.rep);
@@ -201,7 +204,8 @@ function buildShadingMesh(positions: Float32Array, indices: Uint32Array, creaseD
     for (let c = 0; c < 3; c++) {
       const vi = indices[t + c] ?? 0;
       const key = vertKey(vi);
-      const cl = cornerCluster[t]?.[c] ?? 0;
+      // D210 fix: idem — baris cornerCluster diindeks t/3.
+      const cl = cornerCluster[t / 3]?.[c] ?? 0;
       const mapKey = `${key}#${cl}`;
       let nv = vertMap.get(mapKey);
       if (nv === undefined) {
@@ -262,7 +266,8 @@ function buildCamera(opts: RenderOpts, center: V3, radius: number): Camera {
     const eyeDir = dirFromAzEl(az, el);
     const dist = (radius * (1 + gap * 2 + 0.05)) / dsin((16 * Math.PI) / 180);
     eye = add(center, mul(eyeDir, dist));
-    fovY = 32 * DEG;
+    // D210: fovY dapat diatur strategi (interior 55, closeup 35).
+    fovY = (opts.fovYDeg ?? 32) * DEG;
   }
   const dist = len(sub(eye, center));
   const forward: V3 = opts.camera
@@ -312,6 +317,11 @@ function buildShadowMap(parts: PartResult[], L: ResolvedLights, center: V3, radi
   const up = cross(right, ldir);
   const extent = radius * 1.6;
   const depthR = radius * 1.2;
+  // D210: depth di-parameterisasi TUMBUH menuju cahaya (d = (rel·ldir +
+  // depthR)/(2·depthR), ldir menunjuk KE cahaya) → occluder sejati = d
+  // TERBESAR (permukaan terdekat ke cahaya). MAX + tanpa facing-cull
+  // (caster edge-on tetap menulis; luka cull D206: lubang bayangan
+  // bergantung triangulasi). Texel kosong = 0 (tak ada yang lebih dekat).
   const depth = new Float32Array(res * res);
   const W = res;
   for (const part of parts) {
@@ -333,7 +343,15 @@ function buildShadowMap(parts: PartResult[], L: ResolvedLights, center: V3, radi
       const x2 = ((exy[2]!.x / extent + 1) / 2) * (W - 1);
       const y2 = ((1 - exy[2]!.y / extent) / 2) * (W - 1);
       const area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
-      if (area <= 0) continue;
+      // D210 (spec 6.1): shadow map TANPA backface cull (caster edge-on
+      // tetap menulis depth) + MIN-depth: simpan permukaan TERDEKAT ke
+      // cahaya. Aturan klasik: piksel ter-occlude iff ada permukaan lebih
+      // dekat ke cahaya darinya (banding-bias). MAX salah untuk no-cull
+      // (objek akan "menutupi" dirinya sendiri dari sisi jauh).
+      // Hanya segitiga degenerate (area 0) yang di-skip; w = edge/area
+      // positif-di-dalam utk kedua winding (numerator & denominator
+      // sama-sama negatif utk back-facing).
+      if (area === 0) continue;
       const minXt = Math.max(0, Math.floor(Math.min(x0, x1, x2)));
       const maxXt = Math.min(W - 1, Math.ceil(Math.max(x0, x1, x2)));
       const minYt = Math.max(0, Math.floor(Math.min(y0, y1, y2)));
@@ -377,6 +395,10 @@ function shadowFactor(sm: ShadowMap, pos: V3, n: V3, center: V3, radius: number)
     for (let dx = -sm.pcf; dx <= sm.pcf; dx++) {
       const sx = Math.min(sm.res - 1, Math.max(0, cx + dx));
       const sy = Math.min(sm.res - 1, Math.max(0, cy + dy));
+      // D210: MAX-depth (permukaan terdekat ke cahaya — d tumbuh ke arah
+      // cahaya). Piksel ter-occlude iff ada permukaan dengan d LEBIH BESAR
+      // (lebih dekat ke cahaya) darinya dengan toleransi bias (anti-acne
+      // + normal-offset). Texel kosong = 0 → d + bias >= 0 → terang.
       const stored = sm.depth[sy * sm.res + sx] ?? 0;
       if (d + bias >= stored) lit++;
     }
@@ -624,7 +646,13 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
         const v1 = out[f]!;
         const v2 = out[f + 1]!;
         const area = (v1.sx - v0.sx) * (v2.sy - v0.sy) - (v2.sx - v0.sx) * (v1.sy - v0.sy);
-        if (area <= 0) continue; // backface / degenerate
+        // D210 fix (audit spec 5.2): tanda area layar y-down TERBALIK dari
+        // konvensi world y-up — area > 0 = CW-y-up = muka BELAKANG utk
+        // winding manifold (outward). Cull lama (D173) mempertahankan muka
+        // belakang: renderer merender geometri terbalik sejak awal (tampak
+        // benar karena bug klaster crease kebetulan memilih normal depan).
+        // Kini: pertahankan muka depan (area < 0); area == 0 = degenerate.
+        if (area >= 0) continue;
         const minXt = Math.max(0, Math.floor(Math.min(v0.sx, v1.sx, v2.sx)));
         const maxXt = Math.min(SW - 1, Math.ceil(Math.max(v0.sx, v1.sx, v2.sx)));
         const minYt = Math.max(0, Math.floor(Math.min(v0.sy, v1.sy, v2.sy)));
@@ -692,7 +720,9 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
         const x2 = px((cam.f / aspect) * (vts[2]!.x / Math.max(vts[2]!.z, 1e-9)));
         const y2 = py(cam.f * (vts[2]!.y / Math.max(vts[2]!.z, 1e-9)));
         const area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
-        if (area >= 0) continue;
+        // D210: ter-cull kini = area >= 0 (lihat cull pass 1) — muka
+        // terbalik (mis. hasil mirror) ditandai magenta.
+        if (area < 0) continue;
         const minXt = Math.max(0, Math.floor(Math.min(x0, x1, x2)));
         const maxXt = Math.min(SW - 1, Math.ceil(Math.max(x0, x1, x2)));
         const minYt = Math.max(0, Math.floor(Math.min(y0, y1, y2)));
@@ -732,9 +762,14 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
       const part = parts[pi]!;
       const mesh = meshes[pi]!;
       const t = gTri[i] ?? 0;
-      const ia = mesh.idx[t * 3] ?? 0;
-      const ib = mesh.idx[t * 3 + 1] ?? 0;
-      const ic = mesh.idx[t * 3 + 2] ?? 0;
+      // D210 fix: gTri menyimpan indeks DASAR loop (step 3), bukan nomor
+      // segitiga — sudut ada di mesh.idx[t..t+2]. Bug warisan D206:
+      // t*3 membuat segitiga ke-2+ tiap mesh merekonstruksi pos dari
+      // vertex 0 (garbage) → lookup shadow (dan GGX view-dependent)
+      // salah sejak D206.
+      const ia = mesh.idx[t] ?? 0;
+      const ib = mesh.idx[t + 1] ?? 0;
+      const ic = mesh.idx[t + 2] ?? 0;
       const w0 = gW0[i] ?? 0;
       const w1 = gW1[i] ?? 0;
       const w2 = 1 - w0 - w1;

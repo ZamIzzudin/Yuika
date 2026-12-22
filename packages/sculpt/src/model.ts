@@ -124,6 +124,11 @@ export interface LightDef {
  *  Naik saat gambar acuan berubah supaya perbandingan eval tetap adil. */
 export const RENDER_VERSION = 3;
 
+/** D210: profil strategi kamera (spec 11/16.2) — dihitung dari fakta
+ *  adegan oleh strategy.ts; kernel tetap menerima az/el/gap/fovYDeg
+ *  eksplisit. */
+export type RenderProfile = "auto" | "iso" | "closeup" | "interior";
+
 /** D210: mode diagnostik raster (opsi render.debug, spec 13). */
 export type DebugRenderMode =
   | "normal"
@@ -182,6 +187,12 @@ export interface RenderOpts {
   /** D210: pengaturan SSAO (spec 7.3) — samples 8 (default) | 12 | 16
    *  (pola tetap deterministik), intensity 0..1 (default 0.85). */
   ao?: { samples?: 8 | 12 | 16; intensity?: number };
+  /** D210: profil kamera (strategy.ts) — az/el eksplisit menang.
+ *  Default "auto". */
+  profile?: RenderProfile;
+  /** D210: fovY kamera auto (derajat, default 32) — dipakai strategi
+   *  interior (55) / closeup (35). */
+  fovYDeg?: number;
 }
 
 export interface SculptDoc {

@@ -13,6 +13,9 @@ export { resolveLights, STUDIO_DEFAULTS, type AmbientLight, type Dir3, type DirL
 // D204: rasterizer murni untuk browser — "export view = render beneran"
 // (tanpa writePng/node:zlib; PNG di-encode browser via canvas).
 export { rasterizeScene, type RasterResult } from "./raster.js";
+// D210: strategy layer kamera (murni, browser-safe — dipakai viewer web
+// untuk preset sudut pandang yang sama dengan tools server).
+export { planCameraProfile, type PlannedCamera } from "./strategy.js";
 export {
   type ArgValue,
   LIGHT_SLOTS,
@@ -23,6 +26,7 @@ export {
   type ParseResult,
   type Pt2,
   type RenderOpts,
+  type RenderProfile,
   RESERVED_KEYWORDS,
   type SculptDoc,
   type Vec3,

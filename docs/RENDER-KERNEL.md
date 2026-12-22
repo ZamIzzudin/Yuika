@@ -1,275 +1,352 @@
 # Yuika Sculpt Render Kernel: Concept Reference
 
 This document explains how the Yuika sculpt render kernel works today.
-It is written for an external rendering expert to review. Goals:
-(1) make the concept easy to audit, (2) expose known weaknesses with
-honest reasoning, and (3) list concrete questions where expert advice
-would change the design.
+It is written for an external rendering expert to audit. Goals: (1) make
+the concept easy to review, (2) expose known weaknesses with honest
+reasoning, and (3) list concrete questions where expert advice would
+change the design. A separate section records the honest bug history:
+the D210 audit found legacy correctness bugs that earlier reviews missed.
 
-## D206 implementation status (expert review applied)
+## Kernel version history
 
-The external review proposed a priority ladder; this is what
-landed in D206 (kernel render version 2):
-
-| Stage | Item | Status |
+| Version | Landed | Meaning |
 | --- | --- | --- |
-| 0 | Crease-angle normals (40 deg, cluster by face direction) | done; cube faces flat, spheres smooth |
-| 0 | Determinism: Math.pow/sin/cos/tan/hypot replaced by dmath.ts (basic ops + fixed-iteration Newton/Taylor) | done; sRGB decode/encode via sqrt/cbrt chains |
-| 0 | Backface behavior picked: cull + NO normal flip; debugBackfaces flag paints culled faces magenta | done |
-| 1 | Key-light shadow map (ortho 256, PCF 3x3, normal offset + bias) | done |
-| 2 | Screen-space AO (8 fixed samples, scene-relative radius, ambient only) | done |
-| 3 | Supersampling 2x option (samples=2, linear average before gamma) | done (opt-in, ~4x cost) |
-| 4 | Linear workflow + soft-clip above 0.8 in linear (not ACES) | done |
-| 5 | Near-plane clipping (Sutherland-Hodgman in eye space) | done |
-| 6 | GGX | deferred (no real material need yet) |
+| 1 | D173 to D205 | Blinn-Phong, no shadows, gamma 2.2 power |
+| 2 | D206 | crease normals, key-light shadow map + PCF, SSAO, SSAA option, linear soft-clip, sRGB encode, near-plane clip, clay, world lights, shadowonly parts |
+| 3 | D210 | perspective-correct interpolation, pixel-center sampling, top-left fill convention, fixed backface-cull direction and two crease-cluster index bugs, optional GGX, diagnostic modes, shadowRes 256/512, AO 8/12/16, structured render report, camera strategy profiles |
 
-Review answers applied: shadows before PBR, soft-clip instead of
-ACES so material colors stay judgeable, one shadowed light,
-crease-angle + weld, SSAA as opt-in, kernel stays the reference
-and the viewer only approximates it.
-
-Room-scene support: `light ... space=world` locks a direction in
-world space (requires explicit az/el); `mat shadowonly` parts are
-skipped in the color pass, included in the shadow pass, and
-exported with GLB alpha 0.
-
-Agent support: asset3d_render gained clay mode and multi-view
-renders; facts gained renderVersion and an approximate placement
-report (floating / intersecting / outside parent).
-
-Probe lifecycle (D209): agent iteration no longer dirties the project
-workspace. asset3d_render accepts probe=true: render PNGs (single or
-multi-view) go to a hidden _probes/ directory instead of next to the
-asset, the engine keeps only the latest probe set (each new probe
-purges the previous one), the Files tree and the project zip skip
-_probes/ entirely, and saving the final asset via asset3d_eval purges
-_probes/ plus stale multi-angle PNGs rendered from the old geometry.
-Probe renders are approval-free (they touch no project files), so
-agents can iterate views freely; non-probe multi-view renders remain
-deliberate deliverables.
-
-Validation (render2.test.ts): fixed scenes (cube, floor plus
-resting box, white vs metal, room with window) assert per-face
-flatness, contact shadow darkness, AO darkening near contact,
-world-light invariance across cameras, shadowonly effect,
-byte determinism plus a printed FNV hash, no clipped pure
-white, clay neutrality, SSAA validity and timing, and
-in-room camera safety.
+`RENDER_VERSION = 3` is reported in scene facts. Any byte change to
+the image bumps this number so agents can tell that an older reference
+image is no longer the ground truth.
 
 ## 1. Why a software rasterizer exists at all
 
-The kernel renders `.sculpt` scenes to PNG on Node.js (API server,
-canonical evaluation image) and now in the browser (the user-facing
+The kernel renders `.sculpt` scenes to PNG on Node.js (the canonical
+evaluation image for agents) and in the browser (the user-facing
 "export view to PNG" is a real render, not a WebGL screenshot).
-Reasons for writing our own rasterizer instead of using a GPU path:
 
-- **Determinism.** The same scene source must always produce the
-  same PNG bytes. This is a hard product invariant: agents iterate
-  on `.sculpt` files and the evaluation loop diffs images. GPU
-  rasterization, driver texture formats, and antialiasing modes vary
-  across machines; a software rasterizer with fixed-order math does
-  not.
-- **Zero dependencies at the call site.** The kernel runs inside the
-  API process and in the browser bundle. Node `zlib` (for PNG
-  encoding) stays on the Node side; the pure rasterizer module has
-  no Node-only imports so the browser can import it directly.
-- **Small scenes.** Typical scenes are 2 to 20 primitive solids with
-  a few thousand triangles. A software path is fast enough
-  (milliseconds) and completely predictable.
+- **Determinism.** The same scene source must always produce the same
+  PNG bytes. Agents iterate on `.sculpt` files and the evaluation loop
+  diffs images. GPU rasterization varies across machines; a software
+  rasterizer with fixed-order math does not.
+- **Zero dependencies at the call site.** The pure rasterizer module
+  has no Node-only imports. Node `zlib` (PNG encode) stays on the Node
+  side; the browser imports the same rasterizer directly.
+- **Small scenes.** 2 to 20 primitive solids, a few thousand triangles.
+  Software rendering costs milliseconds and is completely predictable.
 
-## 2. Pipeline overview
+## 2. Pipeline overview (v3)
 
 ```
 .sculpt source
-  → parse (parse.ts)         statements → doc {parts, mats, joints, poses, lights, render}
-  → eval (eval.ts)           CSG per part → triangle soup + per-part material
-                              + poses applied (renderParts = posed copy)
-  → raster (raster.ts)       camera → transform → rasterize → z-buffer → shading → rgb
-  → png (render.ts, node)    zlib encode → PNG bytes
-  or browser (bridge)        RGB → RGBA → canvas.toBlob → PNG
+  -> parse (parse.ts)      statements -> doc {parts, mats, lights, render, joints, poses}
+  -> eval (eval.ts)        CSG per part -> triangle soup + materials
+                           + poses applied (renderParts = posed copy)
+  -> strategy (D210)       optional camera profile -> az/el/gap/fovYDeg
+  -> raster (raster.ts)    pass 0 shadow map, pass 1 G-buffer, pass 2 shading
+  -> png (render.ts, node) zlib encode -> PNG bytes + render report
+  or browser (bridge)      RGB -> canvas -> PNG
 ```
 
-The GLB export carries unposed vertices plus node-matrix poses. The
-render path always shades the posed geometry (`renderParts`), so the
-image matches what the web viewer shows at the same camera.
+Three passes inside `rasterizeScene`:
 
-## 3. Camera model
+- **Pass 0, shadow map.** Orthographic depth map from the key light,
+  256 (PCF 3x3) or 512 (PCF 5x5) texels. Rasterized without facing
+  cull (only exact-zero-area triangles are skipped) so edge-on casters
+  still write depth; the map stores the surface closest to the light
+  (in this parameterization depth grows toward the light, so the write
+  rule is max). Sample at texel centers.
+- **Pass 1, G-buffer.** Perspective projection, near-plane clip
+  (Sutherland-Hodgman in eye space carrying original-triangle
+  barycentric weights affinely), then scan conversion into eyeZ plus
+  triangle reference (part, triangle base index, two barycentric
+  weights). Sampling at pixel centers, top-left fill convention,
+  backface culling, z-buffer per covered pixel.
+- **Pass 2, shading.** Per pixel: reconstruct position and normal from
+  the G-buffer (perspective-correct barycentric), then Blinn-Phong or
+  optional GGX over key (x shadow factor), fill, rim, plus hemispheric
+  ambient x SSAO. Output through the color pipeline below.
 
-Two modes, chosen by options:
+The GLB export carries unposed vertices plus node-matrix poses; the
+render path shades the posed geometry, so the image matches the web
+viewer at the same camera.
 
-1. **Auto-framing (default).** The caller gives azimuth/elevation
-   angles. The camera orbits the scene bounding sphere: distance is
-   derived from radius so the subject fills the frame at a fixed
-   vertical FOV of 32 degrees; near/far planes are
-   `distance +/- radius * 2.5`.
-2. **Explicit camera (used by the web export).** The web viewer
-   reports its live camera: eye position, look-at target, and
-   vertical FOV. The renderer builds a look-at basis from
-   `target - eye` (world up +Y, degenerate near the poles by
-   falling back to +X), then converts the direction to azimuth and
-   elevation only for light resolution (section 5). Near/far still
-   derive from the scene bounds, which is safe because the scene is
-   small and centered.
+## 3. Projection and interpolation (D210, the important fix)
 
-Projection is a hand-rolled perspective divide: per-vertex eye-space
-coordinates are projected with `f = 1 / tan(fovY / 2)`, aspect
-corrected, then mapped to pixel space with a Y flip. Triangles are
-rasterized with barycentric interpolation, backface culling, and a
-z-buffer (Float32, one depth test per covered pixel).
+Projection is a per-vertex perspective divide with
+`f = 1 / tan(fovY / 2)` and a Y flip into pixel space.
 
-Known limitation: no clipping against the near plane (a triangle
-crossing the camera can misbehave), no antialiasing.
+The D206 kernel interpolated triangle attributes affinely in screen
+space. That is only correct for an orthographic camera: for a triangle
+that spans depth (a floor seen at a grazing angle), the screen-affine
+interpolated eye z and position are wrong, which distorts shading,
+shadow lookups, and AO. Version 3 stores `iz = 1/ez` per clipped
+vertex and reconstructs:
+
+```
+den = w0*iz0 + w1*iz1 + w2*iz2   (screen barycentric w, exact: 1/z is affine in screen space)
+z   = 1 / den
+W   = (w_i * attr_i * iz_i summed) / den   (perspective-correct attribute)
+```
+
+Barycentric weights of the original (pre-clip) triangle are
+interpolated through clipping affinely in eye space, which is exact,
+then perspective-corrected per pixel. Ground-truth validation: a
+tilted quad rendered in debug depth mode matches the analytic
+ray-plane intersection within 0.05 (mostly 8-bit quantization).
+
+**Pixel centers and fill convention.** Samples sit at pixel centers
+(x+0.5, y+0.5), and shared triangle edges are covered exactly once
+with a top-left rule: a boundary pixel (edge function exactly zero) is
+accepted only when the directed edge has dy < 0, or dy = 0 and dx > 0
+(edges oriented with the interior on the w >= 0 side). Validation: the
+two diagonal triangulations of a quad render byte-identical, and no
+background pixel appears between the first and last covered pixel of
+a scanline.
+
+**Backface cull direction (legacy bug, fixed in v3).** Screen space is
+Y-down, so the sign of the shoelace area is flipped relative to the
+world Y-up convention: for standard (outward, CCW) manifold winding,
+front faces have negative screen area. The D173 cull kept positive
+area, which means the renderer had been drawing back faces since the
+beginning; it looked acceptable because two crease-cluster bugs (below)
+accidentally picked plausible normals. Version 3 culls
+`area >= 0` (keeps front faces, degenerate area zero skipped).
+`debugBackfaces` now marks genuinely flipped geometry (mirror ops).
 
 ## 4. Geometry and normals
 
-Primitives are CSG-composed triangle meshes. The rasterizer computes
-**smooth vertex normals** on the fly:
+Crease-angle vertex normals (D206, fixed indexing in D210):
 
-- Accumulate face normals (unnormalized cross products, so area
-  weighting comes for free) per corner.
-- Vertices at identical positions (5-decimal string key) are merged
-  and averaged, so CSG seams with coincident positions shade
-  continuously.
-- The interpolated normal is flipped to face the camera if the
-  back-face test failed, giving double-sided shading. This is
-  important for thin CSG walls but also hides true orientation
-  errors.
+- Flat face normals (normalized cross products) per triangle.
+- Corners at identical positions (5-decimal key) share clusters; a
+  corner joins the cluster when its face normal is within the crease
+  angle (40 deg) of the cluster representative. Cluster reps are
+  normal sums; position welding and normal smoothing are independent
+  decisions (smoothing groups), per the standard rule.
+- The mesh emits one vertex per (position, cluster) pair; normals are
+  normalized per emission.
 
-## 5. Lighting model
+Two D206 index bugs fixed in D210: the cluster builder looked up flat
+normals and corner rows with the loop base index (t = 0, 3, 6...) where
+the arrays are indexed by triangle ordinal (0, 1, 2...), so every
+triangle after the first used a fallback normal (0,1,0) when matching
+clusters, and the emission picked cluster 0 unconditionally. The net
+effect was that creases only worked for the first triangle of each
+mesh. A third bug: pass 2 read vertex indices with `mesh.idx[t*3]`
+instead of `mesh.idx[t]`, so every triangle but the first
+reconstructed its shading position from vertex 0, corrupting shadow
+lookups since D206.
 
-Three directional lights plus a hemispheric ambient, all resolved
-from the scene's optional `light` directives (slots: key, fill, rim,
-ambient) relative to the **camera azimuth/elevation**:
+Mirror operations flip winding; those faces are culled and painted
+magenta in debugBackfaces mode (orientation audit), not silently
+re-normalized.
 
-- Defaults: key (warm white, intensity 1.05) at camera azimuth + 40
-  degrees, elevation + 32; fill (cool, 0.4) at azimuth - 60, low;
-  rim (cool white, 0.55) behind the subject; ambient hemi top
-  0.16-0.22 linear, bottom about 0.7 of top.
-- Camera-relative defaults mean the subject always reads well
-  regardless of view angle. Explicit directives fix angles in world
-  space instead.
+## 5. Lighting and shading
 
-Shading is Blinn-Phong:
+Three directional lights plus hemispheric ambient, resolved from
+`light` directives (slots key, fill, rim, ambient), camera-relative by
+default, world-space with `space=world` (requires explicit az/el).
+
+Defaults: key warm white 1.05 at camera az + 40, el + 32; fill cool
+0.4 at az - 60 low; rim cool white behind; ambient hemi top around
+0.16-0.22 linear, bottom 0.7 of top.
+
+**Blinn-Phong (default, unchanged look family):**
 
 ```
 color = emissive
-      + for each light: NdotL * intensity * (albedo * (1 - metal) + spec)
-      + hemisphere ambient * albedo
-spec    = max(0, N.H)^shininess, H = normalize(L + V)
-shininess = max(4, 2 / rough^2 - 2)
-ks      = 0.06 + metal * 0.7
-spec tint = metal ? albedo : white
+      + sum lights: NdotL * intensity * shadowMul * (albedo*(1-metal) + spec)
+      + hemi ambient * albedo * AO
+spec      = max(0, N.H)^shininess
+shininess = max(4, round(2/rough^2 - 2))
+ks        = 0.06 + metal*0.7, spec tint = metal ? albedo : white
 ```
 
-Metallic surfaces tint their specular by albedo, dielectrics use a
-white specular. Ambient hemispheres blend by the world-Y component
-of the normal. Output is gamma-corrected with `value^(1/2.2)` and
-quantized to 8 bits.
+**GGX (opt-in via shading="ggx", D210):** D_GGX with a2 = rough^4,
+Smith height-correlated visibility, Schlick Fresnel per channel with
+F0 = mix(0.04, albedo, metal), roughness floor 0.05, diffuse scaled by
+(1 - metal). The same light intensities feed both models (no energy
+re-normalization between them). Highlights concentrate as roughness
+drops (validated: 103 near-white pixels at rough 0.15, zero at 0.9)
+and metallic highlights are tinted by albedo.
 
-**No shadowing, no occlusion term, no reflections, no image-based
-lighting, no tone mapping.** Unlit areas fall to ambient only; facing
-areas sum three lights, which can exceed 1.0 and clip at white
-(especially `metal=1, rough=0` corners).
+Shadow factor (key light only) multiplies the key term. Shadow lookup:
+position plus a normal offset (radius * 0.004), containing texel via
+floor, PCF taps clamped at the map border, bias 0.0022.
 
-## 6. Why the web preview looked more "glaring" than the render
+## 6. Ambient occlusion
 
-The WebGL viewer used three.js `MeshStandardMaterial` with:
+Screen-space AO from the eyeZ buffer: fixed deterministic sample
+patterns (8 by default, 12 or 16 opt-in; the extra samples are 22.5
+degree offsets with exact double constants, no runtime trig), sample
+radius scaled per pixel by 1/z, occlusion counted when a sample is
+meaningfully closer than the reference pixel and within a
+scene-relative range. Intensity 0..1 (default 0.85) scales darkening;
+ambient only (diffuse and specular unaffected).
 
-- a full `RoomEnvironment` PMREM environment map (IBL),
-- key + fill + rim directional lights mirroring the resolved kernel
-  values,
-- a hemisphere light,
-- and **no tone mapping** (`NoToneMapping` default) with sRGB output.
+## 7. Color pipeline
 
-That stack adds roughly a full diffuse irradiance from the IBL on
-top of the three direct lights. With PBR energy terms and no tone
-mapping, highlight regions clip to white: the preview looked
-overexposed ("silau") while the kernel PNG stayed soft. The kernel
-never had this problem because it has no IBL at all.
+- Decode material hex: sRGB piecewise (0.04045 / 12.92 / 2.4 power).
+- Encode output: the same sRGB piecewise curve via dmath
+  (`dPowInv2_4`), quantized to 8 bits.
+- Highlights: linear soft-clip above 0.8 (C1-continuous at 0.8,
+  monotonic, saturating toward 1.0 but never reaching it, so pure
+  white stays distinguishable). Deliberately not ACES: material colors
+  must stay judgeable while iterating.
+- Supersampling (samples=2): average linear color before gamma.
+- Background color bypasses soft-clip (authored color, not light).
+- Diagnostic modes output data values without soft-clip (see next
+  section) but still sRGB-encoded, so tests decode with srgbToLinear.
 
-Fix applied (D205): `scene.environmentIntensity = 0.25` (IBL reduced
-to a subtle reflection hint for metals), ACES filmic tone mapping
-(rolloff in highlights instead of hard clipping), exposure 1.0. The
-preview is now visually in the same family as the kernel render,
-though the two paths are not numerically identical (open question
-in section 8).
+## 8. Diagnostics (debug modes, D210)
 
-## 7. Determinism contract
+`asset3d_render debug=<mode>` (and the render option `debug`)
+visualizes one subsystem at a time; each answers a specific question
+during artifact triage:
 
+| Mode | Shows | Question answered |
+| --- | --- | --- |
+| albedo | material color, no lighting | is the material itself right? |
+| normal | n * 0.5 + 0.5 (sRGB encoded) | is orientation/winding right? |
+| depth | 1 - (z-near)/(far-near) grayscale | is geometry/interpolation right? |
+| shadow | key shadow factor | is the shadow map right? |
+| ao | ambient occlusion factor | is contact darkening right? |
+| direct | direct lights only | is the light setup right? |
+| ambient | hemi ambient x AO only | is the ambient term right? |
+| wireframe | triangle edges bright, interior dark | is topology/triangulation right? |
+
+Wireframe edges come from neighbor gTri differences, so silhouettes
+and internal triangulation both show.
+
+## 9. Render report (D210)
+
+Every render returns a structured report (used by tests and available
+to agents in tool results):
+
+```
+report: {
+  camera: { mode: auto|explicit, az, el, dist, fovYDeg, near },
+  lights: [{ slot, space, dir, intensity }],
+  quality: { ssaa, shading, shadowRes, aoSamples, aoIntensity, debug },
+}
+```
+
+## 10. Camera strategy (D210)
+
+`strategy.ts` turns scene facts into camera parameters so agents do
+not have to guess angles: profiles `iso` (standard studio framing),
+`interior` (eye level, fov 55, tight gap), `closeup` (negative gap,
+focus named after the largest-bbox-volume part), `auto` (shape
+heuristic: flat scenes get higher elevation, tall scenes lower).
+The strategy only produces explicit az/el/gap/fovYDeg; the kernel
+itself always receives explicit parameters (decisions outside the
+kernel, determinism inside). Explicit user az/el wins over profiles.
+DSL: `render profile=interior`; tool: `asset3d_render profile=closeup`.
+
+## 11. Probe lifecycle (D209)
+
+Agent iteration no longer dirties the project workspace.
+`asset3d_render probe=true` writes PNGs (single or multi-view) to a
+hidden `_probes/` directory instead of next to the asset; the engine
+keeps only the latest probe set; the Files tree and project zip skip
+`_probes/` entirely; saving the final asset via `asset3d_eval` purges
+`_probes/` plus stale multi-angle PNGs from old geometry. Probe
+renders are approval-free. Non-probe multi-view renders remain
+deliberate deliverables.
+
+## 12. Determinism contract
+
+- Allowed: basic arithmetic, comparisons, Math.sqrt (correctly rounded
+  by IEEE 754), fixed double constants.
+- Forbidden in the kernel: Math.sin/cos/tan/pow/hypot
+  (implementation-approximated across engines). All such math goes
+  through `dmath.ts`: range-reduced sin/cos, Taylor atan with half
+  angle reduction, atan2 quadrant logic, asin via atan, fixed-iteration
+  Newton cbrt and fifth root, x^2.4 and x^(1/2.4) via root chains,
+  integer powers by square-and-multiply.
+- Measured error bounds (dmath.test.ts): trig < 1e-8, inverse trig
+  < 1e-6, roots and gamma powers < 1e-12, integer powers < 1e-12.
 - Fixed iteration order: parts in declaration order, triangles in
-  buffer order, pixels rasterized in scan order.
-- No floating-point platform variance tolerated: math is plain
-  JavaScript doubles; PNG encoding is our own zlib wrapper with a
-  fixed compression level. Byte-identical output across platforms
-  is tested by rerendering and comparing buffers.
-- Browser export note: the pixel data from `rasterizeScene` is
-  deterministic, but the final PNG bytes are produced by the
-  browser canvas encoder, so files may differ byte-wise across
-  browsers while pixels stay identical. Node-side renders remain
-  byte-deterministic.
+  buffer order, pixels in scan order.
+- Node PNG encoding uses our zlib wrapper at a fixed level; Node
+  renders are byte-deterministic. Browser export: pixels are
+  deterministic but canvas PNG encoding may differ byte-wise across
+  browsers.
 
-## 8. Open questions for expert review
+## 13. Validation
 
-1. **Shading model.** Blinn-Phong with hand-tuned constants vs
-   minimal PBR (Lambert diffuse + GGX specular + Fresnel). Our
-   `metal`/`rough` inputs already map naturally to a microfacet
-   model. Is a physically-plausible approximation worth the added
-   math in a software path where we control every scene?
-2. **Highlight clipping.** Direct light sum can exceed 1.0 with no
-   tone mapping in the kernel. Should the kernel adopt a filmic
-   curve (like the viewer now does) or proper energy conservation?
-   What is the least surprising behavior for artists iterating on
-   materials?
-3. **Ambient occlusion.** Flat ambient makes crevices and part
-   joints read poorly. Candidate: screen-space-ish per-pixel AO
-   approximated by sampling the z-buffer, or a cheap per-vertex
-   occlusion from bbox overlap. What gives the best
-   quality-per-complexity for scenes of 2-20 solids?
-4. **Shadows.** Directional shadows via a small shadow map (software
-   rasterized into a depth buffer from the key light) are feasible
-   at our scene sizes. Is one shadowed light enough, or is the
-   scene lighting concept wrong without soft shadows (PCF)?
-5. **Seam artifacts.** Normal merging by position (5 decimals) can
-   produce faceted shading on curved surfaces when CSG welds
-   vertices imperfectly. Better: angle-weighted normals, or weld
-   during CSG with a tolerance and store normals in the mesh.
-6. **Antialiasing.** Would supersampling 2x in the software
-   rasterizer (4 fragments per pixel, averaged) be acceptable at
-   our resolutions (up to 1600x960 for browser export, 320x240 for
-   evaluation), or is there a smarter edge-coverage scheme?
-7. **UV/baking path.** Product direction: scenes may need baked
-   color+light into textures for unlit materials (GLB export with
-   baked look). Our UV unwrapping exists. Is our Blinn-Phong
-   lighting usable as a bake source, or does baking demand the
-   shadow/AO answers first?
-8. **Color management.** We assume sRGB-ish gamma (2.2 power)
-   everywhere and treat material hex colors as linear after
-   conversion. Should the kernel formalize sRGB in/out with proper
-   linear workflow? The viewer already uses `LinearSRGBColorSpace`
-   for light colors.
-9. **Preview/render parity.** After D205 the viewer uses ACES + weak
-   IBL while the kernel uses plain Blinn-Phong + gamma. Two options:
-   (a) make the kernel the look target and keep the viewer
-   approximate (current state), or (b) unify by moving the viewer to
-   the same shading model. Which do real studios converge on?
+- `render2.test.ts` (D206+D210): fixed scenes (cube, floor plus
+  resting box, white vs metal, room with window light) assert
+  per-face flatness, grounded contact shadow (scan-based), AO contact
+  darkening, world-light invariance, shadowonly ceiling effect,
+  byte determinism, no clipped pure white, clay neutrality, SSAA
+  validity, in-room camera safety, debugBackfaces audit.
+- `render3.test.ts` (D210): analytic perspective ground truth (depth
+  vs ray-plane, tolerance 0.05), no-crack scanlines, diagonal
+  triangulation byte-invariance, all eight debug modes (validity,
+  determinism, key values), GGX (roughness concentration, metal tint,
+  determinism), shadowRes 512 and AO 16 differences, render report
+  contents, RENDER_VERSION 3.
+- `dmath.test.ts` (D210): error bounds against Math references plus
+  soft-clip properties (identity, C1 continuity, monotonicity,
+  saturation) and sRGB piecewise values.
+- `strategy.test.ts` (D210): profile outputs, determinism, focus
+  selection, kernel integration through the report.
 
-## 9. Module map
+## 14. Known limitations and deferred work (honest)
 
-| File | Role |
-| --- | --- |
-| `packages/sculpt/src/raster.ts` | pure rasterizer: camera, transform, z-buffer, Blinn-Phong, RGB out |
-| `packages/sculpt/src/render.ts` | thin Node wrapper: raster + PNG encode (zlib) |
-| `packages/sculpt/src/lights.ts` | `light` directive resolution, studio defaults |
-| `packages/sculpt/src/eval.ts` | CSG + pose application, produces `renderParts` |
-| `packages/sculpt/src/model.ts` | `RenderOpts` (w/h/bg/az/el/gap/lights/camera) |
-| `apps/web/src/lib/sculpt/bridge.ts` | browser entry: kernel load, `renderViewPng` |
-| `apps/web/src/lib/sculpt/viewer.ts` | three.js preview (approximate look, ACES + weak IBL) |
-
-## 10. Honest limitations summary
-
-- No shadows, no AO, no reflections; ambient is flat.
-- Single-sample shading: specular aliasing on low-poly spheres.
-- Near-plane clipping is not handled for crossing triangles.
+- One shadowed light (key). Fill and rim are unshadowed.
+- SSAO is screen-space: it cannot see behind occluders and can miss
+  thin contacts at low sample counts.
+- Soft-clip is a linear rational curve, not a filmic tone map. This
+  is deliberate (judgeable colors) but clips differently than the
+  viewer's ACES.
+- GGX has no environment/IBL term; metals read darker than the
+  three.js preview under ambient-only regions.
+- SSAA is 2x only and linearly averaged.
+- No texture baking path. Baking color+light into GLB textures
+  (spec phase 6) is deferred pending the expert consultation that
+  already informed phases 0-5; it likely depends on the shadow and
+  AO answers being settled first.
+- Camera strategy is minimal: it picks framing parameters, not focal
+  targets or per-part camera rigs.
 - Rig-mode export renders geometry only (rig helpers are viewer
   overlays, not GLB data).
 - The PNG background is a flat color; no alpha channel support yet.
+- The three.js preview (ACES + weak IBL after D205) and the kernel
+  are in the same visual family but not numerically identical.
+
+## 15. Open questions for expert review
+
+1. **GGX as default?** Blinn-Phong stays the default for continuity
+   of the studio look. Should GGX become the default once materials
+   start specifying roughness deliberately, or stay opt-in?
+2. **Shadow map budget.** 256 with 3x3 PCF vs 512 with 5x5: contact
+   shadows soften visibly. Is a variance-based or exponential map
+   worth the complexity at our scene sizes?
+3. **AO quality.** Fixed-pattern SSAO at 8/12/16 samples: is a
+   horizon-based or bilateral-filtered variant meaningfully better
+   for 2-20 solid scenes?
+4. **Baking.** If GLB exports need baked light (unlit materials for
+   mobile AR), can this kernel's direct+AO output serve as a bake
+   source, or does baking require the deferred IBL decision first?
+5. **Preview parity.** The viewer approximates the kernel (ACES +
+   weak IBL) while the kernel is the reference. Keep this split, or
+   unify on the kernel's shading model in the viewer?
+
+## 16. Module map
+
+| File | Role |
+| --- | --- |
+| `packages/sculpt/src/raster.ts` | pure rasterizer: passes 0-2, color pipeline, report |
+| `packages/sculpt/src/dmath.ts` | deterministic math (trig, roots, gamma powers) |
+| `packages/sculpt/src/strategy.ts` | camera profiles from scene facts (D210) |
+| `packages/sculpt/src/render.ts` | Node wrapper: raster + PNG encode + report |
+| `packages/sculpt/src/lights.ts` | `light` directive resolution, studio defaults |
+| `packages/sculpt/src/eval.ts` | CSG + pose application, produces `renderParts` |
+| `packages/sculpt/src/model.ts` | `RenderOpts` (camera, lights, quality, debug, profile), color decode |
+| `packages/sculpt/src/png.ts` | PNG encode/decode (Node zlib) |
+| `packages/sculpt/src/facts.ts` | scene facts incl. renderVersion |
+| `apps/web/src/lib/sculpt/bridge.ts` | browser entry: kernel load, `renderViewPng` |
+| `apps/web/src/lib/sculpt/viewer.ts` | three.js preview (approximate look, ACES + weak IBL) |

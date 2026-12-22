@@ -96,7 +96,7 @@ export interface PartResult {
 
 export interface EvalResult {
   title?: string;
-  render: Required<Omit<RenderOpts, "bg" | "lights" | "camera" | "samples" | "clay" | "debugBackfaces" | "debug" | "shading" | "shadowRes" | "ao">> & { bg: string };
+  render: Required<Omit<RenderOpts, "bg" | "lights" | "camera" | "samples" | "clay" | "debugBackfaces" | "debug" | "shading" | "shadowRes" | "ao" | "fovYDeg">> & { bg: string; profile: import("./model.js").RenderProfile };
   /** D182: baris light dari source (belum diresolusi — butuh az/el kamera). */
   lights: LightDef[];
   parts: PartResult[];
@@ -669,6 +669,7 @@ export async function evalSculpt(doc: SculptDoc): Promise<EvalResult> {
     az: doc.render.az ?? 35,
     el: doc.render.el ?? 18,
     gap: doc.render.gap ?? 0.1,
+    profile: doc.render.profile ?? "auto",
   };
   if (render.w < 64 || render.w > 4096 || render.h < 64 || render.h > 4096) {
     throw new SculptError("render: w and h must be 64..4096");

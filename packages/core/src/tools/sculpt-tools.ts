@@ -13,6 +13,9 @@ import {
   evalSculpt,
   qualityReport,
   renderScene,
+  planCameraProfile,
+  type RenderProfile,
+  type RenderOpts,
   type RenderResult,
   type SculptDoc,
 } from "@yuika/sculpt";
@@ -215,7 +218,7 @@ registry.register({
   registry.register({
     name: "asset3d_render",
     description:
-      "Render ulang PNG studio dari file .sculpt yang ada (ubah kamera/format tanpa mengubah geometri): az (azimuth derajat), el (elevasi derajat), w/h (64..4096), bg (#rrggbb), clay (true = netral abu tanpa warna, untuk menilai bentuk), views (daftar sudut dipisah koma: front/back/left/right/top/iso — menulis satu PNG per sudut, D206 multi-angle satu perintah). debug (normal/depth/shadow/ao/albedo/direct/ambient/wireframe — visualisasi satu subsystem untuk diagnosis artefak, D210), shading (blinn-phong default | ggx microfacet, D210), shadowRes (256 default | 512 utk PCF 5x5), aoSamples (8 default | 12 | 16). Menulis ulang .png (dan .glb — deterministik, byte identik bila source tak berubah). probe=true (D209): PNG ke _probes/ sementara (tersembunyi + auto-bersih) untuk iterasi review. Pakai untuk iterasi angle/thumbnail/review multi-sudut.",
+      "Render ulang PNG studio dari file .sculpt yang ada (ubah kamera/format tanpa mengubah geometri): az (azimuth derajat), el (elevasi derajat), w/h (64..4096), bg (#rrggbb), clay (true = netral abu tanpa warna, untuk menilai bentuk), views (daftar sudut dipisah koma: front/back/left/right/top/iso — menulis satu PNG per sudut, D206 multi-angle satu perintah). debug (normal/depth/shadow/ao/albedo/direct/ambient/wireframe — visualisasi satu subsystem untuk diagnosis artefak, D210), shading (blinn-phong default | ggx microfacet, D210), shadowRes (256 default | 512 utk PCF 5x5), aoSamples (8 default | 12 | 16), profile (auto/iso/closeup/interior — strategi kamera dari fakta adegan, D210; az/el eksplisit tetap menang). Menulis ulang .png (dan .glb — deterministik, byte identik bila source tak berubah). probe=true (D209): PNG ke _probes/ sementara (tersembunyi + auto-bersih) untuk iterasi review. Pakai untuk iterasi angle/thumbnail/review multi-sudut.",
     parameters: z.object({
       path: z.string().min(1).describe("path relatif workspace file .sculpt"),
       az: z.number().min(-360).max(360).optional().describe("azimuth kamera (derajat)"),
@@ -225,6 +228,8 @@ registry.register({
       bg: z.string().regex(/^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/).optional().describe("warna latar #rrggbb"),
       clay: z.boolean().optional().describe("mode clay: semua part abu netral (menilai bentuk tanpa warna)"),
       views: z.string().regex(/^[a-z,]+$/).optional().describe("sudut multi-render dipisah koma (front/back/left/right/top/iso)"),
+      profile: z.enum(["auto", "iso", "closeup", "interior"]).optional().describe("profil kamera strategis: auto (heuristik bentuk), iso (studio standar), closeup (framing ketat part terbesar), interior (eye-level fov lebar)")
+        ,
       debug: z.enum(["normal", "depth", "shadow", "ao", "albedo", "direct", "ambient", "wireframe"]).optional().describe("mode diagnostik: visualisasi satu subsystem (normal/depth/shadow/ao/albedo/direct/ambient/wireframe)")
         ,
       shading: z.enum(["blinn-phong", "ggx"]).optional().describe("model shading: blinn-phong (default, look studio) atau ggx (microfacet, roughness-aware)")
@@ -240,6 +245,7 @@ registry.register({
       args.probe === true ? null : sculptPrefix(args.path.replace(/\\/g, "/")),
     handler: async (
       args: { path: string; az?: number; el?: number; w?: number; h?: number; bg?: string; clay?: boolean; views?: string;
+          profile?: "auto" | "iso" | "closeup" | "interior";
           debug?: "normal" | "depth" | "shadow" | "ao" | "albedo" | "direct" | "ambient" | "wireframe";
           shading?: "blinn-phong" | "ggx";
           shadowRes?: 256 | 512;
@@ -277,7 +283,7 @@ registry.register({
           top: { az: 35, el: 80 },
           iso: { az: 35, el: 18 },
         };
-        const base = {
+        const base: RenderOpts = {
           w: args.w ?? ev.render.w,
           h: args.h ?? ev.render.h,
           bg: args.bg ?? ev.render.bg,
@@ -290,6 +296,20 @@ registry.register({
           ...(args.shadowRes ? { shadowRes: args.shadowRes } : {}),
           ...(args.aoSamples ? { ao: { samples: args.aoSamples } } : {}),
         };
+        // D210 (spec 11/16.2): strategi kamera dari fakta adegan —
+        // hanya saat user TIDAK memberi az/el eksplisit (menang).
+        const profile: RenderProfile = args.profile ?? ev.render.profile ?? "auto";
+        let camAz = args.az ?? ev.render.az;
+        let camEl = args.el ?? ev.render.el;
+        let strategyNote: string | undefined;
+        if (args.az === undefined && args.el === undefined && profile !== "auto") {
+          const plan = planCameraProfile(ev.renderParts, profile);
+          camAz = plan.az;
+          camEl = plan.el;
+          base.gap = plan.gap;
+          base.fovYDeg = plan.fovYDeg;
+          strategyNote = `camera profile ${profile}: ${plan.reason}`;
+        }
         const { glb, png } = stemOf(rel);
         // D209: probe → semua PNG ke _probes/ (keep-last; tersembunyi;
         // dibersihkan otomatis saat aset final disimpan via asset3d_eval).
@@ -327,6 +347,7 @@ registry.register({
             result: {
               path: rel,
               views: out,
+              ...(strategyNote ? { profile: strategyNote } : {}),
               clay: args.clay === true,
               ...(probe
                 ? {
@@ -340,8 +361,8 @@ registry.register({
         }
         const rr = await renderScene(ev.renderParts, {
           ...base,
-          az: args.az ?? ev.render.az,
-          el: args.el ?? ev.render.el,
+          az: camAz,
+          el: camEl,
         });
         await fs.promises.writeFile(safeProjectPath(ctx.workspacePath, basePng), rr.png);
         log.info({ path: rel, w: rr.w, h: rr.h, clay: args.clay === true }, "sculpt re-rendered");
@@ -354,6 +375,7 @@ registry.register({
             clay: args.clay === true,
             // D210: report render (kamera/lights/quality) utk audit.
             report: rr.report,
+            ...(strategyNote ? { profile: strategyNote } : {}),
             ...(probe
               ? {
                   probed: true,
