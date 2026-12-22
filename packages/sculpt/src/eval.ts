@@ -6,6 +6,8 @@
 // Deterministik: input sama → byte GLB/PNG sama (manifold punya output
 // deterministik; kita tidak memakai random/Date/Map-order).
 import type { CrossSection as Cross, Manifold as Solid } from "manifold-3d";
+// D200: pose statis (variant) — resolve/clamp + salinan render.
+import { applyPose, resolvePoses } from "./pose.js";
 import * as manifold3dPkg from "manifold-3d";
 import {
   type ArgValue,
@@ -98,6 +100,13 @@ export interface EvalResult {
   parts: PartResult[];
   /** D196: joint graph metadata (TANPA efek geometri — rig data only). */
   joints: import("./model.js").JointDef[];
+  /** D200: pose ter-resolusi (clamped ke limits; kosong = tanpa pose). */
+  poses: import("./pose.js").ResolvedPose[];
+  /** D200: part dengan pose DITERAPKAN (salinan; untuk renderScene/PNG).
+   *  `parts` tetap unposed — writeGlb menulis vertex unposed + node
+   *  matrix pose, sehingga buffer mesh identik antar variant. Tanpa
+   *  pose: renderParts === parts (referensi sama). */
+  renderParts: PartResult[];
   warnings: string[];
 }
 
@@ -664,5 +673,20 @@ export async function evalSculpt(doc: SculptDoc): Promise<EvalResult> {
   // D182: light defs mentah — resolusi ke arah/warna/int terjadi di
   // render time (az/el default kamera-relatif, kamera bisa di-override
   // per panggilan asset3d_render).
-  return { title: doc.title, render, lights: doc.lights ?? [], parts, joints: doc.joints ?? [], warnings };
+  // D200: pose statis (variant) — resolve (clamp limits + warning jujur),
+  // lalu siapkan salinan posed untuk path render PNG. `parts` (GLB path)
+  // TIDAK diubah: buffer mesh tetap identik antar variant — hemat space.
+  const poses = resolvePoses(doc.joints ?? [], doc.poses ?? []);
+  for (const ps of poses) {
+    if (ps.clamped) {
+      const j = (doc.joints ?? []).find((x) => x.id === ps.joint);
+      warnings.push(
+        "pose \"" + ps.joint + "\": value clamped to joint limits [" +
+          (j ? j.limitsDeg.join(", ") : "0, 0") +
+          "] deg — the GLB node uses " + ps.deg + " deg"
+      );
+    }
+  }
+  const renderParts = applyPose(parts, doc.joints ?? [], poses);
+  return { title: doc.title, render, lights: doc.lights ?? [], parts, joints: doc.joints ?? [], poses, renderParts, warnings };
 }

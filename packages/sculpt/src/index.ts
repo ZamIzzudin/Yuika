@@ -31,6 +31,8 @@ export {
   type Vec3,
 } from "./model.js";
 export { writeGlb } from "./glb.js";
+// D200: pose statis (variant) — murni, dipakai eval/glb/web.
+export { applyPose, poseNodeMatrix, resolvePoses, type ResolvedPose } from "./pose.js";
 export { renderScene, type RenderResult } from "./render.js";
 // D192: decode PNG (RGB filter-0) dipakai validasi siluet referensi
 // (camera-matched check di @yuika/core). Jalur "./web" tetap bebas zlib.
@@ -58,8 +60,10 @@ export async function buildSculpt(
   if (!parsed.doc) return { ok: false, issues: parsed.issues };
   try {
     const ev = await evalSculpt(parsed.doc);
-    const glb = writeGlb(ev.parts, ev.title, ev.joints);
-    const rr = await renderScene(ev.parts, { ...ev.render, lights: ev.lights });
+    // D200: GLB = vertex unposed + node matrix pose; PNG = renderParts
+    // (pose diterapkan ke salinan). Invariant variant hemat-space.
+    const glb = writeGlb(ev.parts, ev.title, ev.joints, ev.poses);
+    const rr = await renderScene(ev.renderParts, { ...ev.render, lights: ev.lights });
     return { ok: true, eval: ev, glb, png: rr.png, facts: sceneFacts(ev) };
   } catch (err) {
     if (err instanceof SculptError) {

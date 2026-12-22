@@ -335,6 +335,8 @@ export function parseSculpt(source: string): ParseResult {
   }[] = [];
   const lights: LightDef[] = [];
   const joints: import("./model.js").JointDef[] = [];
+  // D200: pose statis (variant) — validasi joint ada di fase semantik.
+  const poses: import("./model.js").PoseDef[] = [];
   let current: (typeof parts)[number] | undefined;
 
   lines.forEach((rawLine, idx) => {
@@ -671,6 +673,39 @@ export function parseSculpt(source: string): ParseResult {
       });
       return;
     }
+    if (kw === "pose") {
+      // D200: pose <joint>=<deg> [<joint>=<deg> ...] — pose statis (variant).
+      // Assignment per joint; statement boleh muncul berkali (last-wins).
+      const assign: { joint: string; deg: number }[] = [];
+      for (;;) {
+        const idTok = peek(st);
+        if (!idTok || idTok.type !== "ident") break;
+        const eq = st.toks[st.pos + 1];
+        if (!(eq?.type === "punct" && eq.value === "=")) {
+          issues.push({ line: lineNo, message: "pose expects joint=value pairs, e.g. pose neck=35 armL=-20" });
+          return;
+        }
+        next(st);
+        next(st);
+        const numTok = next(st);
+        if (numTok?.type !== "number") {
+          issues.push({ line: lineNo, message: "pose: \"" + idTok.value + "\" expects a number of degrees" });
+          return;
+        }
+        const n = Number(numTok.value);
+        if (!Number.isFinite(n)) {
+          issues.push({ line: lineNo, message: "pose: invalid number \"" + numTok.value + "\"" });
+          return;
+        }
+        assign.push({ joint: idTok.value, deg: n });
+      }
+      if (assign.length === 0) {
+        issues.push({ line: lineNo, message: "pose expects joint=value pairs, e.g. pose neck=35 armL=-20" });
+        return;
+      }
+      for (const a of assign) poses.push({ joint: a.joint, angleDeg: a.deg, line: lineNo });
+      return;
+    }
     if ((RESERVED_KEYWORDS as readonly string[]).includes(kw)) {
       issues.push({ line: lineNo, message: `"${kw}" is planned for a future version and not yet available` });
       return;
@@ -766,6 +801,14 @@ export function parseSculpt(source: string): ParseResult {
     }
     jointChild.set(j.child, j.id);
   }
+  // D200: validasi semantik pose — joint harus terdefinisi. Duplikat
+  // assignment antar statement = last-wins (bukan error; workflow variant
+  // menyalin file lalu mengedit nilai di baris pose yang sama).
+  for (const ps of poses) {
+    if (!jointIds.has(ps.joint)) {
+      issues.push({ line: ps.line, message: "pose: joint \"" + ps.joint + "\" is not defined in this file" });
+    }
+  }
   for (const p of parts) {
     const jid = jointChild.get(p.name);
     if (jid !== undefined && p.parent !== undefined) {
@@ -797,6 +840,7 @@ export function parseSculpt(source: string): ParseResult {
         line: p.line,
       })),
       joints,
+      poses,
     },
     issues,
   };

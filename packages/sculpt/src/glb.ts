@@ -8,6 +8,8 @@
 // field fix, tanpa timestamp.
 import { type PartResult } from "./eval.js";
 import { type JointDef } from "./model.js";
+// D200: pose statis — node matrix T(P)·R·T(-P) per joint di-pose.
+import { poseNodeMatrix, type ResolvedPose } from "./pose.js";
 import { planarUvs } from "./uv.js";
 
 interface GlbNode {
@@ -19,6 +21,9 @@ interface GlbNode {
   extras?: Record<string, unknown>;
   /** transient: nama parent, di-resolve ke children[] lalu dihapus. */
   parent?: string;
+  /** D200: node matrix (column-major 16) — joint di-pose; tanpa pose
+   *  field ini tidak ditulis (node identitas). */
+  matrix?: number[];
 }
 
 function vec3minmax(positions: Float32Array): { min: number[]; max: number[] } {
@@ -43,7 +48,12 @@ function pad4(n: number): number {
  *  BERNAMA + extras yuikaJoint (pivot/axis/limits); node part anak
  *  digantung di bawah node joint. Semua transform node = identitas
  *  (posisi sudah baked di vertex) — joint TIDAK menggeser geometri. */
-export function writeGlb(parts: PartResult[], title?: string, joints: JointDef[] = []): Uint8Array {
+export function writeGlb(
+  parts: PartResult[],
+  title?: string,
+  joints: JointDef[] = [],
+  poses: ResolvedPose[] = [],
+): Uint8Array {
   const json: Record<string, unknown> = {
     asset: { version: "2.0", generator: "yuika-sculpt 1.0" },
     scene: 0,
@@ -152,7 +162,10 @@ export function writeGlb(parts: PartResult[], title?: string, joints: JointDef[]
   // Node joint TIDAK membawa translation/rotation (identitas murni);
   // data pivot/axis/limits ada di extras supaya konsumen membangun rig
   // sendiri di engine mereka. Part child joint tidak pernah punya parent
-  // statement sendiri (ditolak parser).
+  // statement sendiri (ditolak parser). D200: joint yang di-pose membawa
+  // node matrix T(P)·R·T(-P) (rotasi di sekitar pivot) — geometri buffer
+  // TETAP unposed sehingga mesh data identik antar variant pose (hemat
+  // space); extras yuikaJoint menambah poseDeg.
   const nodes = json.nodes as GlbNode[];
   const byName = new Map<string, number>();
   nodes.forEach((n, i) => {
@@ -161,9 +174,11 @@ export function writeGlb(parts: PartResult[], title?: string, joints: JointDef[]
   // (a) node joint dulu — index-nya harus ada sebelum relink child.
   const jointNodeIdx = new Map<string, number>();
   const jointParentWanted = new Map<string, number>(); // jointId -> partNode parent
+  const poseByJoint = new Map(poses.map((p) => [p.joint, p] as const));
   for (const j of joints) {
     const idx = nodes.length;
-    nodes.push({
+    const ps = poseByJoint.get(j.id);
+    const node: GlbNode = {
       name: j.id,
       extras: {
         yuikaJoint: {
@@ -172,9 +187,14 @@ export function writeGlb(parts: PartResult[], title?: string, joints: JointDef[]
           axis: j.axis,
           limitsDeg: j.limitsDeg,
           pivot: [j.pivot[0], j.pivot[1], j.pivot[2]],
+          ...(ps ? { poseDeg: ps.deg } : {}),
         },
       },
-    });
+    };
+    // D200: joint di-pose → node matrix T(P)·R·T(-P); rotasi hanya di
+    // node, mesh buffer tetap unposed (variant hemat-space).
+    if (ps) node.matrix = poseNodeMatrix(j, ps.deg);
+    nodes.push(node);
     jointNodeIdx.set(j.id, idx);
     const pIdx = byName.get(j.parent);
     if (pIdx !== undefined) jointParentWanted.set(j.id, pIdx);

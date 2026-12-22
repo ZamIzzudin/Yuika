@@ -81,6 +81,16 @@ export interface JointDef {
   line: number;
 }
 
+/** D200 (rig ladder rung 2): pose statis — assignment sudut derajat ke
+ *  joint. Geometri TIDAK berubah (buffer vertex unposed); pose hidup di
+ *  node matrix GLB + salinan render. Statement boleh muncul berkali;
+ *  assignment terakhir menang (workflow variant: salin file, edit baris). */
+export interface PoseDef {
+  joint: string;
+  angleDeg: number;
+  line: number;
+}
+
 export type LightSlot = "key" | "fill" | "rim" | "ambient";
 
 export const LIGHT_SLOTS: readonly LightSlot[] = ["key", "fill", "rim", "ambient"];
@@ -118,6 +128,8 @@ export interface SculptDoc {
   parts: PartDef[];
   /** D196: joint graph (metadata rig; tanpa efek geometri). */
   joints: JointDef[];
+  /** D200: pose statis (variant) — lihat PoseDef. */
+  poses: PoseDef[];
 }
 
 /** Keyword grammar yang DIRENCANAKAN fase berikutnya (informative error).

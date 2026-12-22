@@ -201,7 +201,8 @@ export function registerSculptTools(): void {
       }
       try {
         const ev = await evalSculpt(parsed.doc as SculptDoc);
-        const rr = await renderScene(ev.parts, {
+        // D200: pose statis → render memakai renderParts (posed).
+        const rr = await renderScene(ev.renderParts, {
           w: args.w ?? ev.render.w,
           h: args.h ?? ev.render.h,
           bg: args.bg ?? ev.render.bg,

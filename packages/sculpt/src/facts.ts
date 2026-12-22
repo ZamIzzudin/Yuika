@@ -51,6 +51,13 @@ export interface SceneFacts {
     limitsDeg: [number, number];
     pivot: Vec3;
   }[];
+  /** D200: pose statis ter-resolusi (optional — kosong/tak ada di
+   *  scene tanpa pose; viewer pakai ini untuk initial value slider). */
+  pose?: {
+    joint: string;
+    deg: number;
+    clamped: boolean;
+  }[];
 }
 
 const r4 = (v: number): number => Math.round(v * 1e4) / 1e4;
@@ -133,6 +140,12 @@ export function sceneFacts(res: EvalResult): SceneFacts {
       axis: j.axis,
       limitsDeg: j.limitsDeg,
       pivot: j.pivot.map(r4) as Vec3,
+    })),
+    // D200: pose ter-resolusi (facts kernel; deterministik).
+    pose: (res.poses ?? []).map((p) => ({
+      joint: p.joint,
+      deg: r4(p.deg),
+      clamped: p.clamped,
     })),
   };
 }

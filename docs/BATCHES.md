@@ -2000,3 +2000,12 @@ aksi manual). Tab Files: tombol Download + Delete per baris file (hover),
 ConfirmDialog dengan catatan restore revisi (teks) vs peringatan biner;
 DELETE /api/projects/:id/files dengan semantik snapshot identik tool
 delete_file D198. Error D198 di-English-kan. Core 828 test.
+
+### Batch D200 - pose statis + variant hemat-space (2026-12-23)
+
+Rig ladder rung 2: statement `pose` (joint=deg, last-wins, clamp
+limits + warning jujur). GLB joint node membawa matrix T(P)·R·T(-P)
++ extras poseDeg - BIN buffer unposed, BYTE-IDENTIK antar variant
+(invariant space diuji). PNG render posed (renderParts). Web viewer:
+slider pose live per joint (preview-only). Skill sculpt-studio +
+prompts H9/H10 (variant copy-pose-line). Sculpt 82 test.

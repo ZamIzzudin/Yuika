@@ -7,6 +7,7 @@
 export { SculptError, evalSculpt, type EvalResult, type PartResult, type ResolvedMat } from "./eval.js";
 export { parseSculpt } from "./parse.js";
 export { writeGlb } from "./glb.js";
+export { applyPose, poseNodeMatrix, resolvePoses, type ResolvedPose } from "./pose.js";
 export { sceneFacts, type SceneFacts } from "./facts.js";
 export { resolveLights, STUDIO_DEFAULTS, type AmbientLight, type Dir3, type DirLight, type ResolvedLights } from "./lights.js";
 export {

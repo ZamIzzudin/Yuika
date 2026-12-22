@@ -17,7 +17,22 @@ export interface SculptViewer {
   getSelection(): string[];
   /** Set seleksi dari luar (mis. tombol Clear; memicu onSelectionChange). */
   setSelection(names: string[]): void;
+  /** D200: daftar joint dari GLB (extras yuikaJoint) — untuk panel pose. */
+  jointControls(): JointControl[];
+  /** D200: set sudut pose joint (derajat) — rotasi node di sekitar
+   *  pivot (identik matrix kernel T(P)·R·T(-P)); preview live. */
+  setJointPose(id: string, deg: number): void;
   dispose(): void;
+}
+
+/** D200: kontrol pose satu joint (dibaca dari extras yuikaJoint GLB). */
+export interface JointControl {
+  id: string;
+  axis: "x" | "y" | "z";
+  limitsDeg: [number, number];
+  pivot: [number, number, number];
+  /** nilai pose awal dari source (0 bila tanpa pose). */
+  deg: number;
 }
 
 /** Opsi D180: pemilihan part (raycast click + marquee) di viewer. */
@@ -412,6 +427,51 @@ export async function createSculptViewer(
       applyHighlight();
       emitSel();
       frame(facts);
+    },
+    jointControls() {
+      const out: JointControl[] = [];
+      if (!ctx.root) return out;
+      ctx.root.traverse((o) => {
+        const j = (o.userData as { yuikaJoint?: {
+          axis?: string;
+          limitsDeg?: number[];
+          pivot?: number[];
+          poseDeg?: number;
+        } }).yuikaJoint;
+        if (!j) return;
+        out.push({
+          id: o.name,
+          axis: j.axis === "x" || j.axis === "z" ? j.axis : "y",
+          limitsDeg: [j.limitsDeg?.[0] ?? 0, j.limitsDeg?.[1] ?? 0],
+          pivot: [j.pivot?.[0] ?? 0, j.pivot?.[1] ?? 0, j.pivot?.[2] ?? 0],
+          deg: j.poseDeg ?? 0,
+        });
+      });
+      return out;
+    },
+    setJointPose(id: string, deg: number) {
+      if (!ctx.root) return;
+      ctx.root.traverse((o) => {
+        if (o.name !== id) return;
+        const j = (o.userData as { yuikaJoint?: { axis?: string; pivot?: number[] } }).yuikaJoint;
+        if (!j) return;
+        // M = T(P)·R·T(-P) — rotasi node di sekitar pivot, identik
+        // dengan matrix kernel (poseNodeMatrix); mesh buffer tak disentuh.
+        const px = j.pivot?.[0] ?? 0;
+        const py = j.pivot?.[1] ?? 0;
+        const pz = j.pivot?.[2] ?? 0;
+        const axisVec = new THREE.Vector3(
+          j.axis === "x" ? 1 : 0,
+          j.axis === "y" ? 1 : 0,
+          j.axis === "z" ? 1 : 0,
+        );
+        const m = new THREE.Matrix4().makeTranslation(px, py, pz);
+        m.multiply(new THREE.Matrix4().makeRotationAxis(axisVec, (deg * Math.PI) / 180));
+        m.multiply(new THREE.Matrix4().makeTranslation(-px, -py, -pz));
+        o.matrixAutoUpdate = false;
+        o.matrix.copy(m);
+        o.updateMatrixWorld(true);
+      });
     },
     resetView() {
       if (ctx.root) {

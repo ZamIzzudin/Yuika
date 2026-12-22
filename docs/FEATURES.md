@@ -28,12 +28,12 @@
 | F4 Persona training & QA | 100% | CLOSED 2026-11-14: blind test dihapus (konsep), Forge v2 + share jadi penutup |
 | F5 Publish prep (GERBANG) | 60% | 9/15 gerbang; sisa: PUB-2 lisensi, smoke rutin, sandbox run staging, 10 user, mobile push, analytics, feedback, sec-review |
 | F6 Diagram Maker (visual workspace) | 70% | v2 core selesai (D174); sisa roadmap: sankey/network/geo/cohort, export SVG/PDF, interaksi hover/drill |
-| F7 Sculpt Studio (3D assets) | 92% | v1 + pipeline reference-to-3D END-TO-END (D184-D196) + diagnostik topologi/quality gate + klasifikasi C0-C4 + jalur cepat + placement permukaan + peran warna + validasi siluet camera-matched + cache rekonstruksi + benchmark agregat + library resep C0/C1 lengkap (11) + loop reparasi terarah otomatis + UV planar TEXCOORD_0 + joint graph metadata + chamfer bevel terbatas (TIER 2 lengkap: UV/joint/bevel); sisa: comparison foto nyata, fase 2 tekstur prosedural |
+| F7 Sculpt Studio (3D assets) | 93% | v1 + pipeline reference-to-3D END-TO-END (D184-D196) + diagnostik topologi/quality gate + klasifikasi C0-C4 + jalur cepat + placement permukaan + peran warna + validasi siluet camera-matched + cache rekonstruksi + benchmark agregat + library resep C0/C1 lengkap (11) + loop reparasi terarah otomatis + UV planar TEXCOORD_0 + joint graph metadata + chamfer bevel terbatas + pose statis T(P)·R·T(-P) variant hemat-space (BIN identik; TIER 2 lengkap); sisa: comparison foto nyata, fase 2 tekstur prosedural |
 
 ```
 F1 [##########] 100%  F2 [##########] 100%  F3 [##########] 100%
 F4 [##########] 100%  F5 [######····] 60%  F6 [#######···] 70%
-F7 [##########] 92%
+F7 [##########] 93%
 ```
 
 Urutan eksekusi yang disarankan: **F1 → F2 → F4 → F5** (F3 selesai D86).
@@ -444,7 +444,7 @@ Sisa (roadmap, prioritas rendah sampai ada permintaan):
       skill).
 
 
-## F7 · Sculpt Studio (3D assets) — 92%
+## F7 · Sculpt Studio (3D assets) — 93%
 
 Aset 3D stylized statis untuk project web/game/video, ditulis
 persona lewat DSL dan dihasilkan in-process (deterministik,
@@ -481,6 +481,10 @@ Sisa (tangga lengkap di PLAN-DIAGRAM-3D):
       jadi chip composer, blok source verbatim ditanam ke pesan user
       (persist di riwayat, persona iterasi via chat) — paritas konsep
       D93 design attach + D139 marquee.
+- [x] **D200**: pose statis `pose joint=deg` - rig ladder rung 2:
+      variant hemat-space (salin .sculpt + edit baris pose; BIN GLB
+      byte-identik antar variant, pose = node matrix T(P)·R·T(-P);
+      PNG render posed; slider live di viewer web, preview-only).
 - [ ] Lapis 2 rig ladder: keyframe anim function-of-t → glTF
       animation (feeder Nolan).
 - [ ] Lapis 2 texture: projection UV + tekstur prosedural canvas.

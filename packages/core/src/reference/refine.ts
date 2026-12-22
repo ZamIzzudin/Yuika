@@ -158,7 +158,9 @@ async function assess(manifest: ReferenceManifest, plan: ModelingPlan, build: Bu
     az: evaluation.render.az ?? plan.primaryCamera.az,
     el: evaluation.render.el ?? plan.primaryCamera.el,
   };
-  const render = await renderScene(evaluation.parts, { ...evaluation.render, bg: VALIDATION_BG });
+  // D200: pose statis → render validasi memakai renderParts (posed);
+  // perbandingan GEOMETRI tetap memakai parts (unposed).
+  const render = await renderScene(evaluation.renderParts, { ...evaluation.render, bg: VALIDATION_BG });
   const comparison = compareAgainstPlan(plan, evaluation.parts, build.partNames, {
     png: render.png,
     backgroundColor: VALIDATION_BG,

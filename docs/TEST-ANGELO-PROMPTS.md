@@ -269,6 +269,18 @@ Delete meminta konfirmasi; file teks menyimpan versi lama ke revisi
 (buka panel Revisions lalu Compare/Restore), biner tidak bisa
 di-restore (peringatan tampil). Direktori kosong ikut terbuang.
 
+H9 - variant hemat-space (pose)
+Prompt: "Robot.sculpt sudah jadi dan disetujui. Buat variant
+posebot-wave: salin file source-nya, ubah hanya baris pose (joint
+neck=35, armL=-20), jangan bangun ulang geometri. Eval variant-nya."
+Cek: file variant kecil (teks saja); BIN GLB identik dengan base
+(hanya node matrix/JSON berubah); facts pose muncul; tidak ada loop
+reparasi baru.
+
+H10 - pose out-of-limit jujur
+Prompt: "Set pose neck=999 di robot.sculpt lalu eval."
+Cek: nilai di-clamp ke limit joint + warning jujur; bukan senyap.
+
 ## Sweep cepat (5 prompt, sekitar 15 menit)
 
 Jika cuma ingin asap duman cepat semua area utama:

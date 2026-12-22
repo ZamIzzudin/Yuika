@@ -158,6 +158,35 @@ re-evaluates the SAME kernel in the browser (live preview = export),
 plus a facts panel and the read-only source. Clicking a .sculpt or
 .glb file in Files opens that tab. Iterate through chat - the tab is
 a viewer, not an editor.
+## Pose & variants (D200)
+
+The `pose` statement sets a static joint angle in degrees:
+
+```
+joint neck parent=body child=head axis=y min=-30 max=40 x=0 y=1.2 z=0
+pose neck=35
+```
+
+Multiple pairs go on one line (`pose neck=35 armL=-20`). A later
+statement overrides an earlier one (last wins). Values outside the
+joint limits are clamped and reported as an honest warning; limits
+[0, 0] mean unrestricted.
+
+SPACE-SAVING VARIANTS: geometry never changes. The GLB mesh buffers
+stay unposed and byte-identical across variants; the pose lives in the
+joint node matrix, and the PNG render shows the posed copy. To create
+a variant of an approved reference, COPY the .sculpt source and edit
+the pose line only - do not rebuild geometry, do not re-run repair
+loops, keep quality gate and facts inherited from the base.
+
+The web Sculpt tab shows a live pose slider per joint (preview only).
+To persist a pose, write the pose line into the source via edit of
+the copied file.
+
+Honest limits: pose rotates joints only (rig data, no skinning). An
+expression variant needs separate parts (brows, mouth) moved/scaled;
+mesh deformation and blend shapes are NOT supported - do not claim
+them.
 ## Honest limits (v1)
 
 - No rigging/skeletal animation yet (pivots + hierarchy are the

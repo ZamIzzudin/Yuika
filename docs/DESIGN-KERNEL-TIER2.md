@@ -112,6 +112,11 @@ node di GLB), Opsi B ditunda sampai ada konsumen nyata (player
 Nolan / viewer live). Kata `bone/skin/anim` tetap reserved;
 dokumentasi skill mengatakan jujur "joint structure export only".
 
+Update D200 (rung 2 terkirim): statement `pose joint=deg` hidup - rotasi node
+joint di sekitar pivot (matrix T(P)·R·T(-P) + extras poseDeg; BIN
+buffer unposed dan identik antar variant = hemat space). Skinning
+tetap reserved; keyframe anim function-of-t tetap reserved.
+
 Keputusan yang dibutuhkan: apakah aset target terdekat (mascot /
 prop stylized) perlu joint graph, atau cukup statis dulu.
 

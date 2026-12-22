@@ -59,6 +59,9 @@ export function SculptTab({
   const [showSrc, setShowSrc] = useState(false);
   // D180: part terpilih di viewer (click / Ctrl+click / Shift+drag marquee).
   const [selParts, setSelParts] = useState<string[]>([]);
+  // D200: nilai pose live per joint (slider) — reset saat facts berganti
+  // (file/aset lain) ke nilai pose dari source.
+  const [poseVals, setPoseVals] = useState<Record<string, number>>({});
   const viewerRef = useRef<SculptViewer | null>(null);
   // D177: canvas di-mount LAMBAT — render pertama masih "Loading…"
   // (EmptyState) sehingga <canvas> belum ada di DOM saat efek mount [];
@@ -129,6 +132,13 @@ export function SculptTab({
       );
     };
   }, [canvasEl]);
+
+  // D200: init slider pose dari facts.pose (nilai source).
+  useEffect(() => {
+    const init: Record<string, number> = {};
+    for (const p of facts?.pose ?? []) init[p.joint] = p.deg;
+    setPoseVals(init);
+  }, [facts]);
 
   // baca file terpilih → evaluasi kernel browser → GLB ke viewer.
   useEffect(() => {
@@ -351,6 +361,47 @@ export function SculptTab({
                 <span className="text-dim">Lights</span>
                 <span>{facts.lights?.length ? facts.lights.join(", ") : "studio default"}</span>
               </div>
+              {facts.joints.length > 0 ? (
+                <div>
+                  <div className="mb-1 text-dim">Pose (live preview)</div>
+                  <div className="flex flex-col gap-2">
+                    {facts.joints.map((j) => {
+                      // konvensi kernel: limits [0,0] = bebas → slider penuh.
+                      const free = j.limitsDeg[0] === 0 && j.limitsDeg[1] === 0;
+                      const lo = free ? -180 : j.limitsDeg[0];
+                      const hi = free ? 180 : j.limitsDeg[1];
+                      const v = poseVals[j.id] ?? 0;
+                      return (
+                        <div key={j.id} className="flex flex-col gap-1">
+                          <div className="flex items-baseline justify-between">
+                            <span className="font-mono text-[11px]">{j.id}</span>
+                            <span className="text-dim">
+                              {v}&deg; {j.axis}
+                            </span>
+                          </div>
+                          <input
+                            aria-label={`Pose ${j.id}`}
+                            type="range"
+                            min={lo}
+                            max={hi}
+                            step={1}
+                            value={v}
+                            onChange={(e) => {
+                              const deg = Number(e.target.value);
+                              setPoseVals((prev) => ({ ...prev, [j.id]: deg }));
+                              viewerRef.current?.setJointPose(j.id, deg);
+                            }}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-1 text-dim/70">
+                    Preview only. Ask the agent to write a pose line into
+                    the .sculpt source to persist.
+                  </p>
+                </div>
+              ) : null}
               <div>
                 <div className="mb-1 text-dim">Parts</div>
                 <table className="w-full">
