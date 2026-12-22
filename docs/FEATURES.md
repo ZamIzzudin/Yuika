@@ -496,6 +496,9 @@ Sisa (tangga lengkap di PLAN-DIAGRAM-3D):
       durationMs iterasi refine + busy elapsed di UI), reasoning
       tertutup default + pill/modal thinking live (thinking
       progress mm:ss + tail; live-only).
+      D203: accordion + pill dihapus; kini hanya indikator avatar
+      (44x44 button) + modal (auto-scroll pintar, tetap terbuka
+      setelah selesai, fokus balik) + riwayat waktu per iterasi.
 - [x] **D202**: kamera drone free-fly di viewer - toggle orbit/
       drone (icon Drone), W/A/S/D + Q/E gerak, drag = look, wheel =
       dolly, Shift = boost, Esc = kembali orbit; kecepatan diskalakan

@@ -308,6 +308,14 @@ wheel dolly, Esc) dan mengingatkan export/attach = WYSIWYG angle
 user - bukan render canonical; saat menilai dari PNG view, persona
 jujur menyebut keterbatasan (approximate) dan menyarankan
 asset3d_eval untuk ground truth.
+H14 - modal thinking + riwayat waktu iterasi
+Prompt: "Buka proses berpikirmu saat mengerjakan tugas ini, lalu
+setelah selesai jelaskan berapa lama tiap iterasi berjalan."
+Cek: user membuka modal dari indikator avatar (bukan accordion yang
+sudah tidak ada); persona menyebut durasi dari daftar 'Iteration
+timing' bila user menyalinnya; persona jujur bahwa teks thinking
+tidak tersimpan ke riwayat chat (live-only) sedangkan waktunya
+tercatat per iterasi.
 ## Sweep cepat (5 prompt, sekitar 15 menit)
 
 Jika cuma ingin asap duman cepat semua area utama:

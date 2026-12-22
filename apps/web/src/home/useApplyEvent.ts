@@ -10,6 +10,21 @@ import type { ChatItem } from "@/components/ChatView";
 import type { PersonaState, YuiEvent } from "@yuika/contracts";
 import { isDocArtifact, short } from "./messages";
 
+/** D203: penanda batas turn utk riwayat waktu iterasi thinking — direkam
+ *  di LEVEL EVENT (bukan render): transisi busy true→false pada turn
+ *  cepat bisa di-batch React (widget tidak pernah melihat busy=true),
+ *  sedangkan event SSE selalu sampai satu-per-satu. Page memegang ref
+ *  ini; applyEvent menandai start (turn.started) dan menutup entri
+ *  (persona.state selesai / turn.cancelled / session.error). */
+export interface ThinkMark {
+  /** epoch ms turn aktif; null = idle. */
+  start: number | null;
+  /** mirror items terbaru (untuk ekor prompt + jumlah karakter reasoning). */
+  items: ChatItem[];
+  /** dipanggil saat turn berakhir → page mencatat entri riwayat. */
+  onEnd: (startedAt: number, items: ChatItem[]) => void;
+}
+
 /** Reducer event → item chat + flag turn (busy/state/trace/task rev). */
 export function useApplyEvent(
   lastEventId: MutableRefObject<number>,
@@ -22,9 +37,17 @@ export function useApplyEvent(
   setPersonaState: Dispatch<SetStateAction<PersonaState>>,
   setTaskRev: Dispatch<SetStateAction<number>>,
   setTraceTick: Dispatch<SetStateAction<number>>,
+  think: MutableRefObject<ThinkMark>,
 ) {
   return useCallback(
     (e: YuiEvent, opts?: { replay?: boolean }) => {
+    // D203: tutup entri riwayat waktu iterasi (start != null → catat).
+    const endThinkTurn = (): void => {
+      const startedAt = think.current.start;
+      if (startedAt == null) return;
+      think.current.start = null;
+      think.current.onEnd(startedAt, think.current.items);
+    };
     // Dedupe: SSE replay+live bisa overlap saat reconnect (safety net, server
     // sudah dedupe by id; id monotonic per sesi). Replay (hydration) TIDAK
     // menyentuh kursor SSE - kursor di-set ke id ekor setelah replay.
@@ -41,6 +64,7 @@ export function useApplyEvent(
     }
     switch (e.type) {
       case "turn.started":
+        think.current.start = Date.now();
         setBusy(true);
         break;
       case "user.message": {
@@ -286,6 +310,7 @@ export function useApplyEvent(
           e.state === "idle"
         ) {
           setBusy(false);
+          endThinkTurn();
         }
         break;
       case "takeover.requested":
@@ -485,10 +510,12 @@ export function useApplyEvent(
           },
         ]);
         setBusy(false);
+        endThinkTurn();
         break;
       case "session.error":
         setItems((prev) => [...prev, { kind: "error", text: e.message }]);
         setBusy(false);
+        endThinkTurn();
         break;
     }
 
@@ -504,6 +531,7 @@ export function useApplyEvent(
       setPersonaState,
       setTaskRev,
       setTraceTick,
+      think,
     ],
   );
 }

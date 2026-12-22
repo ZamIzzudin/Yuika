@@ -2031,3 +2031,15 @@ supaya viewer.ts tetap di bawah 800 baris. Kecepatan proporsional
 ukuran model. Klik-seleksi dan marquee tetap hidup di mode drone.
 Export view to PNG tetap WYSIWYG dari angle manapun (termasuk
 drone). e2e sculpt-drone 1/1 baru.
+
+### Batch D203 - thinking: indikator + modal + riwayat waktu (2026-12-23)
+
+Accordion thinking di percakapan dan pill biru dekat composer
+dihapus total; thinking kini hanya: indikator avatar + tiga titik
+hijau (button 44x44, tooltip, focus ring) yang membuka modal
+(teks live + judul + timer + tutup; auto-scroll pintar; tetap
+terbuka setelah agent selesai; fokus balik ke indikator). Modal
+juga menampilkan riwayat waktu per iterasi (jam mulai, durasi,
+ekor prompt, jumlah karakter reasoning) — direkam di level event
+(useApplyEvent/ThinkMark) supaya tahan batching React. e2e
+chat-thinking 1/1 baru (mock provider kini mendukung delayMs).

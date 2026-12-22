@@ -106,7 +106,10 @@ const server = http.createServer((req, res) => {
       }
       // konsumsi script FIFO; tanpa script → fallback netral
       const script = queue.shift() ?? { text: "ok" };
-      answer(res, script);
+      // D203: delayMs opsional — tahan SSE sebelum streaming dimulai
+      // (jendela busy utk test indikator/modal thinking).
+      if (script?.delayMs) setTimeout(() => answer(res, script), script.delayMs);
+      else answer(res, script);
     });
     return;
   }

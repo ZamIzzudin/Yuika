@@ -29,6 +29,7 @@ import { TeamSetupView } from "@/components/TeamSetupView";
 import {
   ChatView,
   type ChatItem,
+  type ThinkTurnHistory,
   type WorkflowChatCtx,
 } from "@/components/ChatView";
 import { ProjectPanel } from "@/components/ProjectPanel";
@@ -56,7 +57,7 @@ import type {
   YuiEvent,
 } from "@yuika/contracts";
 import { SUGGESTIONS } from "@/home/messages";
-import { useApplyEvent } from "@/home/useApplyEvent";
+import { useApplyEvent, type ThinkMark } from "@/home/useApplyEvent";
 import { useChatHistory } from "@/home/useChatHistory";
 
 
@@ -99,6 +100,39 @@ export default function Home() {
   const [items, setItems] = useState<ChatItem[]>([]);
   const [personaState, setPersonaState] = useState<PersonaState>("idle");
   const [busy, setBusy] = useState(false);
+  // D203: riwayat waktu per iterasi thinking (historical timing) — batas
+  // turn direkam di LEVEL EVENT (useApplyEvent/ThinkMark; transisi busy
+  // true→false turn cepat bisa di-batch React). Entri: durasi + jam mulai
+  // + ekor prompt user + jumlah karakter reasoning; maks 20 terakhir.
+  const [thinkHistory, setThinkHistory] = useState<ThinkTurnHistory[]>([]);
+  const thinkHistId = useRef(0);
+  const thinkMark = useRef<ThinkMark>({
+    start: null,
+    items: [],
+    onEnd: () => {},
+  });
+  // mirror items per render (ref dibaca applyEvent saat event tiba —
+  // state items pada closure state-setter bisa tertinggal satu batch).
+  thinkMark.current.items = items;
+  thinkMark.current.onEnd = (startedAt, its) => {
+    let tail = "";
+    let reasoningChars = 0;
+    for (const it of its) {
+      if (it.kind === "msg" && it.role === "user" && it.text) tail = it.text;
+      if (it.kind === "reasoning") reasoningChars += it.text?.length ?? 0;
+    }
+    thinkHistId.current += 1;
+    setThinkHistory((h) => [
+      ...h.slice(-19),
+      {
+        id: thinkHistId.current,
+        startedAt,
+        durationMs: Date.now() - startedAt,
+        promptTail: tail.slice(-48),
+        reasoningChars,
+      },
+    ]);
+  };
   const lastEventId = useRef(0);
   // D123 (fix): windowed hydration + "load earlier".
   // oldestSeq = seq pesan tertua yang sudah dimuat (cursor prepend);
@@ -254,6 +288,7 @@ export default function Home() {
     setPersonaState,
     setTaskRev,
     setTraceTick,
+    thinkMark,
   );
 
   // D123 (fix): hydration awal + windowed "load earlier" (home/useChatHistory).
@@ -1242,6 +1277,7 @@ export default function Home() {
                           personaState={personaState}
                           personaId={active.id}
                           personaName={active.name}
+                          thinkHistory={thinkHistory}
                           workflow={wfCtx}
                           projectId={activeProject?.id}
                           onOpenScreen={(pid) => {
@@ -1332,6 +1368,7 @@ export default function Home() {
                           personaState={personaState}
                           personaId={active.id}
                           personaName={active.name}
+                          thinkHistory={thinkHistory}
                           workflow={wfCtx}
                           projectId={activeProject?.id}
                           onOpenScreen={(pid) => {

@@ -29,7 +29,7 @@ import { toastErr } from "./ui/toast";
 import { Markdown } from "./Markdown";
 import { ChatBubbles } from "./chat/ChatBubbles";
 import { ComposerAttachChips } from "./chat/ComposerAttachChips";
-import { ThinkingLive } from "./chat/ThinkingLive";
+import { ThinkingWidget, type ThinkTurnHistory } from "./chat/ThinkingLive";
 import { Button, StateChip, STATE_LABEL } from "./ui";
 import { WorkflowRunBar } from "./WorkflowRunBar";
 import type { RunDetail, RunSummary } from "./useWorkflowRun";
@@ -77,8 +77,7 @@ export interface ChatItem {
   role?: "user" | "assistant";
   text?: string;
   streaming?: boolean;
-  // reasoning (fix dev-10: pikiran model streaming, kolaps-able)
-  reasoningOpen?: boolean;
+  // reasoning (D203: pikiran streaming — hanya tampil di modal thinking)
   // activity (tool)
   name?: string;
   callId?: string;
@@ -132,6 +131,8 @@ export interface ChatItem {
 }
 
 export { STATE_LABEL };
+// D203: re-export tipe riwayat waktu thinking (page mengimpor dari sini).
+export type { ThinkTurnHistory };
 
 export function ChatView({
   items,
@@ -143,6 +144,7 @@ export function ChatView({
   onApprove,
   onOpenDelegation,
   busy,
+  thinkHistory,
   emptySlot,
   approvalMode,
   onToggleApprovalMode,
@@ -192,6 +194,9 @@ export function ChatView({
    *  saat tab lain aktif). true → auto-scroll ke chat terbaru. */
   tabActive?: boolean;
   busy: boolean;
+  /** D203: riwayat waktu per iterasi thinking — direkam page (level
+   *  event, tahan batching React); ditampilkan di modal thinking. */
+  thinkHistory?: ThinkTurnHistory[];
   /** D123: masih ada riwayat LEBIH TUA di server (windowed hydration).
    *  ChatView memanggil onLoadEarlier saat window lokal habis & user di atas. */
   hasEarlier?: boolean;
@@ -323,7 +328,8 @@ export function ChatView({
   const scrollRef = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
 
-  // D201: tail live untuk pill/modal thinking (ThinkingLive).
+  // D203: tail live untuk modal thinking (ThinkingLive) — dipicu
+  // indikator avatar + tiga titik di area pesan, bukan pill composer.
   const liveReasoning = [...items].reverse().find(
     (it) => it.kind === "reasoning" && it.streaming,
   );
@@ -542,21 +548,19 @@ export function ChatView({
             onOpenDelegation={onOpenDelegation}
           />
 
-          {showTyping ? (
-            <div className="grid grid-cols-[36px_minmax(0,1fr)] items-center gap-x-3">
-              <span className="col-start-1">
-                <PersonaFace personaId={personaId} size={28} />
-              </span>
-              <span
-                className="flex gap-[3px] px-3"
-                aria-label={`${personaName} sedang ${STATE_LABEL[personaState]}`}
-              >
-                <i className="typing-dot" />
-                <i className="typing-dot [animation-delay:140ms]" />
-                <i className="typing-dot [animation-delay:280ms]" />
-              </span>
-            </div>
-          ) : null}
+          {/* D203: thinking = indikator (avatar + tiga titik) + modal saja;
+              accordion reasoning dan pill composer dihapus total — widget
+              komposit ini memegang state open + fokus + riwayat waktu. */}
+          <ThinkingWidget
+            show={showTyping || busy}
+            busy={busy}
+            personaId={personaId}
+            personaName={personaName}
+            stateLabel={STATE_LABEL[personaState] ?? personaState}
+            liveReasoning={liveReasoning}
+            liveTool={liveTool}
+            history={thinkHistory ?? []}
+          />
         </div>
         </div>
         {!atBottom && (
@@ -637,13 +641,9 @@ export function ChatView({
               onAction={workflow.onAction}
             />
           )}
-          <ThinkingLive
-            busy={busy}
-            personaId={personaId}
-            personaName={personaName}
-            liveReasoning={liveReasoning}
-            liveTool={liveTool}
-          />
+          {/* D203: modal thinking kini dirender ThinkingWidget di area
+              pesan (fixed overlay) — tidak ada lagi elemen thinking di
+              sini; composer langsung dilanjutkan chips lampiran. */}
           <ComposerAttachChips
             designRefs={designRefs}
             onRemoveDesignRef={onRemoveDesignRef}

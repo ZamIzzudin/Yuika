@@ -4394,3 +4394,64 @@ Ritual: e2e BARU sculpt-drone 1/1 (fly W ubah view, drag look ubah
    hilang) + regresi 11/11 (sculpt/pose/inspect/smoke/chat-slash);
    web unit 58; typecheck 7/7; biome exit 0; boundary exit 0
    (viewer 754 < 800); web build hijau.
+## D203 - Thinking: indikator + modal + riwayat waktu (hapus accordion/pill)
+
+Permintaan user: tampilan thinking di halaman Chat disederhanakan.
+Sebelumnya muncul di TIGA tempat: (1) accordion 'Thinking... (x
+chars)' buka-tutup di percakapan; (2) indikator avatar + tiga titik
+hijau; (3) bar biru 'Thinking' (timer + preview + chevron) di atas
+input. Yang diinginkan: HAPUS accordion (header, jumlah karakter,
+chevron, garis kiri, kotak scroll, state expand/collapse) dan HAPUS
+pill biru; sisakan HANYA indikator avatar + tiga titik; klik = modal.
+
+Desain:
+1. ChatBubbles.tsx: cabang it.kind === 'reasoning' render null
+   (item tetap mengalir; logika streaming tidak diubah) + buang
+   import Brain (phosphor) & Chevron (FillCards) yang tak terpakai;
+   field ChatItem.reasoningOpen (sisa state accordion, tak terpakai
+   di mana pun) dihapus.
+2. ThinkingLive.tsx dirombak jadi ThinkingWidget komposit: indikator
+   <button> (min 44x44 px  - root font 14px, min-h-11 hanya 38.5px;
+   pakai min-h-[44px]) + avatar PersonaFace 28 + tiga typing-dot +
+   tooltip/aria 'Show thinking progress' + focus ring + hover; klik/
+   Enter/Space buka modal (button native); Escape/X tutup + fokus
+   kembali ke indikator; hanya tampil selama agent bekerja
+   (showTyping || busy). Pill (w-full + timer + preview + CaretUp)
+   dihapus - tidak ada ruang kosong sisa.
+3. Modal: terbuka HANYA dari klik indikator (tidak otomatis); judul
+   '<Nama> thinking' + chip timer + dot live saat busy + X; body =
+   chip tool berjalan + pre reasoning (teks SEBELUM modal dibuka tetap
+   tampil); agent selesai saat modal terbuka → modal TETAP terbuka
+   sampai ditutup (state open internal, bukan gate busy).
+4. Auto-scroll pintar: ikuti ekor stream hanya saat user di dasar
+   (jarak < 24px); scroll ke atas → follow berhenti; kembali ke bawah
+   → lanjut (onScroll body menghitung, stickRef).
+5. Riwayat waktu per iterasi (historical timing  - 'catatan waktu agar
+   prompt/iterasi bisa di-track'): entri {startedAt, durationMs,
+   promptTail(ekor pesan user), reasoningChars} maks 20; ditampilkan
+   sebagai daftar 'Iteration timing (latest first)' di bawah body
+   modal (jam mulai + durasi + ekor prompt + jumlah karakter).
+
+Trap D203: (fl) REKAM BATAS TURN WAJIB DI LEVEL EVENT, BUKAN prop
+   busy  - transisi busy true→false pada turn cepat (mock instan) di-
+   batch React → efek widget tidak pernah melihat busy=true (riwayat
+   kosong); fix: ThinkMark ref di useApplyEvent (turn.started menandai
+   start; persona.state done/celebrating/error/idle + turn.cancelled +
+   session.error menutup entri) + page memegang state thinkHistory +
+   mirror items via ref; (fm) 'details' untuk assert 'tidak ada
+   accordion' harus di-scope testid chat-scroll (ada 2 details lain
+   di panel project); (fn) indikator w-fit (grid minmax(1fr) melebar
+   966px seperti pill lama  - klik tak sengaja); (fo) min-h-11 =
+   38.5px karena root font 14px  - min 44px WAJIB min-h-[44px]; (fp)
+   e2e mock delayMs baru (script provider menahan SSE 8s supaya
+   jendela busy bisa diuji); (fq) page punya DUA ChatView (ternary
+   items.length 0 vs ada isi = remount saat pesan pertama; desktop
+   vs mobile)  - prop thinkHistory wajib keduanya.
+
+Ritual: e2e BARU chat-thinking 1/1 (indikator 44x44 <300px lebar;
+   modal tidak auto-buka; teks reasoning pra-buka tetap tampil;
+   Escape→fokus balik indikator; Enter buka lagi; modal tetap terbuka
+   setelah agent selesai; 2 entri riwayat; X tutup; indikator hilang
+   saat idle) + regresi 8/8 (chat-slash/smoke/vision/files); web unit
+   58; typecheck 7/7; lint turbo 0; boundary 0 (ChatView 791,
+   ThinkingLive 269); web build hijau.

@@ -11,7 +11,6 @@ import { toastErr } from "../ui/toast";
 import { parseDesignAttachment } from "@/lib/designRef";
 import { parseSculptAttachment } from "@/lib/sculpt/ref";
 import {
-  Brain,
   CaretDown,
   ChatTeardropText,
   Cube,
@@ -32,7 +31,7 @@ import { PersonaFace } from "../PersonaPicker";
 import { Markdown } from "../Markdown";
 import { Button, StateChip } from "../ui";
 import type { ChatItem } from "../ChatView";
-import { Chevron, LoginFillCard, VaultFillCard } from "./FillCards";
+import { LoginFillCard, VaultFillCard } from "./FillCards";
 import { useDelegationControls } from "./delegation";
 
 /** Semua bubble pesan (ChatView memfilter item activity keluar). */
@@ -333,32 +332,13 @@ export function ChatBubbles({
               );
             }
             if (it.kind === "reasoning") {
-              // Fix dev-10: pikiran model streaming (reasoning_content GLM),
-              // panggilan 2–9 menit kini "hidup". D201: TERTUTUP default
-              // (accordion tumbuh terus mencuri scroll user) — feed live
-              // pindah ke modal via pill mascot dekat composer; tampilkan
-              // ekor (pikiran terbaru) supaya DOM ringan walau panjang.
-              const full = it.text ?? "";
-              const shown =
-                full.length > 2000 ? `… ${full.slice(-2000)}` : full;
-              return (
-                <details
-                  key={`r${i}`}
-                  className="my-0.5 border-l-2 border-line-strong pl-2 text-caption text-muted [&[open]_summary_svg]:rotate-180"
-                >
-                  <summary className="flex cursor-pointer list-none items-center gap-1 text-secondary select-none [&::-webkit-details-marker]:hidden">
-                    <Chevron size={10} />
-                    <Brain size={12} aria-hidden />
-                    Thinking{it.streaming ? "…" : ""}{" "}
-                    <span className="text-muted">
-                      ({full.length.toLocaleString("en-GB")} chars)
-                    </span>
-                  </summary>
-                  <pre className="mt-1 max-h-[300px] overflow-auto font-mono text-xs break-words whitespace-pre-wrap">
-                    {shown}
-                  </pre>
-                </details>
-              );
+              // D203: accordion thinking DIHAPUS TOTAL (header, jumlah
+              // karakter, chevron, garis kiri, kotak teks ber-scroll,
+              // state expand/collapse — semua). Item reasoning tetap
+              // mengalir dari stream (logika streaming tidak berubah);
+              // tempat menampilkan thinking kini HANYA modal via
+              // indikator avatar + tiga titik di area pesan.
+              return null;
             }
             if (it.kind === "approval") {
               return (
