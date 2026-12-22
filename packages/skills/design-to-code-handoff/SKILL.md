@@ -7,7 +7,8 @@ license: MIT
 platforms: [linux, macos, windows]
 metadata:
   yui:
-    tags: [design, handoff, canvas]
+    tags: [design, handoff, canvas, spec, implementasi, design-to-code]
+    when_to_use: "turning a finished design into implementation specs for engineering"
     category: design
     personas: [yui-designer, yui-coder]
     status: ready

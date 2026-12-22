@@ -6,6 +6,7 @@
 // Invariant backward-compat: scene TANPA baris light → nilai default
 // studio D173 dipertahankan persis (byte PNG identik).
 import { parseHexColor, type LightDef, type LightSlot, type RgbLinear } from "./model.js";
+import { dcos, dsin } from "./dmath.js";
 
 /** Arah ter-resolusi (bentuk {x,y,z} — structural match dengan V3 render). */
 export interface Dir3 {
@@ -36,7 +37,7 @@ export interface ResolvedLights {
 function dirFromAzEl(azDeg: number, elDeg: number): Dir3 {
   const az = (azDeg * Math.PI) / 180;
   const el = (elDeg * Math.PI) / 180;
-  return { x: Math.cos(el) * Math.sin(az), y: Math.sin(el), z: Math.cos(el) * Math.cos(az) };
+  return { x: dcos(el) * dsin(az), y: dsin(el), z: dcos(el) * dcos(az) };
 }
 
 function norm(v: Dir3): Dir3 {
@@ -73,6 +74,10 @@ export function resolveLights(defs: LightDef[], camAz: number, camEl: number): R
   for (const d of defs) bySlot.set(d.slot, d);
   const dir = (slot: LightSlot, dAz: number, dEl: number): Dir3 => {
     const d = bySlot.get(slot);
+    // D206: space=world → az/el DIKUNCI di world space (jendela/matahari
+    // tidak ikut kamera; parse menjamin az+el eksplisit). Default tetap
+    // kamera-relatif (D182, back-compat byte).
+    if (d?.space === "world") return norm(dirFromAzEl(d.az ?? 0, d.el ?? 0));
     return norm(dirFromAzEl(d?.az ?? camAz + dAz, d?.el ?? camEl + dEl));
   };
   const key = bySlot.get("key");

@@ -7,7 +7,8 @@ metadata:
     category: design
     status: ready
     personas: [yui-designer]
-    tags: [design, writing, content]
+    tags: [design, writing, content, layout, hierarchy, hierarki, konten]
+    when_to_use: "content-first design: hierarchy, layout, density, reading flow"
 ---
 
 # Design Content: real words, not filler

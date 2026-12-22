@@ -6,7 +6,8 @@ metadata:
     category: software-development
     status: ready
     personas: [yui-coder]
-    tags: [ai, engineering]
+    tags: [ai, engineering, llm, prompt, model, token]
+    when_to_use: "engineering LLM features: prompts, tool calls, evals, caching, token budgets"
 ---
 
 # AI Product Development

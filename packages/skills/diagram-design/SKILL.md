@@ -6,7 +6,8 @@ metadata:
     category: data
     status: ready
     personas: [yui-analyst]
-    tags: [data, diagrams]
+    tags: [data, diagrams, node, edge, alur, edge-layout]
+    when_to_use: "diagram theory: node-edge layout, visual encoding, readability"
 ---
 
 # Diagram Design

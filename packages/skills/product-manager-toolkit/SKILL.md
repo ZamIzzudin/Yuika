@@ -6,7 +6,8 @@ metadata:
     category: planning
     status: ready
     personas: [yui-planner]
-    tags: [product, planning]
+    tags: [product, planning, prioritas, roadmap, prioritas-produk, stakeholder]
+    when_to_use: "core PM workflows: prioritization, roadmap, stakeholder communication"
 ---
 
 # Product Manager Toolkit

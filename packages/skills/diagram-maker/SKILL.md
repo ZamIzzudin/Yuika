@@ -9,7 +9,8 @@ metadata:
     category: data
     status: ready
     personas: [yui-analyst, yui-coder, yui-conductor, yui-designer, yui-operator, yui-planner, yui-scholar, yui-scribe, yui-sherlock]
-    tags: [diagram, visual, report, chart]
+    tags: [diagram, visual, report, chart, flowchart, grafik, skema, org-chart, diagram-alur]
+    when_to_use: "drawing any diagram, flowchart, org chart, sequence diagram, or graph via the diagram engine"
 ---
 
 # Diagram Maker (yui-diagram v2)

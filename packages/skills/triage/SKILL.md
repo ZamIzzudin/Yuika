@@ -6,7 +6,8 @@ metadata:
     category: planning
     status: ready
     personas: [yui-planner]
-    tags: [product, process]
+    tags: [product, process, triase, issue, backlog, triage]
+    when_to_use: "moving issues or PRs through triage states on the tracker"
 ---
 
 # Triage

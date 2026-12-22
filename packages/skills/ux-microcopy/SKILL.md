@@ -7,7 +7,8 @@ metadata:
     category: design
     status: ready
     personas: [yui-designer]
-    tags: [design, writing, ux]
+    tags: [design, writing, ux, microcopy, tombol, error-message, teks-ui, empty-state, tooltip]
+    when_to_use: "small UI texts: button labels, error messages, empty states, tooltips"
 ---
 
 # UX Microcopy

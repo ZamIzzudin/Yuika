@@ -7,7 +7,8 @@ license: MIT
 platforms: [linux, macos, windows]
 metadata:
   yui:
-    tags: [data, analysis, statistics, reproducibility]
+    tags: [data, analysis, statistics, reproducibility, analisis, tabel, statistik, outlier, spreadsheet-analysis]
+    when_to_use: "analyzing tabular data: cleanup, statistics, outliers, trends"
     category: data
     personas: [yui-analyst]
 ---

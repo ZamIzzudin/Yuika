@@ -194,6 +194,26 @@ describe("asset3d_render (D173)", () => {
     expect(glb2.equals(glb1)).toBe(true);
   });
 
+  it("D206: clay + views multi-sudut dalam satu perintah", async () => {
+    await registry.dispatch("asset3d_eval", { path: "assets/bot.sculpt", source: BOT }, ctx());
+    const r = await registry.dispatch(
+      "asset3d_render",
+      { path: "assets/bot.sculpt", clay: true, views: "front,top" },
+      ctx(),
+    );
+    expect(r.isError).toBeFalsy();
+    const res = r.result as Record<string, unknown>;
+    expect(res["clay"]).toBe(true);
+    const views = res["views"] as { view: string; png: string }[];
+    expect(views.length).toBe(2);
+    expect(views[0]!["view"]).toBe("front");
+    expect(views[1]!["view"]).toBe("top");
+    expect(views[0]!["png"]).toContain("bot-front.png");
+    expect(views[1]!["png"]).toContain("bot-top.png");
+    expect(fs.existsSync(path.join(ws, "assets", "bot-front.png"))).toBe(true);
+    expect(fs.existsSync(path.join(ws, "assets", "bot-top.png"))).toBe(true);
+  });
+
   it("tolak az di luar jangkauan (zod guard)", async () => {
     await registry.dispatch("asset3d_eval", { path: "assets/bot.sculpt", source: BOT }, ctx());
     const r = await registry.dispatch("asset3d_render", { path: "assets/bot.sculpt", az: 999 }, ctx());

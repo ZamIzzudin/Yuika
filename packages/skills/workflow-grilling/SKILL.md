@@ -6,7 +6,8 @@ metadata:
     category: planning
     status: ready
     personas: [yui-planner]
-    tags: [workflow, discovery]
+    tags: [workflow, discovery, grilling, pertanyaan, kritik-workflow, workshop]
+    when_to_use: "interrogating a workflow design with hard questions before building it"
 ---
 
 # Workflow Grilling (find and specify loops)

@@ -130,16 +130,19 @@ export function writeGlb(
     });
     // material (PBR factors)
     const mat = part.mat;
+    // D206: part shadowonly → GLB alpha 0 (transparan total di viewer,
+    // tapi mesh tetap ada sebagai data penentu bayangan kernel).
+    const outAlpha = mat.shadowOnly ? 0 : mat.alpha;
     const material: Record<string, unknown> = {
       name: mat.name ?? part.name,
       pbrMetallicRoughness: {
-        baseColorFactor: [mat.color[0], mat.color[1], mat.color[2], mat.alpha],
+        baseColorFactor: [mat.color[0], mat.color[1], mat.color[2], outAlpha],
         metallicFactor: mat.metal,
         roughnessFactor: mat.rough,
       },
       emissiveFactor: [mat.emissive[0], mat.emissive[1], mat.emissive[2]],
     };
-    if (mat.alpha < 1) material.alphaMode = "BLEND";
+    if (outAlpha < 1) material.alphaMode = "BLEND";
     (json.materials as unknown[]).push(material);
     // node
     const nodeIndex = (json.nodes as unknown[]).length;

@@ -9,7 +9,8 @@ metadata:
     category: design
     status: ready
     personas: [yui-angelo]
-    tags: [3d, sculpt, dsl, planning, construction]
+    tags: [3d, sculpt, dsl, planning, construction, build-plan, susunan, urutan, rencana-bangun]
+    when_to_use: "writing a 3D build plan: part order, primitives, pivots, parents, budget before composing the source"
 ---
 
 # 3D Geometry Planning

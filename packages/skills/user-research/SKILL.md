@@ -6,7 +6,8 @@ metadata:
     category: research
     status: ready
     personas: [yui-scholar]
-    tags: [research, ux]
+    tags: [research, ux, wawancara, interview, survei, survey, usability, riset-pengguna]
+    when_to_use: "interviews, surveys, and usability tests with users"
 ---
 
 # User Research

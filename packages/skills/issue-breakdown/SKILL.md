@@ -6,7 +6,8 @@ metadata:
     category: planning
     status: ready
     personas: [yui-planner]
-    tags: [product, planning, tasks]
+    tags: [product, planning, tasks, breakdown, pecah, epic, issue, subtugas]
+    when_to_use: "breaking a big task or epic into small actionable issues"
 ---
 
 # Issue Breakdown (plan to grabbable tasks)

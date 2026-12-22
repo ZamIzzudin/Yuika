@@ -6,7 +6,8 @@ metadata:
     category: data
     status: ready
     personas: [yui-analyst]
-    tags: [data, visualization]
+    tags: [data, visualization, chart, grafik, visualisasi, plot]
+    when_to_use: "choosing chart types and visual encoding for data"
 ---
 
 # Data Visualization

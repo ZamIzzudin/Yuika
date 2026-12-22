@@ -6,7 +6,8 @@ metadata:
     category: planning
     status: ready
     personas: [yui-planner]
-    tags: [planning, discovery]
+    tags: [planning, discovery, wayfinder, tahapan, milestone-plan]
+    when_to_use: "the Wayfinder milestone planning method for shipping projects"
 ---
 
 # Wayfinder Planning (unknown territory, one ticket at a time)

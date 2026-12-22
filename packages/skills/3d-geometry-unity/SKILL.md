@@ -9,7 +9,8 @@ metadata:
     category: design
     status: ready
     personas: [yui-angelo]
-    tags: [3d, topology, planning, anatomy, mesh-grouping]
+    tags: [3d, topology, planning, anatomy, mesh-grouping, merge, union, separate, gabung, pisah, mesh]
+    when_to_use: "deciding when to merge parts into one mesh vs keep them separate before building"
 ---
 
 # 3D Geometry Unity

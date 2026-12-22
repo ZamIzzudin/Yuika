@@ -6,7 +6,8 @@ metadata:
     category: documents
     status: ready
     personas: [yui-scribe]
-    tags: [writing, marketing]
+    tags: [writing, marketing, copy, copywriting, landing, iklan, tagline]
+    when_to_use: "marketing or landing page copy that converts, taglines, ad text"
 ---
 
 # Copywriting

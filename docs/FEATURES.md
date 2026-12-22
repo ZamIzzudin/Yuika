@@ -33,7 +33,7 @@
 ```
 F1 [##########] 100%  F2 [##########] 100%  F3 [##########] 100%
 F4 [##########] 100%  F5 [######····] 60%  F6 [#######···] 70%
-F7 [##########] 94%
+F7 [##########] 96%
 ```
 
 Urutan eksekusi yang disarankan: **F1 → F2 → F4 → F5** (F3 selesai D86).
@@ -290,6 +290,12 @@ dinilai buta, readiness terlihat di roster; QA persona menonton layar.
 Basis hitung: 6.5/9 milestone (D77 blind test infrastruktur +0.5; gerbang numeriknya menunggu penguji manusia).
 
 Selesai (6):
+- [x] **D207 (pasca-close, engine-level semua persona)**: skill
+      discipline ENFORCED - matcher deterministik (nama+tag+when-
+      to-use, bilingual EN+ID) meng-inject [skill hint] mengikat
+      per turn (WAJIB skill_view sebelum jawab); rule core prompt
+      mandatory; index prompt memuat "Use when:"; 65 skill bundled
+      kaya when_to_use + tag trigger; test matcher index nyata.
 - [x] Dungeon v0 penuh: misi mission.yaml, runner sandbox, skill
       inventory lifecycle draft→tested→ready, eval buta (sesi hakim),
       arena UI custom + bahan ajar file (P1-DUN-1..4).
@@ -444,7 +450,7 @@ Sisa (roadmap, prioritas rendah sampai ada permintaan):
       skill).
 
 
-## F7 · Sculpt Studio (3D assets) — 94%
+## F7 · Sculpt Studio (3D assets) — 96%
 
 Aset 3D stylized statis untuk project web/game/video, ditulis
 persona lewat DSL dan dihasilkan in-process (deterministik,
@@ -499,6 +505,17 @@ Sisa (tangga lengkap di PLAN-DIAGRAM-3D):
       D203: accordion + pill dihapus; kini hanya indikator avatar
       (44x44 button) + modal (auto-scroll pintar, tetap terbuka
       setelah selesai, fokus balik) + riwayat waktu per iterasi.
+- [x] **D206**: render kernel v2 (ulasan expert) - determinisme
+      lintas mesin (dmath: Math.sin/cos/pow/hypot diganti operasi
+      dasar iterasi tetap), normal crease-angle 40 derajat + weld,
+      shadow map key-light PCF, SSAO ambient, SSAA 2x opsional,
+      soft-clip linier (bukan ACES), near-clip Sutherland-Hodgman,
+      debug backface magenta; ruangan: light space=world + part
+      shadowonly; agent: asset3d_render clay + views multi-sudut
+      satu perintah; facts renderVersion + placement heuristik;
+      skill baru 3d-universal-forms (panduan universal 3 lapis)
+      bundled Angelo; RENDER-KERNEL.md status D206; 11 test
+      adegan tetap (render2.test).
 - [x] **D205**: fitur attach-view-to-chat dihapus end-to-end
       (part-attach D180 tetap; export PNG D204 tetap); preview viewer
       anti-silau (environmentIntensity 0.25 + ACES tone mapping -

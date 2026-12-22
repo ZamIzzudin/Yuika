@@ -4575,3 +4575,140 @@ Ritual: web unit 58; e2e 12/12 (sculpt/inspect/pose/drone/smoke/
    chat-slash); typecheck 7/7; biome web+sculpt 0 (2 fix unsafe);
    boundary 0 (viewer 791, SculptTab 720); web build hijau; sculpt
    kernel 84/84 tidak tersentuh.
+## D206 - Render kernel v2 (ulasan expert) + panduan universal agent 3D
+
+Permintaan user: baca dua dokumen lokal (panduan-konsep-agent: guide
+universal 3D agent 3 lapis; peningkatan-render-kernel: usulan tahapan
+dari review expert), lakukan enhancement sesuai dokumen, lalu push.
+
+KERNEL RENDER v2 (RENDER_VERSION=2; semua tahap dokumen masuk kecuali
+GGX yang ditunda - belum ada kebutuhan material nyata):
+1. dmath.ts BARU: dsin/dcos/dtan/datan/datan2/dasin/dcbrt/dpow5inv/
+   dPowInv2_4/dPow2_4/dPowInt - Math.sin/cos/pow/hypot adalah
+   implementation-approximated (beda antar mesin JS) diganti operasi
+   dasar + Newton/Taylor iterasi tetap. Bug istilah Taylor dcos
+   diperbaiki (error terburuk kini ~3e-7).
+2. model.ts: MatAttr.shadowOnly, LightDef.space camera|world,
+   RENDER_VERSION=2, RenderOpts.samples 1|2 + clay + debugBackfaces;
+   srgbToLinear kini dPow2_4.
+3. parse.ts: direktif light space=world (wajib az+el eksplisit);
+   atribut mat shadowonly (bareword + shadowonly=true).
+4. lights.ts: arah light world-space + dcoss/dsin (determinisme).
+5. raster.ts REWRITE penuh (multi-pass, tetap < 800 baris):
+   - pass 0 shadow map: ortho 256 dari KEY light (PCF 3x3,
+     normal-offset + bias 0.0022; part shadowOnly IKUT meneduhi).
+   - pass 1 G-buffer: eyeZ + gPart/gTri + barycentric gW0/gW1 +
+     near-clip Sutherland-Hodgman (kamera dalam ruangan aman) +
+     backface cull (tanpa flip normal) + buildShadingMesh: normal
+     crease-angle 40 derajat (cluster arah muka + weld posisi
+     5-desimal; kubus flat per sisi, bola tetap halus).
+   - debugBackfaces: muka ter-cull digambar magenta (1, 0.05, 1).
+   - pass 2 per-pixel Blinn-Phong: key x shadow; ambient x SSAO
+     8 sampel tetap (radius relatif scene, hanya ambient); clay =
+     abu 0.5 linier (nilai bentuk tanpa warna); soft-clip di atas
+     0.8 di ruang LINIER (bukan ACES - warna material tetap bisa
+     dinilai); encode sRGB deterministik; bg dikecualikan soft-clip.
+   - SSAA samples=2 opsional: rata-rata LINIER sebelum gamma.
+6. eval.ts ResolvedMat.shadowOnly; glb.ts alphaMode BLEND outAlpha 0;
+   facts.ts renderVersion + placement HEURISTIK bbox (melayang/
+   menembus/di luar induk - approx jujur, bukan analisis eksak);
+   sculpt-tools.ts asset3d_render + clay + views multi-sudut satu
+   perintah (front/back/left/right/top/iso -> PNG <stem>-<view>.png,
+   renderMs per sudut + total).
+7. render2.test.ts BARU (11 test, adegan uji TETAP dokumen seksi 7):
+   kubus crease flat; lantai+kotak bayangan kontak; AO dekat kontak;
+   ruangan light world-space + plafon shadowonly (arah identik
+   antar kamera; plafon menggelapkan scene); determinisme byte +
+   hash FNV tercetak; tanpa pure white (soft-clip); clay netral;
+   SSAA valid + timing; kamera dalam ruangan; debugBackfaces
+   magenta; PNG round-trip renderScene.
+
+PANDUAN UNIVERSAL (dokumen 1) -> skill BARU 3d-universal-forms:
+Lapis 1 prinsip (tabel analisis sebelum bangun, urutan kerja, cek
+jangan-detail-sebelum-siluet), Lapis 2 keluarga perilaku (rigid/
+flexible/soft/organic branching/creature/fluid/granular + tabel
+aturan bentuk + tanda gagal + contoh; material & cahaya), Lapis 3
+templat adapter tool (diuji contoh kecil), templat benda baru, uji
+keuniversalan (5-10 benda asing, grading, fix per keluarga bukan
+resep per benda). Bundled Angelo (urutan ke-3, setelah sculpt-studio).
+sculpt-studio SKILL.md: + disiplin panduan universal + fakta adapter
+.sculpt (box/cyl bottom-anchored, sphere y=r, sudut bulat = box+cyl+
+sphere union, gembung = scaled sphere, lipatan = cyl + sphere
+setengah tertanam) + status render v2 + dukungan agent D206.
+RENDER-KERNEL.md: seksi BARU "D206 implementation status" (tabel
+tahap 0-6 + GGX ditunda + dukungan ruangan + agent + validasi).
+
+Trap D206: (ga) Math.sin/cos/pow/hypot DILARANG langsung di kernel -
+   wajib dmath (Math.min/max/sqrt boleh); (gb) SSAA samples=2 = 4x
+   biaya piksel - default 1, browser export tetap 1; (gc) backface
+   dipilih CULL tanpa flip (normal geometri tetap dipakai pass 1,
+   flip bikin siluet salah); (gd) test adegan simetris (BOT) tidak
+   bisa membedakan crease - adegan uji wajib kubus flat vs bola;
+   (ge) shadow bias 0.0022 + normal-offset hasil eksperimen -
+   kurang = acne, lebih = bayangan lepas; (gf) placement heuristik:
+   .on() menyentuh = vy 0 TIDAK dihitung intersect (butuh vy > eps);
+   (gg) field SceneFacts baru WAJIB diisi literal viewer.ts
+   (resetView) - renderVersion: 0 + placement kosong, tsc menangkap.
+
+Ritual: kernel 95/95 (+11 render2); core 838; typecheck 7/7; biome
+3 paket exit 0; boundary 0; web build hijau; e2e sculpt+smoke+chat
+12/12 lalu penuh 50/50.
+
+## D207 - Skill discipline: hint deterministik + metadata 65 skill
+
+Permintaan user: pastikan tiap persona AT LEAST memakai salah satu
+skill relevan saat bekerja (bukan menebak dari ingatan sehingga
+iterasi panjang); perbaiki deskripsi + tag relevan + detail konteks
+kapan skill dibutuhkan.
+
+1. RULE KERAS di core prompt (prompt/builder.ts): "MANDATORY skills
+   discipline" - tugas domain non-trivial WAJIB scan index skill dan
+   memanggil skill_view pada kecocokan terbaik SEBELUM menyusun
+   jawaban; menjawab dari ingatan saat ada skill cocok = kegagalan
+   kualitas; catatan [skill hint] dalam turn = mengikat.
+2. skills/hint.ts BARU: matchSkillsForHint(userText, index) - token
+   nama skill skor 2, tag skor 1, kata kunci when_to_use skor 1; tag
+   generik (design/data/writing/dll) TIDAK cukup sendirian; lolos
+   bila skor >= 2 ATAU 1 hit spesifik; hasil maksimal 3 urut skor.
+   buildSkillHintMessage: pesan [skill hint] + perintah WAJIB
+   skill_view("<top>").
+3. loop.ts: opts.skillHint - pesan user-role non-persist (pola D178)
+   di-inject SEBELUM pesan user terakhir (tidak masuk store/riwayat).
+4. runtime.ts runTurnInternal: tanpa pemanggilan "/skill" eksplisit
+   -> hitung index skill persona (bundled skills.yaml UNION binding
+   Dungeon UNION skill global) -> matcher -> hint ke loop.
+5. skills/loader.ts: SkillIndexEntry + tags + whenToUse (frontmatter
+   metadata.yui.when_to_use BARU); re-export matcher dari hint.ts.
+6. prompt/builder.ts: index per skill kini membawa baris "Use when:"
+   (konteks pemakaian) - persona tahu KAPAN skill relevan.
+7. Pengayaan metadata 65 skill bundled: when_to_use (kalimat konteks
+   English, kata kunci domain) + tag trigger BILINGUAL EN+ID (maskot/
+   mascot, empuk/soft, kayu/wood, laporan/report, iklan/ad, kertas/
+   paper, dst) digabung dengan tags lama (tidak menimpa).
+   3d-universal-forms + tag Indonesia keluarga bentuk: kaku/lentur/
+   empuk/lembut/makhluk/cair/butiran.
+8. Test: skills-hint.test.ts (matcher sintetis 6: domain match,
+   sapaan tanpa hint, top-3 urut skor, hint message) +
+   skills-hint-real.test.ts (index repo NYATA + persona nyata:
+   "bikin robot maskot 3D" -> sculpt-studio; "bikin sofa empuk di
+   lantai kayu" -> 3d-universal-forms; scribe copy landing page ->
+   copywriting, dokumen word -> docx-documents; sapaan tanpa hint;
+   60+ skill punya whenToUse).
+
+Trap D207: (gn) findIndex("---") menangkap PEMBUKA frontmatter
+   (baris 0) -> blok metadata ter-prepend DI ATAS file (luar
+   frontmatter) - cari "---" PERTAMA setelah baris 1; (go) blok
+   palsu 5-baris WAJIB di-strip sebelum re-run penyisipan (deteksi:
+   baris-0 "metadata:" + baris-3 when_to_use); (gp) frontmatter
+   metadata: berisi key author: SEBELUM yui: (design-style-library)
+   -> regex metadata+yui gagal -> metadata KEDUA -> YAML "Map keys
+   must be unique" (tertangkap skills-category test); (gq) kata
+   Indonesia user ("empuk") tidak otomatis cocok tag EN - tag wajib
+   memuat padanan ID dua arah; (gr) anti banjir: tag generik skor 1
+   sendirian TIDAK lolos; (gs) node -e inline dengan backtick di
+   anchor di-MANGLE shell - pakai file .cjs, bukan heredoc/inline.
+
+Ritual: core 838 (+9: hint 6 + real 3); typecheck 7/7; biome 3 paket
+exit 0 (core 37 info pre-existing); boundary 0; kernel 95/95; web
+58/58; build hijau; e2e 50/50; 65 SKILL.md valid + pretrain-roster hijau.
+

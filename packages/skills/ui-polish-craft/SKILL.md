@@ -7,7 +7,8 @@ metadata:
     category: design
     status: ready
     personas: [yui-designer, yui-coder]
-    tags: [design, craft, frontend, polish]
+    tags: [design, craft, frontend, polish, spacing, microinteraction, animasi-ui]
+    when_to_use: "final UI polish pass: spacing, states, motion, microinteractions"
 ---
 
 # UI Polish and Craft

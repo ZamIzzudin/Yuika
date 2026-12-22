@@ -100,6 +100,8 @@ describe("skill usage tracking ()", () => {
 const skillOf = (name: string, body: string): Skill => ({
   name,
   description: "d",
+  tags: [],
+  whenToUse: null,
   frontmatter: { name, description: "d" },
   body,
   dir: "",

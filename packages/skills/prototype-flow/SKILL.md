@@ -7,7 +7,8 @@ metadata:
     category: design
     status: ready
     personas: [yui-coder]
-    tags: [frontend, prototype, workflow]
+    tags: [frontend, prototype, workflow, prototipe, interaktif, prototype-flow]
+    when_to_use: "interactive prototype flows, states, and transitions"
 ---
 
 # Prototype Flow

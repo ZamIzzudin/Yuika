@@ -7,7 +7,8 @@ license: MIT
 platforms: [linux, macos, windows]
 metadata:
   yui:
-    tags: [github, actions, ci, flutter, build, artifact]
+    tags: [github, actions, ci, flutter, build, artifact, github-actions, workflow, pipeline]
+    when_to_use: "writing or debugging GitHub Actions CI workflows and pipelines"
     category: software-development
     personas: [yui-coder]
 ---

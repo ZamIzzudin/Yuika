@@ -65,6 +65,8 @@ export interface ResolvedMat {
   emissive: [number, number, number];
   alpha: number;
   name?: string;
+  /** D206: hanya menghasilkan bayangan (pass warna dilewati). */
+  shadowOnly?: boolean;
 }
 
 export interface PartResult {
@@ -94,7 +96,7 @@ export interface PartResult {
 
 export interface EvalResult {
   title?: string;
-  render: Required<Omit<RenderOpts, "bg" | "lights" | "camera">> & { bg: string };
+  render: Required<Omit<RenderOpts, "bg" | "lights" | "camera" | "samples" | "clay" | "debugBackfaces">> & { bg: string };
   /** D182: baris light dari source (belum diresolusi — butuh az/el kamera). */
   lights: LightDef[];
   parts: PartResult[];
@@ -572,6 +574,7 @@ function resolveMat(mat: MatAttr | undefined, partName: string): ResolvedMat {
     emissive: [emis.r, emis.g, emis.b],
     alpha,
     name: mat?.name,
+    shadowOnly: mat?.shadowOnly === true,
   };
 }
 

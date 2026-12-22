@@ -10,7 +10,8 @@ metadata:
     category: design
     status: ready
     personas: [yui-angelo]
-    tags: [3d, sculpt, quality, validation, glb]
+    tags: [3d, sculpt, quality, validation, glb, checklist, quality-gate, kualitas, pemeriksaan, floating]
+    when_to_use: "final quality gate checklist for 3D assets: floating parts, penetration, scale, silhouette, warnings"
 ---
 
 # 3D Quality Control

@@ -464,12 +464,32 @@ export function parseSculpt(source: string): ParseResult {
           } else {
             (def as { az?: number; el?: number })[k] = v;
           }
+        } else if (k === "space") {
+          // D206: kunci arah cahaya di world space (jendela/matahari
+          // tidak ikut kamera — ulasan expert bagian 5).
+          if (v !== "world" && v !== "camera") {
+            issues.push({
+              line: lineNo,
+              message: `light "space" must be "world" or "camera"`,
+            });
+            continue;
+          }
+          def.space = v;
         } else {
           issues.push({
             line: lineNo,
-            message: `unknown light option "${k}" (available: az, el, int, color)`,
+            message: `unknown light option "${k}" (available: az, el, int, color, space)`,
           });
         }
+      }
+      // D206: world-space light tanpa az/el eksplisit = ambigu —
+      // ditolak (default kamera-relatif tetap sah tanpa space).
+      if (def.space === "world" && (def.az === undefined || def.el === undefined)) {
+        issues.push({
+          line: lineNo,
+          message: `light "${slot}" space=world requires explicit az and el`,
+        });
+        return;
       }
       lights.push(def);
       return;
@@ -511,6 +531,8 @@ export function parseSculpt(source: string): ParseResult {
       }
       const m: MatAttr = {};
       const args = a.args ?? {};
+      // D206: `mat shadowonly` (bareword) atau `shadowonly=true`.
+      if (args.a === "shadowonly" || args.shadowonly === true) m.shadowOnly = true;
       for (const [k, v] of Object.entries(args)) {
         if (k === "color" || k === "emissive") {
           if (typeof v !== "string") {
@@ -524,6 +546,8 @@ export function parseSculpt(source: string): ParseResult {
             continue;
           }
           (m as Record<string, unknown>)[k] = v;
+        } else if ((k === "a" && v === "shadowonly") || k === "shadowonly") {
+          m.shadowOnly = true;
         } else if (k === "name") {
           if (typeof v !== "string") {
             issues.push({ line: lineNo, message: `mat "name" must be a quoted string` });
@@ -533,7 +557,7 @@ export function parseSculpt(source: string): ParseResult {
         } else {
           issues.push({
             line: lineNo,
-            message: `unknown mat option "${k}" (available: color, metal, rough, emissive, alpha, name)`,
+            message: `unknown mat option "${k}" (available: color, metal, rough, emissive, alpha, name, shadowonly)`,
           });
         }
       }

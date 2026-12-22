@@ -7,7 +7,8 @@ metadata:
     category: design
     status: ready
     personas: [yui-designer]
-    tags: [design, mobile, responsive]
+    tags: [design, mobile, responsive, adaptasi, responsif, responsif-mobile]
+    when_to_use: "adapting a web or desktop layout to mobile constraints"
 ---
 
 # Desktop to Mobile Adaptation

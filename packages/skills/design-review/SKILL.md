@@ -7,7 +7,8 @@ metadata:
     category: design
     status: ready
     personas: [yui-designer]
-    tags: [design, review, quality]
+    tags: [design, review, quality, critique, kritik, design-review, feedback]
+    when_to_use: "critiquing a design against principles with actionable feedback"
 ---
 
 # Design Review: six questions, one fix pass

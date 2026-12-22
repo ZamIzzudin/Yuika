@@ -6,6 +6,8 @@
 // Growth slots (didesain sejak v1, diisi fase berikutnya): part pivot/
 // parent (fondasi rig ladder), material slots, lights, animations —
 // lihat docs/PLAN-DIAGRAM-3D.md Bagian 2.
+// D206: matematika render deterministik (dmath) dipakai konversi warna.
+import { dPow2_4 } from "./dmath.js";
 
 export type Vec3 = [number, number, number];
 export type Pt2 = [number, number];
@@ -50,6 +52,10 @@ export interface MatAttr {
   emissive?: string;
   alpha?: number;
   name?: string;
+  /** D206: part hanya MENGHASILKAN BAYANGAN (mis. plafon tak
+   *  terlihat utk cahaya jendela): dilewati di pass warna, ikut
+   *  pass shadow map; GLB menulis alpha=0. */
+  shadowOnly?: boolean;
 }
 
 export interface PartDef {
@@ -103,7 +109,20 @@ export interface LightDef {
   el?: number;
   int?: number;
   color?: string;
+  /** D206: ruang arah — "camera" (default, az/el offset dari arah
+   *  pandang kamera, D182) atau "world" (az/el DIKUNCI di world space
+   *  untuk cahaya jendela/matahari yang tidak ikut kamera; wajib az+el
+   *  eksplisit). */
+  space?: "camera" | "world";
 }
+
+/** D206: versi pipeline render kernel (dokumen RENDER-KERNEL.md):
+ *  1 = D173-D205 (Blinn-Phong, tanpa bayangan, gamma 2.2 pow);
+ *  2 = D206 (crease normals, bayangan key PCF, AO screen-space,
+ *  supersampling opsional, soft-clip linear, sRGB encode deterministik,
+ *  near-plane clip, clay, world-space light, part shadowonly).
+ *  Naik saat gambar acuan berubah supaya perbandingan eval tetap adil. */
+export const RENDER_VERSION = 2;
 
 export interface RenderOpts {
   w?: number;
@@ -126,6 +145,16 @@ export interface RenderOpts {
     target: [number, number, number];
     fovYDeg?: number;
   };
+  /** D206: supersampling (1 = normal, 2 = render 2x lalu rata-rata
+   *  LINIER sebelum gamma — biaya ~4x piksel). Default 1. */
+  samples?: 1 | 2;
+  /** D206: mode clay — semua part dinetralkan (abu 0.5 linear, metal 0,
+   *  rough 0.6) untuk menilai BENTUK tanpa warna (panduan agent: "tanpa
+   *  warna, apakah bahannya masih terbaca?"). */
+  clay?: boolean;
+  /** D206: debug — muka terbalik (culled backface) digambar magenta flat
+   *  alih-alih dibuang (audit orientasi mesh). */
+  debugBackfaces?: boolean;
 }
 
 export interface SculptDoc {
@@ -175,7 +204,9 @@ export interface ParseResult {
 
 /** sRGB 0..1 → linear (approx standar glTF). */
 export function srgbToLinear(c: number): number {
-  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  // D206: pangkat 2.4 via operasi dasar (dPow2_4) — Math.pow hanya
+  // "implementation-approximated" lintas engine JS.
+  return c <= 0.04045 ? c / 12.92 : dPow2_4((c + 0.055) / 1.055);
 }
 
 export interface RgbLinear {

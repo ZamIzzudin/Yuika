@@ -11,13 +11,27 @@ export interface SkillFrontmatter {
   version?: string;
   author?: string;
   platforms?: string[];
-  metadata?: { yui?: { tags?: string[]; category?: string; personas?: string[]; status?: string } };
+  metadata?: {
+    yui?: {
+      tags?: string[];
+      category?: string;
+      personas?: string[];
+      status?: string;
+      /** D207: konteks kapan skill dibutuhkan (kalimat pendek English,
+       *  kata-kata domain = pemicu matcher hint otomatis di loop). */
+      when_to_use?: string;
+    };
+  };
   [k: string]: unknown;
 }
 
 export interface SkillIndexEntry {
   name: string;
   description: string;
+  /** D207: tags domain (pemicu matcher hint skill otomatis di loop). */
+  tags: string[];
+  /** D207: konteks kapan skill dibutuhkan (metadata.yui.when_to_use). */
+  whenToUse: string | null;
 }
 
 export interface Skill extends SkillIndexEntry {
@@ -52,6 +66,8 @@ export function loadSkill(dir: string): Skill {
   return {
     name: frontmatter.name,
     description: frontmatter.description,
+    tags: frontmatter.metadata?.yui?.tags ?? [],
+    whenToUse: frontmatter.metadata?.yui?.when_to_use?.trim() || null,
     frontmatter,
     body,
     dir,
@@ -60,6 +76,8 @@ export function loadSkill(dir: string): Skill {
     category: frontmatter.metadata?.yui?.category?.trim() || "general",
   };
 }
+
+export { matchSkillsForHint, buildSkillHintMessage } from "./hint.js";
 
 export function listSkills(skillsDir: string): Skill[] {
   if (!fs.existsSync(skillsDir)) return [];

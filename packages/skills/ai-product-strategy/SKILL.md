@@ -6,7 +6,8 @@ metadata:
     category: planning
     status: ready
     personas: [yui-planner]
-    tags: [ai, product, strategy]
+    tags: [ai, product, strategy, strategi, moat, positioning]
+    when_to_use: "AI product strategy: model selection, cost structure, moats, agent loops"
 ---
 
 # AI Product Strategy

@@ -177,7 +177,7 @@ registry.register({
   registry.register({
     name: "asset3d_render",
     description:
-      "Render ulang PNG studio dari file .sculpt yang ada (ubah kamera/format tanpa mengubah geometri): az (azimuth derajat), el (elevasi derajat), w/h (64..4096), bg (#rrggbb). Menulis ulang .png (dan .glb — deterministik, byte identik bila source tak berubah). Pakai untuk iterasi angle/thumbnail.",
+      "Render ulang PNG studio dari file .sculpt yang ada (ubah kamera/format tanpa mengubah geometri): az (azimuth derajat), el (elevasi derajat), w/h (64..4096), bg (#rrggbb), clay (true = netral abu tanpa warna, untuk menilai bentuk), views (daftar sudut dipisah koma: front/back/left/right/top/iso — menulis satu PNG per sudut, D206 multi-angle satu perintah). Menulis ulang .png (dan .glb — deterministik, byte identik bila source tak berubah). Pakai untuk iterasi angle/thumbnail/review multi-sudut.",
     parameters: z.object({
       path: z.string().min(1).describe("path relatif workspace file .sculpt"),
       az: z.number().min(-360).max(360).optional().describe("azimuth kamera (derajat)"),
@@ -185,10 +185,12 @@ registry.register({
       w: z.number().int().min(64).max(4096).optional(),
       h: z.number().int().min(64).max(4096).optional(),
       bg: z.string().regex(/^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/).optional().describe("warna latar #rrggbb"),
+      clay: z.boolean().optional().describe("mode clay: semua part abu netral (menilai bentuk tanpa warna)"),
+      views: z.string().regex(/^[a-z,]+$/).optional().describe("sudut multi-render dipisah koma (front/back/left/right/top/iso)"),
     }),
     approvalPolicy: (args: { path: string }) => sculptPrefix(args.path.replace(/\\/g, "/")),
     handler: async (
-      args: { path: string; az?: number; el?: number; w?: number; h?: number; bg?: string },
+      args: { path: string; az?: number; el?: number; w?: number; h?: number; bg?: string; clay?: boolean; views?: string },
       ctx,
     ) => {
       const rel = args.path.replace(/\\/g, "/");
@@ -211,23 +213,71 @@ registry.register({
         // D201: durasi render jujur di result.
         const rt0 = Date.now();
         // D200: pose statis → render memakai renderParts (posed).
-        const rr = await renderScene(ev.renderParts, {
+        // D206: clay (bentuk tanpa warna) + views multi-sudut satu
+        // perintah (panduan agent: render jauh/dekat/minimal dua sudut).
+        const VIEWS: Record<string, { az: number; el: number }> = {
+          front: { az: 0, el: 10 },
+          back: { az: 180, el: 10 },
+          left: { az: -90, el: 10 },
+          right: { az: 90, el: 10 },
+          top: { az: 35, el: 80 },
+          iso: { az: 35, el: 18 },
+        };
+        const base = {
           w: args.w ?? ev.render.w,
           h: args.h ?? ev.render.h,
           bg: args.bg ?? ev.render.bg,
+          lights: ev.lights,
+          clay: args.clay === true,
+        };
+        const { glb, png } = stemOf(rel);
+        const viewNames = (args.views ?? "")
+          .split(",")
+          .map((v) => v.trim())
+          .filter((v) => v.length > 0);
+        for (const v of viewNames) {
+          if (!VIEWS[v]) {
+            return { result: { error: `unknown view "${v}" (available: ${Object.keys(VIEWS).join(", ")})` }, isError: true };
+          }
+        }
+        if (viewNames.length > 0) {
+          // multi-sudut: satu PNG per sudut <stem>-<view>.png
+          const out: { view: string; png: string; renderMs: number }[] = [];
+          for (const v of viewNames) {
+            const t0 = Date.now();
+            const rr = await renderScene(ev.renderParts, {
+              ...base,
+              az: VIEWS[v]!.az,
+              el: VIEWS[v]!.el,
+            });
+            const vpng = png.replace(/\.png$/, `-${v}.png`);
+            await fs.promises.writeFile(safeProjectPath(ctx.workspacePath, vpng), rr.png);
+            out.push({ view: v, png: vpng, renderMs: Date.now() - t0 });
+          }
+          log.info({ path: rel, views: viewNames.join(",") }, "sculpt multi-view rendered");
+          return {
+            result: {
+              path: rel,
+              views: out,
+              clay: args.clay === true,
+              renderMs: Date.now() - rt0,
+            },
+          };
+        }
+        const rr = await renderScene(ev.renderParts, {
+          ...base,
           az: args.az ?? ev.render.az,
           el: args.el ?? ev.render.el,
-          lights: ev.lights,
         });
-        const { glb, png } = stemOf(rel);
         await fs.promises.writeFile(safeProjectPath(ctx.workspacePath, png), rr.png);
-        log.info({ path: rel, w: rr.w, h: rr.h }, "sculpt re-rendered");
+        log.info({ path: rel, w: rr.w, h: rr.h, clay: args.clay === true }, "sculpt re-rendered");
         return {
           result: {
             path: rel,
             png,
             w: rr.w,
             h: rr.h,
+            clay: args.clay === true,
             // D201: durasi render (ms, wall-clock).
             renderMs: Date.now() - rt0,
           },

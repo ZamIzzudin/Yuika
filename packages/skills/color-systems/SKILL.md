@@ -7,7 +7,8 @@ metadata:
     category: design
     status: ready
     personas: [yui-designer]
-    tags: [design, color, tokens]
+    tags: [design, color, tokens, warna, palette, palet, kontras, contrast]
+    when_to_use: "building a color system: palette, semantic tokens, contrast rules"
 ---
 
 # Color Systems (OKLCH and semantic tokens)

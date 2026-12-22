@@ -9,7 +9,8 @@ metadata:
     category: design
     status: ready
     personas: [yui-angelo]
-    tags: [3d, reconstruction, planning, modeling-plan, kernel]
+    tags: [3d, reconstruction, planning, modeling-plan, kernel, rekonstruksi, reconstruct, reference-image, gambar, foto]
+    when_to_use: "reconstructing a 3D object from one or more reference photos or images with honest scale assumptions"
 ---
 
 # 3D Image Reconstruction

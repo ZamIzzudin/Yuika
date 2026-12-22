@@ -2064,3 +2064,29 @@ clipped to white; it now uses a dim environment (0.25) and ACES filmic
 tone mapping, matching the kernel render family. New
 docs/RENDER-KERNEL.md documents the software render concept and nine
 open questions for expert consultation.
+### Batch D206 - render kernel v2, universal 3D forms skill (2026-12-24)
+
+Expert review applied to the software render kernel (render version
+2): deterministic math module dmath (no Math.sin/cos/pow/hypot),
+crease-angle normals with a 40 degree threshold and position weld,
+key-light shadow map with PCF, screen-space ambient occlusion,
+opt-in 2x supersampling, linear workflow with soft-clip highlights,
+near-plane clipping, and a backface debug mode. Room scenes gain
+world-space lights and shadow-only parts. The agent render tool
+gains clay mode and multi-angle renders in one command; facts gain
+renderVersion and an approximate placement report. The universal
+3D form guide (three layers: principles, behavior families, tool
+adapter) becomes the 3d-universal-forms skill bundled to Angelo.
+Eleven fixed-scene tests lock the visual contract.
+
+### Batch D207 - deterministic skill hints, rich skill metadata (2026-12-24)
+
+Skill discipline is now enforced by the engine, not just advised:
+before each turn the user text is matched against the persona skill
+index (name tokens, domain tags, when-to-use keywords); on a match
+a binding [skill hint] note is injected for that turn ordering the
+model to call skill_view before answering. The core prompt rule is
+now mandatory. All 65 bundled skills gained a when_to_use context
+line and bilingual (English plus Indonesian) trigger tags, and the
+prompt skill index shows the use-when line. Real-index tests lock
+the matcher behavior.

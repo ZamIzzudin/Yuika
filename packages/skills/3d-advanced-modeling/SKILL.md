@@ -9,7 +9,8 @@ metadata:
     category: design
     status: ready
     personas: [yui-angelo]
-    tags: [3d, sculpt, craft, booleans, quality]
+    tags: [3d, sculpt, craft, booleans, quality, revolve, extrude, panel, panels, bevel, lapisan, kompleksitas]
+    when_to_use: "advanced 3D composition: layered panels, boolean planning, revolve and extrude profiles, repeat and mirror patterns, complexity budget"
 ---
 
 # 3D Advanced Modeling

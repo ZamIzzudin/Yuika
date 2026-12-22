@@ -6,6 +6,45 @@ It is written for an external rendering expert to review. Goals:
 honest reasoning, and (3) list concrete questions where expert advice
 would change the design.
 
+## D206 implementation status (expert review applied)
+
+The external review proposed a priority ladder; this is what
+landed in D206 (kernel render version 2):
+
+| Stage | Item | Status |
+| --- | --- | --- |
+| 0 | Crease-angle normals (40 deg, cluster by face direction) | done; cube faces flat, spheres smooth |
+| 0 | Determinism: Math.pow/sin/cos/tan/hypot replaced by dmath.ts (basic ops + fixed-iteration Newton/Taylor) | done; sRGB decode/encode via sqrt/cbrt chains |
+| 0 | Backface behavior picked: cull + NO normal flip; debugBackfaces flag paints culled faces magenta | done |
+| 1 | Key-light shadow map (ortho 256, PCF 3x3, normal offset + bias) | done |
+| 2 | Screen-space AO (8 fixed samples, scene-relative radius, ambient only) | done |
+| 3 | Supersampling 2x option (samples=2, linear average before gamma) | done (opt-in, ~4x cost) |
+| 4 | Linear workflow + soft-clip above 0.8 in linear (not ACES) | done |
+| 5 | Near-plane clipping (Sutherland-Hodgman in eye space) | done |
+| 6 | GGX | deferred (no real material need yet) |
+
+Review answers applied: shadows before PBR, soft-clip instead of
+ACES so material colors stay judgeable, one shadowed light,
+crease-angle + weld, SSAA as opt-in, kernel stays the reference
+and the viewer only approximates it.
+
+Room-scene support: `light ... space=world` locks a direction in
+world space (requires explicit az/el); `mat shadowonly` parts are
+skipped in the color pass, included in the shadow pass, and
+exported with GLB alpha 0.
+
+Agent support: asset3d_render gained clay mode and multi-view
+renders; facts gained renderVersion and an approximate placement
+report (floating / intersecting / outside parent).
+
+Validation (render2.test.ts): fixed scenes (cube, floor plus
+resting box, white vs metal, room with window) assert per-face
+flatness, contact shadow darkness, AO darkening near contact,
+world-light invariance across cameras, shadowonly effect,
+byte determinism plus a printed FNV hash, no clipped pure
+white, clay neutrality, SSAA validity and timing, and
+in-room camera safety.
+
 ## 1. Why a software rasterizer exists at all
 
 The kernel renders `.sculpt` scenes to PNG on Node.js (API server,

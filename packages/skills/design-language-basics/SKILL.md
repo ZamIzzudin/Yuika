@@ -7,7 +7,8 @@ license: MIT
 platforms: [linux, macos, windows]
 metadata:
   yui:
-    tags: [design, style, icons, svg]
+    tags: [design, style, icons, svg, design-language, bahasa-desain, mood, tokens]
+    when_to_use: "defining a design language: tokens, principles, mood, voice"
     category: design
     personas: [yui-designer]
 ---

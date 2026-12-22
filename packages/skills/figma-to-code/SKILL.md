@@ -7,7 +7,8 @@ metadata:
     category: design
     status: ready
     personas: [yui-coder]
-    tags: [figma, frontend, handoff, implementation]
+    tags: [figma, frontend, handoff, implementation, konversi, convert, figma-frame]
+    when_to_use: "converting a Figma frame into code components"
 ---
 
 # Figma to Code (design into working software)

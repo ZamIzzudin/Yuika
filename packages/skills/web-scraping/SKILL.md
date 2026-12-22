@@ -6,7 +6,8 @@ metadata:
     category: research
     status: ready
     personas: [yui-scholar]
-    tags: [research, scraping]
+    tags: [research, scraping, scrape, ekstraksi-data, scraping-data]
+    when_to_use: "extracting structured data from web pages"
 ---
 
 # Web Scraping (structured extraction)

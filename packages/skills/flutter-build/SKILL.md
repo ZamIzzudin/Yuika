@@ -7,7 +7,8 @@ license: MIT
 platforms: [linux, macos, windows]
 metadata:
   yui:
-    tags: [flutter, mobile, build, android, artifact]
+    tags: [flutter, mobile, build, android, artifact, dart, apk, appbundle, release]
+    when_to_use: "building, testing, and releasing a Flutter app"
     category: software-development
     personas: [yui-coder]
 ---

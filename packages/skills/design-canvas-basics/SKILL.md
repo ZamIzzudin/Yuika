@@ -6,6 +6,7 @@ author: Yuika Team
 license: MIT
 metadata:
   yui:
+    when_to_use: "creating Yui design canvas documents, shapes, and editing ops"
     category: design
     personas: [yui-designer]
     status: ready

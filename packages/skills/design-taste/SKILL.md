@@ -7,7 +7,8 @@ metadata:
     category: design
     status: ready
     personas: [yui-designer]
-    tags: [design, process, taste]
+    tags: [design, process, taste, selera, estetika, aesthetic]
+    when_to_use: "aesthetic judgment, taste, restraint, avoiding tacky design"
 ---
 
 # Design Taste: anti-slop process

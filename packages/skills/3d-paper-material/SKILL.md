@@ -9,7 +9,8 @@ metadata:
     category: 3d
     status: ready
     personas: [yui-angelo]
-    tags: [3d, threejs, pbr]
+    tags: [3d, threejs, pbr, paper, kertas, cardboard, karton]
+    when_to_use: "paper and cardboard material values"
 ---
 
 # 3D Paper Material

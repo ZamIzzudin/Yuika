@@ -7,7 +7,8 @@ license: MIT
 platforms: [linux, macos, windows]
 metadata:
   yui:
-    tags: [design, tokens, css]
+    tags: [design, tokens, css, design-system, komponen, sistem-desain]
+    when_to_use: "structuring a design system: primitives, components, docs, tokens"
     category: design
     personas: [yui-designer]
 ---

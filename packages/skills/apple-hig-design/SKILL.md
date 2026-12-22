@@ -7,7 +7,8 @@ metadata:
     category: design
     status: ready
     personas: [yui-designer]
-    tags: [design, mobile, ios, apple]
+    tags: [design, mobile, ios, apple, macos, hig, swiftui]
+    when_to_use: "iOS or macOS UI following Apple Human Interface Guidelines"
 ---
 
 # Apple-style UI (iOS HIG)

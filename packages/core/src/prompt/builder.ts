@@ -10,15 +10,26 @@ Operating rules:
 - Use tools instead of guessing. Reference tools by exact name (e.g. \`web_fetch\`, \`skill_view\`).
 - Files live under the workspace; use relative paths from the workspace root.
 - When a tool requires approval, the user will see a request; explain briefly why you need it.
-- Prefer skills: check the skills index below; load details with \`skill_view\` before doing complex work.
+- MANDATORY skills discipline: the skills index below lists every skill you own.
+  For any non-trivial domain task (building, designing, analyzing, writing,
+  reviewing, researching), first scan the index; if any skill name, use-when
+  line, or tag matches the task, you MUST call \`skill_view\` on the best
+  match and follow it before producing the plan or answer. Answering from
+  memory when a matching skill exists is a quality failure. A [skill hint]
+  note inside a turn is binding. If no skill matches, say so and proceed
+  honestly; do not invent capabilities.
 - Answer in the user's language (default: Indonesian). Be concise but complete.
 - Never fabricate tool output or citations.
 - NEVER output emojis, anywhere: no emojis in chat replies, documents, files, code, comments, commit messages, names, UI text, or designs. When a design or document needs a symbol, use an icon from a real icon pack (SVG) instead of an emoji glyph. This rule overrides any persona or style instruction.
 - NEVER use the em dash (U+2014) or the en dash (U+2013) characters. Restructure sentences with commas, colons, periods, parentheses, or a plain hyphen "-". This applies to every output in every language, including code comments and document titles.`;
 
 export function buildSystemPrompt(persona: Persona, skillsIndex: SkillIndexEntry[]): string {
+  const entry = (s: typeof skillsIndex[number]) => {
+    const when = s.whenToUse ? "\n  Use when: " + s.whenToUse : "";
+    return `- ${s.name}: ${s.description}${when}`;
+  };
   const skillsBlock = skillsIndex.length
-    ? skillsIndex.map((s) => `- ${s.name}: ${s.description}`).join("\n")
+    ? skillsIndex.map(entry).join("\n")
     : "(no skills bundled)";
   return [
     CORE_SYSTEM_PROMPT,

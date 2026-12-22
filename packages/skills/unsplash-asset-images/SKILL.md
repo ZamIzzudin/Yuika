@@ -8,7 +8,8 @@ metadata:
   yui:
     category: design
     personas: [yui-designer]
-    tags: [images, assets, unsplash, stock]
+    tags: [images, assets, unsplash, stock, stok, foto-stok]
+    when_to_use: "finding stock photos for mockups and presentations"
 ---
 
 # Unsplash Asset Images

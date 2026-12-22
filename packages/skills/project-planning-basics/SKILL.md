@@ -7,7 +7,8 @@ license: MIT
 platforms: [linux, macos, windows]
 metadata:
   yui:
-    tags: [planning, pm, tasks, acceptance]
+    tags: [planning, pm, tasks, acceptance, rencana, milestone, risiko, proyek, plan]
+    when_to_use: "planning a project: scope, milestones, risks, deliverables, plan documents"
     category: planning
     personas: [yui-planner]
 ---

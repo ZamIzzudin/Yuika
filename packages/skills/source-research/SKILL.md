@@ -6,7 +6,8 @@ metadata:
     category: research
     status: ready
     personas: [yui-scholar]
-    tags: [research]
+    tags: [research, sumber, sources, kutipan, primer, sitasi]
+    when_to_use: "finding and citing primary sources for claims"
 ---
 
 Spin up a **background agent** to do the research, so you keep working while it reads.

@@ -6,7 +6,8 @@ metadata:
     category: documents
     status: ready
     personas: [yui-scribe]
-    tags: [documents, office]
+    tags: [documents, office, docx, word, dokumen-word]
+    when_to_use: "generating Word .docx document files"
 ---
 
 # DOCX creation, editing, and analysis

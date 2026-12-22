@@ -7,7 +7,8 @@ metadata:
     category: design
     status: ready
     personas: [yui-coder]
-    tags: [frontend, web, accessibility, review]
+    tags: [frontend, web, accessibility, review, html, css, layout-web, interface]
+    when_to_use: "crafting web interfaces: HTML, CSS, layout systems, responsiveness"
 ---
 
 # Web Interface Craft

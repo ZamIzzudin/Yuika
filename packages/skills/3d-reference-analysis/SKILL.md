@@ -9,7 +9,8 @@ metadata:
     category: design
     status: ready
     personas: [yui-angelo]
-    tags: [3d, reference, analysis, uncertainty, manifest]
+    tags: [3d, reference, analysis, uncertainty, manifest, referensi, analisis, observed, inferred]
+    when_to_use: "analyzing reference images into a manifest of observed vs inferred facts before modeling"
 ---
 
 # 3D Reference Analysis

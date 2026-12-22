@@ -7,7 +7,8 @@ license: MIT
 platforms: [linux, macos, windows]
 metadata:
   yui:
-    tags: [planning, delegation, orchestration]
+    tags: [planning, delegation, orchestration, dekomposisi, tugas, pohon-tugas, decomposition]
+    when_to_use: "decomposing a goal into an ordered task tree with owners"
     category: planning
     personas: [yui-conductor]
 ---

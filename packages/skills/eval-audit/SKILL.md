@@ -6,7 +6,8 @@ metadata:
     category: qa
     status: ready
     personas: [yui-sherlock]
-    tags: [eval, qa]
+    tags: [eval, qa, audit, evaluasi, benchmark, rubric]
+    when_to_use: "auditing an LLM system or eval suite for quality gaps and blind spots"
 ---
 
 # Eval Audit

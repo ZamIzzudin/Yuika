@@ -9,7 +9,8 @@ metadata:
     category: 3d
     status: ready
     personas: [yui-angelo]
-    tags: [3d, threejs, pbr]
+    tags: [3d, threejs, pbr, lens, lensa, camera, kamera, focal, komposisi, framing]
+    when_to_use: "camera and lens choices for renders and thumbnails: focal length, framing, composition"
 ---
 
 # Control camera lenses in Three.js

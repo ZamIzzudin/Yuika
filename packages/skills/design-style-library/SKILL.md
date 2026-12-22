@@ -8,7 +8,8 @@ metadata:
     category: design
     status: ready
     personas: [yui-designer]
-    tags: [design, styles, catalog]
+    tags: [design, styles, catalog, style, gaya, visual-style, brutalist, glassmorphism]
+    when_to_use: "picking or mixing visual styles: brutalist, glass, neo-retro, editorial"
 ---
 
 # Design Style Library (67 packs)

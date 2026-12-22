@@ -6,7 +6,8 @@ metadata:
     category: planning
     status: ready
     personas: [yui-planner]
-    tags: [product, planning]
+    tags: [product, planning, journey, perjalanan, touchpoint, pelanggan, customer-journey]
+    when_to_use: "mapping customer journey stages, touchpoints, and pain points"
 ---
 
 ## Customer Journey Map

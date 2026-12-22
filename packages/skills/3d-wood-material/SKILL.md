@@ -9,7 +9,8 @@ metadata:
     category: 3d
     status: ready
     personas: [yui-angelo]
-    tags: [3d, threejs, pbr]
+    tags: [3d, threejs, pbr, wood, kayu, plank, grain]
+    when_to_use: "wood material values: grain direction, plank seams"
 ---
 
 # 3D Wood Material

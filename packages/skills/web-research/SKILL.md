@@ -7,7 +7,8 @@ license: MIT
 platforms: [linux, macos, windows]
 metadata:
   yui:
-    tags: [research, web, citations]
+    tags: [research, web, citations, riset, telusuri, browsing, googling]
+    when_to_use: "researching a topic on the web with search and reading pages"
     category: research
     personas: [yui-scholar]
 ---

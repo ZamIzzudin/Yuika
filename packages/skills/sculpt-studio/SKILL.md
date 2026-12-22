@@ -9,7 +9,8 @@ metadata:
     category: design
     status: ready
     personas: [yui-designer]
-    tags: [3d, asset, glb, sculpt, prop]
+    tags: [3d, asset, glb, sculpt, prop, robot, maskot, mascot, figur, mockup, patung, render]
+    when_to_use: "building any 3D asset, robot, mascot, figurine, prop, or product mockup with the sculpt DSL"
 ---
 
 # Sculpt Studio (yui-sculpt v1)
@@ -225,9 +226,24 @@ to diagnose slow scenes; do not fabricate timing.
 - No textures; materials are PBR factors (flat color + metal/rough).
   Stylized low-poly look is the sweet spot.
 - No fillets/bevels; approximate with cuts and stacked primitives.
-- Lighting is authorable via `light` lines (key/fill/rim/ambient) but
-  NOT exported into the .glb scene graph (no glTF lights yet); the
-  interactive viewer approximates them, the PNG render is ground truth.
+- Lighting is authorable via `light` lines (key/fill/rim/ambient;
+  D206 adds `space=world` to lock a direction in world space for
+  window/sun light) but NOT exported into the .glb scene graph
+  (no glTF lights yet); the interactive viewer approximates them,
+  the PNG render is ground truth.
+- Render kernel v2 (D206): crease-angle normals, key-light shadow
+  (PCF), screen-space ambient occlusion, optional 2x supersampling
+  (samples=2), linear workflow with soft-clip highlights,
+  deterministic sRGB output, near-plane clipping. renderVersion in
+  facts bumps whenever the reference image changes.
+- D206 agent outputs: asset3d_render accepts `clay: true` (neutral
+  gray, judge form without color) and `views: "front,top"` (one
+  PNG per angle); facts carry a `placement` report (floating /
+  intersecting / outside parent) from approximate bbox heuristics
+  plus `renderVersion`.
+- D206: `mat shadowonly` marks a part that only casts shadow (for
+  example an invisible ceiling for window light); it renders with
+  alpha 0 in GLB and is skipped in the color pass.
 
 ## Handoff
 

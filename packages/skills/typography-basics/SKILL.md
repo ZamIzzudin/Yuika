@@ -7,7 +7,8 @@ license: MIT
 platforms: [linux, macos, windows]
 metadata:
   yui:
-    tags: [design, typography, fonts]
+    tags: [design, typography, fonts, font, tipografi, typeface, huruf, jenis-huruf]
+    when_to_use: "typeface selection, type scale, line height, pairing"
     category: design
     personas: [yui-designer]
 ---

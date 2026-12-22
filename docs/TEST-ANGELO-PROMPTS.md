@@ -333,3 +333,12 @@ Jika cuma ingin asap duman cepat semua area utama:
 5. G3 (diagram)
 
 Jika kelima prompt lulus kriterianya, Angelo sehat untuk demo.
+## H16 - Render v2, clay, multi-sudut, hint skill (D206/D207)
+
+Prompt: ask Angelo to build a small robot mascot, then render it
+from three angles in one command and once in clay mode.
+Checks: eval facts report renderVersion 2 and a placement section;
+asset3d_render returns one PNG per view (front, top, iso) plus clay
+output; the first tool call of the build turn is skill_view (the
+skill hint is binding since the request matches sculpt-studio);
+the rendered PNG shows a contact shadow under the model.

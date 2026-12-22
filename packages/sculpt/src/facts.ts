@@ -2,7 +2,7 @@
 // supaya bisa dipakai dari subpath browser-safe "./web" (viewer web).
 import { type EvalResult, type PartResult } from "./eval.js";
 import { type Vec3 } from "./model.js";
-import { LIGHT_SLOTS, type LightDef } from "./model.js";
+import { LIGHT_SLOTS, RENDER_VERSION, type LightDef } from "./model.js";
 
 export interface SceneFacts {
   title?: string;
@@ -40,6 +40,18 @@ export interface SceneFacts {
    *  part, proyeksi sumbu dominan; tanpa tekstur bitmap). Kontrak
    *  eksplisit: viewer tahu cara membaca TEXCOORD_0 dari file ini. */
   uv: "planar";
+  /** D206: versi pipeline render kernel (naik saat gambar acuan
+   *  berubah — perbandingan eval lintas versi harus sadar ini). */
+  renderVersion: number;
+  /** D206: laporan penempatan HEURISTIK dari bbox (panduan agent:
+   *  "ada yang melayang, menembus, atau mencuat?") — pendekatan
+   *  approx, bukan analisis geometri eksak. */
+  placement: {
+    note: string;
+    floating: string[];
+    intersecting: string[];
+    outsideParent: string[];
+  };
   /** D196 (TIER 2): joint graph metadata — STRUKTUR saja (pivot,
    *  axis, limits); kernel TIDAK mendeforasi mesh. Kosong = aset
    *  statis tanpa claim rig. */
@@ -88,6 +100,60 @@ export function countDegenerateTris(
   return n;
 }
 
+/** D206: heuristik penempatan bbox — jujur approx (bukan analisis
+ *  eksak): floating = bbox part di atas tanpa penopang bbox lain
+ *  di bawahnya; intersecting = tumpang tindih VOLUME bbox dua part
+ *  (bukan sekadar bersentuhan); outsideParent = bbox child tidak
+ *  termuat bbox parent. Review cepat agent, bukan ground truth. */
+function placementHeuristics(res: EvalResult): SceneFacts["placement"] {
+  const parts = res.parts;
+  const floating: string[] = [];
+  const intersecting: string[] = [];
+  const outsideParent: string[] = [];
+  const eps = 0.01;
+  const overlapXY = (a: PartResult, b: PartResult): number =>
+    Math.max(0, Math.min(a.bboxMax[0], b.bboxMax[0]) - Math.max(a.bboxMin[0], b.bboxMin[0])) *
+    Math.max(0, Math.min(a.bboxMax[2], b.bboxMax[2]) - Math.max(a.bboxMin[2], b.bboxMin[2]));
+  for (const p of parts) {
+    const groundY = Math.min(...parts.map((q) => q.bboxMin[1]));
+    if (p.bboxMin[1] > groundY + eps) {
+      const supported = parts.some(
+        (q) => q !== p && overlapXY(p, q) > 1e-6 && q.bboxMax[1] >= p.bboxMin[1] - eps,
+      );
+      if (!supported) floating.push(p.name);
+    }
+  }
+  for (let i = 0; i < parts.length; i++) {
+    for (let j = i + 1; j < parts.length; j++) {
+      const a = parts[i]!;
+      const b = parts[j]!;
+      const vx = Math.min(a.bboxMax[0], b.bboxMax[0]) - Math.max(a.bboxMin[0], b.bboxMin[0]);
+      const vy = Math.min(a.bboxMax[1], b.bboxMax[1]) - Math.max(a.bboxMin[1], b.bboxMin[1]);
+      const vz = Math.min(a.bboxMax[2], b.bboxMax[2]) - Math.max(a.bboxMin[2], b.bboxMin[2]);
+      if (vx > eps && vy > eps && vz > eps) intersecting.push(`${a.name}+${b.name}`);
+    }
+  }
+  for (const p of parts) {
+    if (!p.parent) continue;
+    const q = parts.find((x) => x.name === p.parent);
+    if (!q) continue;
+    const inside =
+      p.bboxMin[0] >= q.bboxMin[0] - eps &&
+      p.bboxMin[1] >= q.bboxMin[1] - eps &&
+      p.bboxMin[2] >= q.bboxMin[2] - eps &&
+      p.bboxMax[0] <= q.bboxMax[0] + eps &&
+      p.bboxMax[1] <= q.bboxMax[1] + eps &&
+      p.bboxMax[2] <= q.bboxMax[2] + eps;
+    if (!inside) outsideParent.push(p.name);
+  }
+  return {
+    note: "approximate bbox heuristics (not exact geometry analysis)",
+    floating,
+    intersecting,
+    outsideParent,
+  };
+}
+
 export function sceneFacts(res: EvalResult): SceneFacts {
   const boundsMin: Vec3 | null = res.parts.length
     ? [
@@ -133,6 +199,8 @@ export function sceneFacts(res: EvalResult): SceneFacts {
     footprintM:
       boundsMin && boundsMax ? r4((boundsMax[0] - boundsMin[0]) * (boundsMax[2] - boundsMin[2])) : null,
     uv: "planar",
+    renderVersion: RENDER_VERSION,
+    placement: placementHeuristics(res),
     joints: (res.joints ?? []).map((j) => ({
       id: j.id,
       parent: j.parent,

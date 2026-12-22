@@ -6,7 +6,8 @@ metadata:
     category: orchestration
     status: ready
     personas: [yui-conductor]
-    tags: [delegation, handoff]
+    tags: [delegation, handoff, serah-terima, delegasi]
+    when_to_use: "handing work to another persona or agent with complete context"
 ---
 
 Write a handoff document summarising the current conversation so a fresh agent can continue the work. Save to the temporary directory of the user's OS - not the current workspace.

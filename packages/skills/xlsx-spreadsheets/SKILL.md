@@ -6,7 +6,8 @@ metadata:
     category: data
     status: ready
     personas: [yui-analyst]
-    tags: [data, office]
+    tags: [data, office, excel, xlsx, lembar-kerja, spreadsheet-excel]
+    when_to_use: "generating Excel spreadsheets with formulas and sheets"
 ---
 
 # Requirements for Outputs

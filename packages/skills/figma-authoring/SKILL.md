@@ -7,7 +7,8 @@ metadata:
     category: design
     status: ready
     personas: [yui-designer]
-    tags: [design, figma, handoff, mcp]
+    tags: [design, figma, handoff, mcp, frame, autolayout]
+    when_to_use: "authoring or editing designs in Figma files via tools"
 ---
 
 # Figma Authoring (design into Figma)

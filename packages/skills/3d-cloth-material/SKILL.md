@@ -9,7 +9,8 @@ metadata:
     category: 3d
     status: ready
     personas: [yui-angelo]
-    tags: [3d, threejs, pbr]
+    tags: [3d, threejs, pbr, cloth, fabric, kain, tekstil, kain-kainan]
+    when_to_use: "material values for cloth, fabric, and textile surfaces"
 ---
 
 # 3D Cloth Material

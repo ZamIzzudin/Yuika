@@ -6,7 +6,8 @@ metadata:
     category: documents
     status: ready
     personas: [yui-scribe]
-    tags: [documents, office]
+    tags: [documents, office, pdf, dokumen-pdf]
+    when_to_use: "generating PDF document files"
 ---
 
 # PDF Processing Guide

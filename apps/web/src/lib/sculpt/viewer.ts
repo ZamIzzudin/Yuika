@@ -755,6 +755,8 @@ export async function createSculptViewer(
           heightM: null,
           footprintM: null,
           uv: "planar",
+          renderVersion: 0,
+          placement: { note: "viewer-side frame helper, not kernel facts", floating: [], intersecting: [], outsideParent: [] },
           joints: [],
         });
       } else {

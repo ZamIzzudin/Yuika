@@ -7,7 +7,8 @@ license: MIT
 platforms: [linux, macos, windows]
 metadata:
   yui:
-    tags: [conventions, workspace]
+    tags: [conventions, workspace, ruang-kerja, lokasi-file]
+    when_to_use: "where files live in a Yui workspace and the repo rules that apply"
     category: software-development
 ---
 

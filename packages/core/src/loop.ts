@@ -85,7 +85,7 @@ export class AgentLoop {
   async runTurn(
     sessionId: string,
     userText: string,
-    opts?: { signal?: AbortSignal; skills?: Array<{ name: string; body: string }> },
+    opts?: { signal?: AbortSignal; skills?: Array<{ name: string; body: string }>; skillHint?: string },
   ): Promise<void> {
     const t0 = Date.now();
     const signal = opts?.signal;
@@ -188,6 +188,15 @@ export class AgentLoop {
       const last = messages[messages.length - 1];
       if (last?.role === "user") messages.splice(messages.length - 1, 0, ...skillMsgs);
       else messages.push(...skillMsgs);
+    }
+ // D207: hint skill deterministik (matcher skills/hint.ts di runtime):
+ // teks user cocok skill bundled persona → pengingat WAJIB skill_view
+ // di-inject untuk turn ini saja (pola D178: tidak masuk store/riwayat).
+    if (opts?.skillHint) {
+      const hintMsg: InternalMessage = { role: "user", content: opts.skillHint };
+      const last = messages[messages.length - 1];
+      if (last?.role === "user") messages.splice(messages.length - 1, 0, hintMsg);
+      else messages.push(hintMsg);
     }
     // D184: blok gambar menempel ke turn user (persist lintas iterasi tool
     // loop dalam turn ini; riwayat turn berikutnya kembali teks murni).

@@ -6,7 +6,8 @@ metadata:
     category: planning
     status: ready
     personas: [yui-planner]
-    tags: [product, planning, docs]
+    tags: [product, planning, docs, prd, requirements, kebutuhan, spesifikasi-produk]
+    when_to_use: "writing a product requirements document with goals, scope, and acceptance criteria"
 ---
 
 # PRD Writing (conversation to PRD)

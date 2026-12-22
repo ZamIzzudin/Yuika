@@ -6,7 +6,8 @@ metadata:
     category: documents
     status: ready
     personas: [yui-scribe]
-    tags: [writing, docs]
+    tags: [writing, docs, dokumen, draft, coauthor, menulis, coauthoring]
+    when_to_use: "coauthoring a long document draft with the user, section by section"
 ---
 
 # Doc Co-Authoring Workflow

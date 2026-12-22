@@ -7,7 +7,8 @@ license: MIT
 platforms: [linux, macos, windows]
 metadata:
   yui:
-    tags: [writing, reports, markdown]
+    tags: [writing, reports, markdown, report, laporan, ringkasan, executive]
+    when_to_use: "structured business or technical reports with findings and recommendations"
     category: documents
     personas: [yui-scribe]
 ---

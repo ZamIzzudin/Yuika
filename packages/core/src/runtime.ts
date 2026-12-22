@@ -86,7 +86,7 @@ import { buildFileTree, buildFileTreeEx, deleteProjectFile, readProjectFile, saf
 import { buildZip, collectZipEntries } from "./project/zip.js";
 import { readBrowserPolicy, readBrowserPage, writeBrowserPolicy } from "./browser/reader.js";
 import { FileRevisionStore } from "./project/revisions.js";
-import { listSkills, parseSkillInvocation } from "./skills/loader.js";
+import { listSkills, parseSkillInvocation, matchSkillsForHint, buildSkillHintMessage } from "./skills/loader.js";
 import { ProjectStore } from "./project/store.js";
 import { loadRoster, saveRoster } from "./project/roster.js";
 import { computeReadiness } from "./project/readiness.js";
@@ -561,8 +561,27 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
  // Skill dikenal → body SKILL.md tiap skill di-inject utk turn itu
  // (loop.ts); tak dikenal → diteruskan apa adanya ("/" bisa karakter biasa).
     const inv = parseSkillInvocation(text, listSkills(paths.skillsDir));
+ // D207: hint skill deterministik — teks user di-match terhadap index
+ // skill persona (bundled skills.yaml ∪ binding manual Dungeon ∪ skill
+ // global). Ada kecocokan & user tidak sudah memanggil "/skill" →
+ // pengingat WAJIB skill_view di-inject utk turn ini (loop.ts).
+    let skillHint: string | undefined;
+    if (inv.skills.length === 0) {
+      const sessionRow = store.getSession(sessionId);
+      const personaId = sessionRow?.personaId;
+      if (personaId) {
+        const persona = listPersonas(paths.personasDir, paths.workspacePath).find((p) => p.manifest.id === personaId);
+        if (persona) {
+          const all = listSkills(paths.skillsDir);
+          const globalSkill = all.find((s) => s.frontmatter.metadata?.yui?.personas === undefined);
+          const names = effectiveSkillNames(persona.manifest.skills.bundled, skillBindingsFile()[personaId], globalSkill?.name);
+          const matches = matchSkillsForHint(text, all.filter((s) => names.has(s.name)));
+          if (matches.length > 0) skillHint = buildSkillHintMessage(matches);
+        }
+      }
+    }
     return makeLoopFor(sessionId)
-      .runTurn(sessionId, text, { signal: ac.signal, skills: inv.skills })
+      .runTurn(sessionId, text, { signal: ac.signal, skills: inv.skills, skillHint })
       .finally(() => {
         turnAborts.delete(sessionId);
         admission.settleTurn(sessionId); // CRED-2: hold dilepas (actual sudah di ledger)

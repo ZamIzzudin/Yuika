@@ -7,7 +7,8 @@ license: MIT
 platforms: [linux, macos, windows]
 metadata:
   yui:
-    tags: [code-review, quality, software-development]
+    tags: [code-review, quality, software-development, pull-request, diff, tinjau, review-pr]
+    when_to_use: "reviewing a pull request or diff for correctness, style, and tests"
     category: qa
     personas: [yui-coder]
 ---

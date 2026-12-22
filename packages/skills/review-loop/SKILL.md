@@ -6,7 +6,8 @@ metadata:
     category: orchestration
     status: ready
     personas: [yui-conductor]
-    tags: [quality, delegation]
+    tags: [quality, delegation, revisi, loop, iterasi, review-loop]
+    when_to_use: "running a review and revision loop between personas until quality bar"
 ---
 
 # Review Loop

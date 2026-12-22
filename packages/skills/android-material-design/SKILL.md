@@ -7,7 +7,8 @@ metadata:
     category: design
     status: ready
     personas: [yui-designer]
-    tags: [design, mobile, android, material]
+    tags: [design, mobile, android, material, material-design, md3]
+    when_to_use: "Android UI following Material Design 3 components and tokens"
 ---
 
 # Android Material 3 Design

@@ -9,7 +9,8 @@ metadata:
     category: 3d
     status: ready
     personas: [yui-angelo]
-    tags: [3d, threejs, pbr]
+    tags: [3d, threejs, pbr, metal, metalik, steel, chrome, gold, besi, baja]
+    when_to_use: "metal look values: brushed steel, chrome, gold, iron"
 ---
 
 # 3D Metal Material
