@@ -89,6 +89,8 @@ export interface PartDef {
   /** D218: smin-style organic melt — Laplacian berbobot falloff pada
    *  vertex dekat bidang sambungan boolean (clay). */
   blend?: { r: number; line: number };
+  /** D221: mode UV TEXCOORD_0 part ("box" = triplanar lembut). */
+  uvMode?: UvMode;
   line: number;
 }
 
@@ -261,7 +263,12 @@ export interface SculptDoc {
 
 /** Keyword grammar yang DIRENCANAKAN fase berikutnya (informative error).
  *  D182: `light` sudah hidup (slot key/fill/rim/ambient). */
-export const RESERVED_KEYWORDS = ["tex", "uv", "bone", "skin"] as const;
+export const RESERVED_KEYWORDS = ["tex", "bone", "skin"] as const;
+
+/** D221: mode UV per part - "planar" (default, D195) atau
+ *  "box" (triplanar-style box unwrap lembut; kunci dominan per vertex
+ *  dari normal face terakumulasi). "uv" keluar dari reserved words. */
+export type UvMode = "planar" | "box";
 
 /** D219: `anim` sudah hidup (keyframe tracks) — dilepas dari reserved. */
 

@@ -41,6 +41,8 @@ const floorPart = (): PartResult => ({
   status: "NoError",
   components: 1,
   genus: 0,
+  uvs: new Float32Array(8),
+  uvMode: "planar",
 });
 
 // kamera elevasi ~33 derajat (skenario expert: lantai kosong, el 33)

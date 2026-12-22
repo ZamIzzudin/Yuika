@@ -39,7 +39,7 @@ export interface SceneFacts {
   /** D195 (TIER 2 fase 1): mode UV pada export GLB — "planar" (per
    *  part, proyeksi sumbu dominan; tanpa tekstur bitmap). Kontrak
    *  eksplisit: viewer tahu cara membaca TEXCOORD_0 dari file ini. */
-  uv: "planar";
+  uv: "planar" | "box";
   /** D206: versi pipeline render kernel (naik saat gambar acuan
    *  berubah — perbandingan eval lintas versi harus sadar ini). */
   renderVersion: number;
@@ -207,7 +207,7 @@ export function sceneFacts(res: EvalResult): SceneFacts {
     heightM: boundsMin && boundsMax ? r4(boundsMax[1] - boundsMin[1]) : null,
     footprintM:
       boundsMin && boundsMax ? r4((boundsMax[0] - boundsMin[0]) * (boundsMax[2] - boundsMin[2])) : null,
-    uv: "planar",
+    uv: res.parts.some((p: PartResult) => p.uvMode === "box") ? "box" : "planar",
     renderVersion: RENDER_VERSION,
     placement: placementHeuristics(res),
     joints: (res.joints ?? []).map((j) => ({

@@ -43,6 +43,8 @@ const quad = (idx: number[]): PartResult => ({
   status: "NoError",
   components: 1,
   genus: 0,
+  uvs: new Float32Array(8),
+  uvMode: "planar",
 });
 const CAM = {
   eye: [0, 0, 6] as [number, number, number],

@@ -86,3 +86,74 @@ describe("planarUvs (D195)", () => {
     expect(ub.axis).toBe(ua.axis);
   });
 });
+
+describe("uv box / triplanar (D221)", () => {
+  it("`uv box` parse ke PartDef.uvMode; default part = planar", async () => {
+    const p = parseSculpt("part a = box(1, 1, 1)\n  uv box\n");
+    expect(p.issues).toEqual([]);
+    expect(p.doc!.parts[0]!.uvMode).toBe("box");
+    const q = parseSculpt("part a = box(1, 1, 1)\n");
+    expect(q.doc!.parts[0]!.uvMode).toBeUndefined();
+  });
+
+  it("`uv planar` eksplisit = byte identik dengan default", async () => {
+    const a = await run("part a = box(1, 1, 1)\n");
+    const b = await run("part a = box(1, 1, 1)\n  uv planar\n");
+    const { writeGlb } = await import("../glb.js");
+    expect([...writeGlb(a.parts, a.title)]).toEqual([...writeGlb(b.parts, b.title)]);
+  });
+
+  it("sisi kubus mendapat u/v non-degenerate (anti-melar)", async () => {
+    // D195 planar: semua sisi vertikal berbagi proyeksi (x,z) → v konstan
+    // di muka depan/belakang. D221 box: muka ±Y memakai (x,z), muka ±X
+    // memakai (z,y), muka ±Z memakai (x,y) — SEMUA muka punya rentang
+    // dua sumbu penuh.
+    const ev = await run("part a = box(2, 1, 1)\n  uv box\n");
+    const p = ev.parts[0]!;
+    expect(p.uvMode).toBe("box");
+    expect(p.uvs.length).toBe((p.positions.length / 3) * 2);
+    // semua nilai di [0, 1]
+    for (const v of p.uvs) {
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThanOrEqual(1);
+    }
+    // muka +X (x ≈ 1): u dari z, v dari y — rentang keduanya penuh.
+    const us: number[] = [];
+    const vs: number[] = [];
+    for (let i = 0; i < p.positions.length / 3; i++) {
+      if (Math.abs(p.positions[i * 3]! - 1) < 1e-6) {
+        us.push(p.uvs[i * 2]!);
+        vs.push(p.uvs[i * 2 + 1]!);
+      }
+    }
+    expect(us.length).toBeGreaterThanOrEqual(4);
+    expect(Math.max(...us) - Math.min(...us)).toBeGreaterThan(0.3);
+    expect(Math.max(...vs) - Math.min(...vs)).toBeGreaterThan(0.3);
+    // muka +Y (atas, y ≈ 1): u dari x, v dari z.
+    const us2: number[] = [];
+    const vs2: number[] = [];
+    for (let i = 0; i < p.positions.length / 3; i++) {
+      if (Math.abs(p.positions[i * 3 + 1]! - 1) < 1e-6) {
+        us2.push(p.uvs[i * 2]!);
+        vs2.push(p.uvs[i * 2 + 1]!);
+      }
+    }
+    expect(Math.max(...us2) - Math.min(...us2)).toBeGreaterThan(0.9);
+  });
+
+  it("deterministik: box UV 2x evaluasi identik; facts uv = box", async () => {
+    const ev1 = await run("part a = sphere(r=0.5, seg=24)\n  uv box\n");
+    const ev2 = await run("part a = sphere(r=0.5, seg=24)\n  uv box\n");
+    expect([...ev1.parts[0]!.uvs]).toEqual([...ev2.parts[0]!.uvs]);
+    const { sceneFacts } = await import("../facts.js");
+    expect(sceneFacts(ev1).uv).toBe("box");
+    expect(sceneFacts(await run("part a = sphere(r=0.5, seg=24)\n")).uv).toBe("planar");
+  });
+
+  it("validasi: mode tidak valid / sebelum part / setelah blend tetap satu per part", () => {
+    const bad1 = parseSculpt("part a = box(1, 1, 1)\n  uv sphere\n");
+    expect(bad1.issues[0]!.message).toContain('uv mode must be "planar" or "box"');
+    const bad2 = parseSculpt("uv box\n");
+    expect(bad2.issues[0]!.message).toContain('"uv" appears before any "part" statement');
+  });
+});

@@ -9,6 +9,7 @@ import type { CrossSection as Cross, Manifold as Solid } from "manifold-3d";
 // D200: pose statis (variant) — resolve/clamp + salinan render.
 import { applyPose, resolvePoses } from "./pose.js";
 import { dcos, datan2, dsin } from "./dmath.js";
+import { boxUvs, planarUvs } from "./uv.js";
 import * as manifold3dPkg from "manifold-3d";
 import {
   type ArgValue,
@@ -111,6 +112,12 @@ export interface PartResult {
   /** D190 (Batch 4A): genus total (manifold, hanya bermakna bila watertight);
    * null bila part kosong/error. */
   genus: number | null;
+  /** D221: UV TEXCOORD_0 per vertex (2 float) — planar (default)
+   *  atau box/triplanar lembut per def.uvMode. Dihitung sekali di
+   *  eval supaya GLB, kernel raster, dan bake sepakat sumber data. */
+  uvs: Float32Array;
+  /** D221: mode UV yang dipakai (dari def.uvMode, default "planar"). */
+  uvMode: "planar" | "box";
 }
 
 export interface EvalResult {
@@ -1086,6 +1093,11 @@ export async function evalSculpt(doc: SculptDoc): Promise<EvalResult> {
         area: solid.surfaceArea(),
         bboxMin: box.min,
         bboxMax: box.max,
+        uvs:
+          def.uvMode === "box"
+            ? boxUvs(mesh.positions, mesh.indices, box.min, box.max)
+            : planarUvs(mesh.positions, box.min, box.max).uvs,
+        uvMode: def.uvMode === "box" ? "box" : "planar",
         status,
         components,
         genus,

@@ -338,6 +338,7 @@ export function parseSculpt(source: string): ParseResult {
     parent?: string;
     bevel?: { w: number; line: number };
     blend?: { r: number; line: number };
+    uvMode?: "planar" | "box";
   }[] = [];
   // D219: track anim aktif (header `anim`) — baris `key` menempel di sini.
   const anims: {
@@ -779,7 +780,25 @@ export function parseSculpt(source: string): ParseResult {
       current.bevel = { w, line: lineNo };
       return;
     }
-    if (kw === "blend") {
+    if (kw === "uv") {
+      // D221: `uv planar` (default) atau `uv box` — mode proyeksi
+      // TEXCOORD_0 per part. "box" = triplanar lembut: kunci dominan
+      // per vertex dari normal face — tanpa pemisahan vertex (mesh
+      // kanonik tetap utuh; seam keras hanya di atlas bake).
+      if (!current) {
+        issues.push({ line: lineNo, message: `"uv" appears before any "part" statement` });
+        return;
+      }
+      const modeTok = next(st);
+      const mode = modeTok?.type === "ident" ? modeTok.value : "";
+      if (mode !== "planar" && mode !== "box") {
+        issues.push({ line: lineNo, message: 'uv mode must be "planar" or "box", e.g. uv box' });
+        return;
+      }
+      current.uvMode = mode;
+      return;
+    }
+        if (kw === "blend") {
       // D218: `blend 0.05` (atau blend r=0.05) — smin-style organic melt:
       // SETELAH boolean, vertex dekat bidang sambungan dihaluskan
       // (Laplacian berbobot falloff, clay). Butuh ekspresi 2+ term.
@@ -1044,6 +1063,7 @@ export function parseSculpt(source: string): ParseResult {
         parent: p.parent,
         bevel: p.bevel,
         blend: p.blend,
+        uvMode: p.uvMode,
         line: p.line,
       })),
       joints,

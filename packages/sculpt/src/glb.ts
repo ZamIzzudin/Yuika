@@ -12,7 +12,6 @@ import { type JointDef } from "./model.js";
 import { poseNodeMatrix, type ResolvedPose } from "./pose.js";
 import { type AnimDef, type KeyDef, type Vec3 } from "./model.js";
 import { dcos, dsin } from "./dmath.js";
-import { planarUvs } from "./uv.js";
 
 interface GlbNode {
   name: string;
@@ -130,10 +129,9 @@ export function writeGlb(
       count: part.indices.length,
       type: "SCALAR",
     });
-    // D195: accessor TEXCOORD_0 (UV planar per part, 2 float/vertex).
-    // min/max tidak wajib di spec untuk TEXCOORD; dilewati supaya byte
-    // tetap minimal-deterministik.
-    const { uvs } = planarUvs(part.positions, part.bboxMin, part.bboxMax);
+    // D195/D221: accessor TEXCOORD_0 — UV dihitung di eval (planar
+    // default, box/triplanar bila `uv box`); byte planar identik.
+    const uvs = part.uvs;
     const uvView = addBufferView(uvs.length * 4, 34962);
     const uvAccessor = (json.accessors as unknown[]).length;
     (json.accessors as unknown[]).push({
