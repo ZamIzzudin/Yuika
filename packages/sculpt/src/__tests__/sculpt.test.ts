@@ -81,8 +81,8 @@ part a = box(1, 1, 1) # trailing comment
   });
 
   it("reserved keywords give a planned-not-available error", () => {
-    // D182: `light` kini hidup — reserved test memakai `anim`.
-    const r = parseSculpt(`part a = box(1, 1, 1)\nanim key frame=0\n`);
+    // D182: `light` hidup; D219: `anim` hidup — reserved test memakai `tex`.
+    const r = parseSculpt(`part a = box(1, 1, 1)\npart b = tex(scale=2)\n`);
     expect(r.issues[0]?.message).toContain("planned for a future version");
     const r2 = parseSculpt(`part a = box(1, 1, 1).tex(scale=2)\n`);
     expect(r2.issues[0]?.message).toContain("planned for a future version");

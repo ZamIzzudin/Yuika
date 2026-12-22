@@ -91,6 +91,10 @@ interface ViewerCtx {
   mode: "model" | "rig";
   /** D201: group helper rig (pivot/tripod/ring/garis) — null = off. */
   rig: import("three").Group | null;
+  /** D219: mixer animasi (null = GLB tanpa track). */
+  mixer: import("three").AnimationMixer | null;
+  /** D219: clock untuk update mixer (deterministik per delta). */
+  clock: import("three").Clock | null;
 }
 
 export async function createSculptViewer(
@@ -553,6 +557,8 @@ export async function createSculptViewer(
     meshesByPart: new Map(),
     mode: "model",
     rig: null,
+    mixer: null,
+    clock: null,
   };
 
   function resize(): void {
@@ -568,6 +574,8 @@ export async function createSculptViewer(
 
   const loop = (): void => {
     ctx.raf = requestAnimationFrame(loop);
+    // D219: playback anim GLB (LoopRepeat; delta clock).
+    if (ctx.mixer && ctx.clock) ctx.mixer.update(ctx.clock.getDelta());
     // D202: drone aktif = gerak manual; selain itu orbit damping.
     if (!drone.tick()) controls.update();
     renderer.render(scene, camera);
@@ -575,6 +583,11 @@ export async function createSculptViewer(
   loop();
 
   function disposeRoot(): void {
+    if (ctx.mixer) {
+      // D219: hentikan semua action sebelum ganti aset.
+      ctx.mixer.stopAllAction();
+      ctx.mixer = null;
+    }
     if (!ctx.root) return;
     ctx.root.traverse((o) => {
       const mesh = o as import("three").Mesh;
@@ -617,8 +630,15 @@ export async function createSculptViewer(
   return {
     async setGlb(glb, facts, lights) {
       const buf = glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer;
-      const gltf = await new Promise<import("three").Group>((resolve, reject) => {
-        new GLTFLoader().parse(buf, "", (g) => resolve(g.scene), (e) => reject(e));
+      const gltf = await new Promise<
+        import("three").Group & { animations: import("three").AnimationClip[] }
+      >((resolve, reject) => {
+        new GLTFLoader().parse(
+          buf,
+          "",
+          (g) => resolve(Object.assign(g.scene, { animations: g.animations })),
+          (e) => reject(e),
+        );
       });
       disposeRoot();
       ctx.root = gltf;
@@ -634,6 +654,16 @@ export async function createSculptViewer(
         const mat = mesh.material as import("three").MeshStandardMaterial | undefined;
         if (mat && !Array.isArray(mat)) mat.side = THREE.DoubleSide;
       });
+      // D219: track anim dari GLB → autoplay loop (rest pose saat pause).
+      if (gltf.animations.length > 0) {
+        ctx.mixer = new THREE.AnimationMixer(gltf);
+        ctx.clock ??= new THREE.Clock();
+        for (const clip of gltf.animations) {
+          const action = ctx.mixer.clipAction(clip);
+          action.loop = THREE.LoopRepeat;
+          action.play();
+        }
+      }
       scene.add(gltf);
       rebuildPartMap();
       applyHighlight();

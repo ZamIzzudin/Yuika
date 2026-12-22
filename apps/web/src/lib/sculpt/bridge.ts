@@ -50,7 +50,7 @@ export async function previewSculpt(source: string): Promise<SculptPreview> {
     const ev = await k.evalSculpt(parsed.doc);
     const t2 = Date.now();
         // D200: pose statis → node matrix di GLB (viewer membaca poseDeg).
-    const glb = k.writeGlb(ev.parts, ev.title, ev.joints, ev.poses);
+    const glb = k.writeGlb(ev.parts, ev.title, ev.joints, ev.poses, ev.anims);
     const t3 = Date.now();
     // D182: resolusi light di sini (kamera default doc render) supaya
     // viewer dan PNG memakai arah/warna/int yang sama.

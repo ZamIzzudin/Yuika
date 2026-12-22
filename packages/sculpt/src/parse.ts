@@ -24,6 +24,9 @@ import {
   type LightDef,
   type LightSlot,
   type MatAttr,
+  type AnimDef,
+  type AnimProp,
+  type KeyDef,
   MATERIAL_PRESETS,
   type ParseIssue,
   type ParseResult,
@@ -336,6 +339,15 @@ export function parseSculpt(source: string): ParseResult {
     bevel?: { w: number; line: number };
     blend?: { r: number; line: number };
   }[] = [];
+  // D219: track anim aktif (header `anim`) — baris `key` menempel di sini.
+  const anims: {
+    name: string;
+    part: string;
+    prop: AnimProp;
+    keys: KeyDef[];
+    line: number;
+  }[] = [];
+  let currentAnim: (typeof anims)[number] | null = null;
   const lights: LightDef[] = [];
   const joints: import("./model.js").JointDef[] = [];
   // D200: pose statis (variant) — validasi joint ada di fase semantik.
@@ -503,6 +515,101 @@ export function parseSculpt(source: string): ParseResult {
       lights.push(def);
       return;
     }
+    if (kw === "anim") {
+      // D219: `anim <name> part=<p> prop=rot|pos|scale` — header track;
+      // key frame di baris `key` berikut (sebelum part/anim baru).
+      const name = next(st);
+      if (name?.type !== "ident") {
+        issues.push({ line: lineNo, message: "anim expects a track name, e.g. anim spin part=lamp prop=rot" });
+        return;
+      }
+      const a = parseBareArgs(st, lineNo);
+      if (a.error) {
+        issues.push({ line: lineNo, message: `anim: ${a.error}` });
+        return;
+      }
+      const args = a.args ?? {};
+      const part = typeof args.part === "string" ? args.part : undefined;
+      const prop = typeof args.prop === "string" ? args.prop : undefined;
+      if (part === undefined) {
+        issues.push({ line: lineNo, message: `anim "${name.value}": missing part=<partName>` });
+        return;
+      }
+      if (prop !== "rot" && prop !== "pos" && prop !== "scale") {
+        issues.push({ line: lineNo, message: `anim "${name.value}": prop must be rot, pos, or scale (got "${prop ?? "nothing"}")` });
+        return;
+      }
+      if (anims.some((x) => x.name === name.value)) {
+        issues.push({ line: lineNo, message: `duplicate anim track name "${name.value}"` });
+        return;
+      }
+      currentAnim = { name: name.value, part, prop, keys: [], line: lineNo };
+      anims.push(currentAnim);
+      return;
+    }
+    if (kw === "key") {
+      // D219: `key <t> (x, y, z) [ease=linear|step]` — menempel di track anim
+      // terakhir. Nilai ABSOLUT (rot derajat, pos/scale meter/factor).
+      if (!currentAnim) {
+        issues.push({ line: lineNo, message: `"key" appears before any "anim" statement` });
+        return;
+      }
+      const tTok = next(st);
+      if (tTok?.type !== "number" || !Number.isFinite(Number(tTok.value))) {
+        issues.push({ line: lineNo, message: "key expects a time in seconds, e.g. key 0.5 (0, 45, 0)" });
+        return;
+      }
+      const t = Number(tTok.value);
+      const open = next(st);
+      if (!(open?.type === "punct" && open.value === "(")) {
+        issues.push({ line: lineNo, message: "key expects a (x, y, z) tuple, e.g. key 0.5 (0, 45, 0)" });
+        return;
+      }
+      const value: Vec3 = [0, 0, 0];
+      for (let i = 0; i < 3; i++) {
+        if (i > 0) {
+          const comma = next(st);
+          if (!(comma?.type === "punct" && comma.value === ",")) {
+            issues.push({ line: lineNo, message: "key tuple must be exactly three numbers (x, y, z)" });
+            return;
+          }
+        }
+        const num = next(st);
+        if (num?.type !== "number" || !Number.isFinite(Number(num.value))) {
+          issues.push({ line: lineNo, message: "key tuple must be exactly three numbers (x, y, z)" });
+          return;
+        }
+        value[i] = Number(num.value);
+      }
+      const close = next(st);
+      if (!(close?.type === "punct" && close.value === ")")) {
+        issues.push({ line: lineNo, message: "key tuple must be exactly three numbers (x, y, z)" });
+        return;
+      }
+      let ease: KeyDef["ease"] = "linear";
+      const easeTok = peek(st);
+      if (easeTok?.type === "ident" && st.toks[st.pos + 1]?.type === "punct" && st.toks[st.pos + 1]?.value === "=") {
+        next(st);
+        next(st);
+        const v = next(st);
+        if (v?.type !== "ident" || (v.value !== "linear" && v.value !== "step")) {
+          issues.push({ line: lineNo, message: `key ease must be "linear" or "step" (got "${v?.value ?? "nothing"}") — easing curves are deferred` });
+          return;
+        }
+        ease = v.value as KeyDef["ease"];
+      }
+      const last = currentAnim.keys[currentAnim.keys.length - 1];
+      if (last !== undefined && t <= last.t) {
+        issues.push({ line: lineNo, message: `key times must strictly increase (got ${t} after ${last.t})` });
+        return;
+      }
+      if (t < 0) {
+        issues.push({ line: lineNo, message: "key time must be >= 0 seconds" });
+        return;
+      }
+      currentAnim.keys.push({ t, value, ease, line: lineNo });
+      return;
+    }
     if (kw === "part") {
       const name = next(st);
       if (name?.type !== "ident") {
@@ -526,6 +633,7 @@ export function parseSculpt(source: string): ParseResult {
       }
       current = { name: name.value, line: lineNo, expr: { first: term.term as TermNode, rest: rest.rest ?? [] } };
       parts.push(current);
+      currentAnim = null; // D219: part baru menutup track anim
       return;
     }
     if (kw === "mat") {
@@ -859,6 +967,19 @@ export function parseSculpt(source: string): ParseResult {
   // self-loop, urutan limits, dan konflik parent statement (part yang
   // jadi child joint TIDAK boleh punya parent sendiri: hierarki
   // export menggantungnya di bawah node joint).
+  // D219: validasi semantik track anim — part ada, >= 2 key, ease konsisten.
+  for (const a of anims) {
+    if (!names.has(a.part)) {
+      issues.push({ line: a.line, message: `anim "${a.name}": part "${a.part}" is not defined in this file` });
+    }
+    if (a.keys.length < 2) {
+      issues.push({ line: a.line, message: `anim "${a.name}": needs at least 2 key frames (got ${a.keys.length})` });
+    }
+    const eases = new Set(a.keys.map((k) => k.ease));
+    if (eases.size > 1) {
+      issues.push({ line: a.line, message: `anim "${a.name}": all keys must use the same ease (linear or step)` });
+    }
+  }
   const jointIds = new Set<string>();
   const jointChild = new Map<string, string>();
   for (const j of joints) {
@@ -927,6 +1048,7 @@ export function parseSculpt(source: string): ParseResult {
       })),
       joints,
       poses,
+      anims,
     },
     issues,
   };

@@ -94,7 +94,7 @@ export async function buildSculpt(
     // D200: GLB = vertex unposed + node matrix pose; PNG = renderParts
     // (pose diterapkan ke salinan). Invariant variant hemat-space.
     // D201: tiap section diukur wall-clock (ms).
-    const glb = writeGlb(ev.parts, ev.title, ev.joints, ev.poses);
+    const glb = writeGlb(ev.parts, ev.title, ev.joints, ev.poses, ev.anims);
     const t3 = Date.now();
     const rr = await renderScene(ev.renderParts, { ...ev.render, lights: ev.lights });
     const t4 = Date.now();

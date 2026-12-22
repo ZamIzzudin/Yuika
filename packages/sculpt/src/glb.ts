@@ -10,6 +10,8 @@ import { type PartResult } from "./eval.js";
 import { type JointDef } from "./model.js";
 // D200: pose statis — node matrix T(P)·R·T(-P) per joint di-pose.
 import { poseNodeMatrix, type ResolvedPose } from "./pose.js";
+import { type AnimDef, type KeyDef, type Vec3 } from "./model.js";
+import { dcos, dsin } from "./dmath.js";
 import { planarUvs } from "./uv.js";
 
 interface GlbNode {
@@ -48,11 +50,31 @@ function pad4(n: number): number {
  *  BERNAMA + extras yuikaJoint (pivot/axis/limits); node part anak
  *  digantung di bawah node joint. Semua transform node = identitas
  *  (posisi sudah baked di vertex) — joint TIDAK menggeser geometri. */
+/** D219: Euler XYZ derajat → quaternion glTF [x, y, z, w] (rumus
+ *  three.js setFromEuler 'XYZ'; trig deterministik dmath). */
+function eulerDegToQuat(e: Vec3): [number, number, number, number] {
+  const hx = (e[0] * Math.PI) / 360;
+  const hy = (e[1] * Math.PI) / 360;
+  const hz = (e[2] * Math.PI) / 360;
+  const sx = dsin(hx);
+  const cx = dcos(hx);
+  const sy = dsin(hy);
+  const cy = dcos(hy);
+  const sz = dsin(hz);
+  const cz = dcos(hz);
+  return [
+    sx * cy * cz + cx * sy * sz,
+    cx * sy * cz - sx * cy * sz,
+    cx * cy * sz + sx * sy * cz,
+    cx * cy * cz - sx * sy * sz,
+  ];
+}
 export function writeGlb(
   parts: PartResult[],
   title?: string,
   joints: JointDef[] = [],
   poses: ResolvedPose[] = [],
+  anims: AnimDef[] = [],
 ): Uint8Array {
   const json: Record<string, unknown> = {
     asset: { version: "2.0", generator: "yuika-sculpt 1.0" },
@@ -64,7 +86,10 @@ export function writeGlb(
     accessors: [],
     bufferViews: [],
     buffers: [],
+    animations: [],
   };
+  // D219: field animations di-DELETE bila kosong (file lama byte-identik).
+  if (anims.length === 0) delete json.animations;
   const bin: number[] = [];
 
   const addBufferView = (byteLength: number, target: number): number => {
@@ -254,6 +279,66 @@ export function writeGlb(
   sceneRoots.sort((a, b) => a - b);
   (json.scenes as { nodes: number[] }[])[0]!.nodes = sceneRoots;
 
+  // D219: keyframe tracks → glTF animations. Field `animations` HANYA
+  // ditulis bila ada track (file tanpa anim tetap byte-identik dengan
+  // format lama). Interpolasi per-track dari ease key (parser menolak
+  // campuran). rot → quaternion VEC4 (euler XYZ derajat); pos/scale
+  // absolut VEC3 meter. Target node = node part (joint node bisa juga
+  // ditarget bila track dibuat untuk nama joint — byName memuat keduanya).
+  const animBinSegments: Float32Array[] = [];
+  for (const a of anims) {
+    const nodeIdx = byName.get(a.part);
+    if (nodeIdx === undefined) continue; // parser sudah memvalidasi
+    const times = new Float32Array(a.keys.map((k) => k.t));
+    const inView = addBufferView(times.length * 4, 34962);
+    const inAcc = (json.accessors as unknown[]).length;
+    (json.accessors as unknown[]).push({
+      bufferView: inView,
+      componentType: 5126,
+      count: times.length,
+      type: "SCALAR",
+      min: [times[0] ?? 0],
+      max: [times[times.length - 1] ?? 0],
+    });
+    animBinSegments.push(times);
+    const isQuat = a.prop === "rot";
+    const comps = isQuat ? 4 : 3;
+    const values = new Float32Array(a.keys.length * comps);
+    for (let i = 0; i < a.keys.length; i++) {
+      const k = a.keys[i] as KeyDef;
+      if (isQuat) {
+        const q = eulerDegToQuat(k.value);
+        values[i * 4] = q[0];
+        values[i * 4 + 1] = q[1];
+        values[i * 4 + 2] = q[2];
+        values[i * 4 + 3] = q[3];
+      } else {
+        values[i * 3] = k.value[0];
+        values[i * 3 + 1] = k.value[1];
+        values[i * 3 + 2] = k.value[2];
+      }
+    }
+    const outView = addBufferView(values.length * 4, 34962);
+    const outAcc = (json.accessors as unknown[]).length;
+    (json.accessors as unknown[]).push({
+      bufferView: outView,
+      componentType: 5126,
+      count: a.keys.length,
+      type: isQuat ? "VEC4" : "VEC3",
+    });
+    animBinSegments.push(values);
+    const path = a.prop === "rot" ? "rotation" : a.prop === "pos" ? "translation" : "scale";
+    (json.animations as unknown[]).push({
+      name: a.name,
+      channels: [{ sampler: 0, target: { node: nodeIdx, path } }],
+      samplers: [{
+        input: inAcc,
+        output: outAcc,
+        interpolation: (a.keys[0]?.ease ?? "linear") === "step" ? "STEP" : "LINEAR",
+      }],
+    });
+  }
+
   // binary: float32 positions + uint32 indices per part (addBufferView sudah
   // mengalokasikan byte persis; keduanya selalu 4-byte aligned sehingga
   // segmen berurutan tanpa padding antar-segmen). D195: urutan segmen per
@@ -281,7 +366,12 @@ export function writeGlb(
       binCursor += uvBytes.length;
     }
   }
-  const binPadded = bin.length;
+  // D219: segmen binary anim (urutan alokasi = urutan tulis, seperti part).
+  for (const seg of animBinSegments) {
+    const segBytes = new Uint8Array(seg.buffer, seg.byteOffset, seg.byteLength);
+    for (let i = 0; i < segBytes.length; i++) bin[binCursor + i] = segBytes[i] ?? 0;
+    binCursor += segBytes.length;
+  }  const binPadded = bin.length;
   (json.buffers as unknown[]).push({ byteLength: binPadded });
 
   const jsonStr = JSON.stringify(json);

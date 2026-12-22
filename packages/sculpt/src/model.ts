@@ -118,6 +118,31 @@ export interface PoseDef {
   line: number;
 }
 
+/** D219 (expert doc: keyframe tracks sebagai DATA, terpisah dari
+ *  primitif statis; ekspor glTF animations): satu track = nama + part
+ *  target + properti + daftar key ABSOLUT (bukan delta). Kernel render
+ *  PNG TIDAK mengevaluasi animasi (rest pose) — konsultasi: jangan
+ *  bebani rasterizer CPU dengan animasi. */
+export type AnimProp = "rot" | "pos" | "scale";
+
+export interface KeyDef {
+  /** detik, > 0, strictly increasing per track. */
+  t: number;
+  /** rot: derajat Euler XYZ; pos/scale: meter/factor absolut. */
+  value: Vec3;
+  /** glTF interpolation per-track: linear (default) atau step. */
+  ease: "linear" | "step";
+  line: number;
+}
+
+export interface AnimDef {
+  name: string;
+  part: string;
+  prop: AnimProp;
+  keys: KeyDef[];
+  line: number;
+}
+
 export type LightSlot = "key" | "fill" | "rim" | "ambient";
 
 export const LIGHT_SLOTS: readonly LightSlot[] = ["key", "fill", "rim", "ambient"];
@@ -230,11 +255,15 @@ export interface SculptDoc {
   joints: JointDef[];
   /** D200: pose statis (variant) — lihat PoseDef. */
   poses: PoseDef[];
+  /** D219: keyframe tracks (lihat AnimDef). */
+  anims: AnimDef[];
 }
 
 /** Keyword grammar yang DIRENCANAKAN fase berikutnya (informative error).
  *  D182: `light` sudah hidup (slot key/fill/rim/ambient). */
-export const RESERVED_KEYWORDS = ["anim", "tex", "uv", "bone", "skin"] as const;
+export const RESERVED_KEYWORDS = ["tex", "uv", "bone", "skin"] as const;
+
+/** D219: `anim` sudah hidup (keyframe tracks) — dilepas dari reserved. */
 
 export const PRIMITIVES = [
   "box",

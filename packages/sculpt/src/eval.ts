@@ -123,6 +123,8 @@ export interface EvalResult {
   joints: import("./model.js").JointDef[];
   /** D200: pose ter-resolusi (clamped ke limits; kosong = tanpa pose). */
   poses: import("./pose.js").ResolvedPose[];
+  /** D219: keyframe tracks pass-through (tanpa efek geometri). */
+  anims: import("./model.js").AnimDef[];
   /** D200: part dengan pose DITERAPKAN (salinan; untuk renderScene/PNG).
    *  `parts` tetap unposed — writeGlb menulis vertex unposed + node
    *  matrix pose, sehingga buffer mesh identik antar variant. Tanpa
@@ -1115,6 +1117,7 @@ export async function evalSculpt(doc: SculptDoc): Promise<EvalResult> {
   // lalu siapkan salinan posed untuk path render PNG. `parts` (GLB path)
   // TIDAK diubah: buffer mesh tetap identik antar variant — hemat space.
   const poses = resolvePoses(doc.joints ?? [], doc.poses ?? []);
+  const anims = doc.anims ?? []; // D219: pass-through (tanpa efek geometri)
   for (const ps of poses) {
     if (ps.clamped) {
       const j = (doc.joints ?? []).find((x) => x.id === ps.joint);
@@ -1126,5 +1129,5 @@ export async function evalSculpt(doc: SculptDoc): Promise<EvalResult> {
     }
   }
   const renderParts = applyPose(parts, doc.joints ?? [], poses);
-  return { title: doc.title, render, lights: doc.lights ?? [], parts, joints: doc.joints ?? [], poses, renderParts, warnings };
+  return { title: doc.title, render, lights: doc.lights ?? [], parts, joints: doc.joints ?? [], poses, anims, renderParts, warnings };
 }

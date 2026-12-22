@@ -63,7 +63,8 @@ describe("D182: light directive — parse", () => {
 
   it("`light` tidak lagi reserved; keyword lain tetap reserved", () => {
     expect(RESERVED_KEYWORDS).not.toContain("light");
-    expect(RESERVED_KEYWORDS).toContain("anim");
+    // D219: anim kini hidup (keyframe tracks) — keluar dari reserved.
+    expect(RESERVED_KEYWORDS).toContain("tex");
     expect(LIGHT_SLOTS).toEqual(["key", "fill", "rim", "ambient"]);
   });
 });

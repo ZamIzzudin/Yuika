@@ -65,6 +65,15 @@ export interface SceneFacts {
   }[];
   /** D200: pose statis ter-resolusi (optional — kosong/tak ada di
    *  scene tanpa pose; viewer pakai ini untuk initial value slider). */
+  /** D219: ringkasan track anim (tanpa key — hanya struktur). */
+  anims?: {
+    name: string;
+    part: string;
+    prop: "rot" | "pos" | "scale";
+    keys: number;
+    duration: number;
+    ease: "linear" | "step";
+  }[];
   pose?: {
     joint: string;
     deg: number;
@@ -214,6 +223,15 @@ export function sceneFacts(res: EvalResult): SceneFacts {
       joint: p.joint,
       deg: r4(p.deg),
       clamped: p.clamped,
+    })),
+    // D219: track anim (ringkas; keys = jumlah, duration = t key terakhir).
+    anims: (res.anims ?? []).map((a) => ({
+      name: a.name,
+      part: a.part,
+      prop: a.prop,
+      keys: a.keys.length,
+      duration: r4(a.keys[a.keys.length - 1]?.t ?? 0),
+      ease: a.keys[0]?.ease ?? "linear",
     })),
   };
 }
