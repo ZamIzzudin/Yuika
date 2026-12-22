@@ -33,6 +33,16 @@ export {
   type Vec3,
 } from "./model.js";
 export { writeGlb } from "./glb.js";
+// D214/D215 (RENDER-KERNEL fase 6): bake stylized deterministik + GLB
+// baked variant (unlit + atlas) — dipakai tool asset3d_bake.
+export {
+  bakeScene,
+  type BakeOpts,
+  type BakeReport,
+  type BakeResult,
+  type BakedPart,
+} from "./bake.js";
+export { writeBakedGlb } from "./bake-glb.js";
 // D200: pose statis (variant) — murni, dipakai eval/glb/web.
 export { applyPose, poseNodeMatrix, resolvePoses, type ResolvedPose } from "./pose.js";
 export { renderScene, type RenderResult } from "./render.js";

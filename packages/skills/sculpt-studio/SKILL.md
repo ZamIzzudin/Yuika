@@ -1,7 +1,7 @@
 ---
 name: sculpt-studio
 description: "Build 3D assets with the in-process Sculpt Studio kernel: write .sculpt DSL, evaluate to .glb + .png render + geometry facts. Stylized static assets for web, game and video projects (robots, mascots, props, product mockups). Y-up meters, bottom-anchored primitives, deterministic zero-GPU rendering."
-version: 1.3.0
+version: 1.4.0
 author: Yuika Team
 license: MIT
 metadata:
@@ -189,6 +189,22 @@ Use debug modes to answer which subsystem causes an artifact before
 changing anything: albedo for the material, normal for orientation,
 shadow/ao for contact darkening, wireframe for topology. Every render
 returns a structured report (camera, lights, quality) for auditing.
+
+**Bake (D215, phase 6)**: `asset3d_bake path=<file.sculpt>` writes a
+second, derived artifact `<stem>-baked.glb` next to the canonical GLB:
+a KHR_materials_unlit glTF with the studio lighting baked into a texture
+atlas (diffuse + key shadow + ambient + raycast AO + emissive, NO
+specular). Use it when the asset must look right in engines without a
+lighting pipeline (mobile AR, simple embeds). Options: `resolution`
+(atlas side, default 512), `aoRays=8|16|24|32`, `padding`, `camAz`/
+`camEl` (the canonical view that camera-space lights lock to). The bake
+is deterministic: same source and options produce byte-identical files,
+and the response carries an invalidation hash (geometry, materials,
+lights, resolution, padding, rays) - if you change the model, bake
+again. Honest limits: transparent parts (alpha < 1) are skipped, baked
+metal reads matte-dark without its specular, the baked GLB is rest-pose
+static (no rig, no pose), and it never replaces the editable
+`.sculpt`/`.glb` pair - it is a render output, like the PNG.
 
 ## Craft guidance
 

@@ -329,7 +329,8 @@ deliberate deliverables.
 - Transparency is not rendered: parts with alpha < 1 are skipped
   entirely (color and shadow) and counted in the report. The GLB
   viewer still shows them as blended. Real refraction/frosted glass
-  is out of scope for the CPU kernel.
+  is out of scope for the CPU kernel. The bake skips them too
+  (D215).
 - Shadow acne is gone up to 60 degrees and mostly gone at 70+, but
   the slope-scaled bias widens the contact-shadow gap on steep
   slopes (see section 5).
@@ -339,10 +340,13 @@ deliberate deliverables.
 - GGX has no environment/IBL term; metals read darker than the
   three.js preview under ambient-only regions.
 - SSAA is 2x only and linearly averaged.
-- No texture baking path. Baking color+light into GLB textures
-  (phase 6) is the next step: the expert consultation is in (it
-  produced the v4 fixes above), and baking can build on the now
-  settled shadow bias and AO reference.
+- The bake (D214/D215, phase 6) stores diffuse + key shadow +
+  ambient + AO + emissive, with NO specular: baked metal loses its
+  highlight and reads matte. AO resolution is the 32x32 sample grid
+  per region (smoothed by the engine's bilinear filtering). Box
+  unwrap leaves seams at 45 degree zone borders on smooth surfaces.
+  Baked GLB is rest-pose static (no rig, no pose) and is a separate
+  artifact from the editable canonical GLB.
 - Camera strategy is minimal: it picks framing parameters, not focal
   targets or per-part camera rigs.
 - Rig-mode export renders geometry only (rig helpers are viewer
@@ -362,9 +366,14 @@ deliberate deliverables.
    reference removed the false darkening. Whether a horizon-based or
    bilateral-filtered variant is worth it at our scene sizes is
    still open.
-4. **Baking.** The consultation confirms GLB + WebGL as the source
-   of truth and baking at build time. Next step: bake direct + AO
-   into GLB textures for unlit/mobile-AR consumption (phase 6).
+4. ~~Baking.~~ ANSWERED (D214/D215): `asset3d_bake` writes a
+   deterministic stylized bake (diffuse + key shadow + ambient +
+   raycast AO + emissive, no specular) into `<stem>-baked.glb` —
+   KHR_materials_unlit with one texture atlas, for unlit/mobile-AR
+   consumption. Rest-pose static, separate from the editable GLB,
+   with an invalidation hash per the spec. Deferred refinements:
+   albedo-only/indirect bake modes, UV island packing denser than
+   the box unwrap, and light-map style indirect GI.
 5. **Preview parity.** The expert suggests capturing user-facing PNG
    from the same renderer (GL canvas, or headless Chromium with
    SwiftShader) instead of maintaining two engines. The CPU kernel
@@ -376,6 +385,8 @@ deliberate deliverables.
 | File | Role |
 | --- | --- |
 | `packages/sculpt/src/raster.ts` | pure rasterizer: passes 0-2, color pipeline, report |
+| `packages/sculpt/src/bake.ts` | D214: deterministic stylized bake (raycast AO, box unwrap, texel lighting) |
+| `packages/sculpt/src/bake-glb.ts` | D215: baked GLB writer (KHR_materials_unlit + atlas texture) |
 | `packages/sculpt/src/dmath.ts` | deterministic math (trig, roots, gamma powers) |
 | `packages/sculpt/src/strategy.ts` | camera profiles from scene facts (D210) |
 | `packages/sculpt/src/render.ts` | Node wrapper: raster + PNG encode + report |

@@ -308,3 +308,61 @@ describe("asset3d_render (D173)", () => {
     expect(res["criticalIssues"]).toBeUndefined();
   });
 });
+
+describe("asset3d_bake (D215)", () => {
+  beforeEach(() => {
+    resetRegistryForTests();
+    registerSculptTools();
+    ws = fs.mkdtempSync(path.join(os.tmpdir(), "yui-sculpt-"));
+  });
+  afterEach(() => {
+    fs.rmSync(ws, { recursive: true, force: true });
+  });
+
+  it("menulis <stem>-baked.glb unlit + report deterministik", { timeout: 60000 }, async () => {
+    await registry.dispatch("asset3d_eval", { path: "assets/bot.sculpt", source: BOT }, ctx());
+    const r = await registry.dispatch("asset3d_bake", { path: "assets/bot.sculpt" }, ctx());
+    expect(r.isError).toBeFalsy();
+    const res = r.result as Record<string, unknown>;
+    expect(res["baked"]).toBe("assets/bot-baked.glb");
+    const bytes = fs.readFileSync(path.join(ws, "assets", "bot-baked.glb"));
+    expect(bytes.length).toBeGreaterThan(100);
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    expect(dv.getUint32(0, true)).toBe(0x46546c67);
+    const jsonLen = dv.getUint32(12, true);
+    const json = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + jsonLen))) as Record<string, unknown>;
+    expect(json.extensionsUsed).toEqual(["KHR_materials_unlit"]);
+    expect((json.meshes as unknown[]).length).toBe(2);
+    expect((json.images as unknown[]).length).toBe(1);
+    const rep = res["report"] as Record<string, Record<string, unknown>>;
+    expect(rep?.["mode"]).toBe("stylized");
+    expect(rep?.["invalidation"]?.["algo"]).toBe("bake1");
+    expect(rep?.["invalidation"]?.["pose"]).toBe("rest");
+    expect((rep?.["atlas"] as Record<string, unknown> | undefined)?.["parts"]).toBe(2);
+    // deterministik: bake ulang byte identik
+    await registry.dispatch("asset3d_bake", { path: "assets/bot.sculpt" }, ctx());
+    const bytes2 = fs.readFileSync(path.join(ws, "assets", "bot-baked.glb"));
+    expect(bytes2.equals(bytes)).toBe(true);
+  });
+
+  it("opsi resolution/aoRays mengubah atlas dan hash invalidation", { timeout: 60000 }, async () => {
+    await registry.dispatch("asset3d_eval", { path: "assets/bot.sculpt", source: BOT }, ctx());
+    const a = await registry.dispatch("asset3d_bake", { path: "assets/bot.sculpt", resolution: 128, aoRays: 8 }, ctx());
+    const b = await registry.dispatch("asset3d_bake", { path: "assets/bot.sculpt", resolution: 128 }, ctx());
+    expect(a.isError).toBeFalsy();
+    expect(b.isError).toBeFalsy();
+    const ra = ((a.result as Record<string, unknown>)["report"] ?? {}) as Record<string, Record<string, unknown>>["report"];
+    const rb = ((b.result as Record<string, unknown>)["report"] ?? {}) as Record<string, Record<string, unknown>>["report"];
+    expect((ra["atlas"] as Record<string, unknown> | undefined)?.["size"]).toBe(128);
+    expect((ra["invalidation"] as Record<string, unknown> | undefined)?.["aoRays"]).toBe(8);
+    expect((rb["invalidation"] as Record<string, unknown> | undefined)?.["aoRays"]).toBe(24);
+    expect((ra["invalidation"] as Record<string, unknown>)["geometry"]).toBe((rb["invalidation"] as Record<string, unknown>)["geometry"]);
+  });
+
+  it("error path: path tanpa .sculpt / file tak ada", async () => {
+    const r1 = await registry.dispatch("asset3d_bake", { path: "assets/bot.txt" }, ctx());
+    expect(r1.isError).toBe(true);
+    const r2 = await registry.dispatch("asset3d_bake", { path: "assets/ghost.sculpt" }, ctx());
+    expect(r2.isError).toBe(true);
+  });
+});

@@ -13,6 +13,8 @@ import {
   evalSculpt,
   qualityReport,
   renderScene,
+  bakeScene,
+  writeBakedGlb,
   planCameraProfile,
   type RenderProfile,
   type RenderOpts,
@@ -384,6 +386,72 @@ registry.register({
               : {}),
             // D201: durasi render (ms, wall-clock).
             renderMs: Date.now() - rt0,
+          },
+        };
+      } catch (err) {
+        return { result: { error: err instanceof Error ? err.message : String(err) }, isError: true };
+      }
+    },
+  });
+  // D215 (RENDER-KERNEL fase 6, spec P2): bake stylized deterministik.
+  // Menulis artefak DERIVATIF terpisah dari GLB kanonik (spec 12.4:
+  // editable source vs baked texture): <stem>-baked.glb = glTF unlit
+  // (KHR_materials_unlit) + satu tekstur atlas — siap mobile AR /
+  // engine tanpa pipeline cahaya. Rest pose, statis (tanpa rig/pose).
+  registry.register({
+    name: "asset3d_bake",
+    description:
+      "Bake stylized lighting (kernel v4: diffuse of key/fill/rim + key shadow + ambient hemisphere x raycast AO + emissive; NO specular) from an existing .sculpt file into <stem>-baked.glb — a KHR_materials_unlit glTF with one texture atlas, ready for mobile AR or engines without a lighting pipeline. Deterministic and separate from the editable <stem>.glb. Transparent parts (alpha < 1) are skipped like the PNG render; baked metal loses its specular highlight (stylized matte). Invalidation hash covers geometry, materials, lights, canonical camera az/el, resolution, padding and ray count. Options: resolution (atlas side, default 512), padding (dilation 0-8, default 2), aoRays (8/16/24/32, default 24), camAz/camEl (canonical view angle for camera-space lights, default 35/18 — world lights ignore this).",
+    parameters: z.object({
+      path: z.string().min(1).describe("path relatif workspace file .sculpt"),
+      resolution: z.number().int().min(64).max(4096).optional().describe("sisi atlas (default 512)"),
+      padding: z.number().int().min(0).max(8).optional().describe("iterasi dilasi tepi (default 2)"),
+      aoRays: z.union([z.literal(8), z.literal(16), z.literal(24), z.literal(32)]).optional().describe("jumlah ray AO per sampel (default 24)"),
+      camAz: z.number().min(-360).max(360).optional().describe("azimuth kamera kanonik utk light kamera (default 35)"),
+      camEl: z.number().min(-90).max(90).optional().describe("elevasi kamera kanonik (default 18)"),
+    }),
+    approvalPolicy: (args: { path: string }) => sculptPrefix(args.path.replace(/\\/g, "/")),
+    handler: async (
+      args: { path: string; resolution?: number; padding?: number; aoRays?: 8 | 16 | 24 | 32; camAz?: number; camEl?: number },
+      ctx,
+    ) => {
+      const rel = args.path.replace(/\\/g, "/");
+      if (!rel.toLowerCase().endsWith(".sculpt")) {
+        return { result: { error: "path harus berakhiran .sculpt" }, isError: true };
+      }
+      const abs = safeProjectPath(ctx.workspacePath, rel);
+      let source: string;
+      try {
+        source = await fs.promises.readFile(abs, "utf-8");
+      } catch {
+        return { result: { error: `file tidak ditemukan: ${rel}` }, isError: true };
+      }
+      const parsed = parseSculpt(source);
+      if (!parsed.doc) {
+        return { result: { error: "sculpt invalid: perbaiki file dengan asset3d_eval dulu" }, isError: true };
+      }
+      try {
+        const ev = await evalSculpt(parsed.doc as SculptDoc);
+        const t0 = Date.now();
+        const bake = bakeScene(ev.parts, {
+          ...(args.resolution ? { resolution: args.resolution } : {}),
+          ...(args.padding !== undefined ? { padding: args.padding } : {}),
+          ...(args.aoRays ? { aoRays: args.aoRays } : {}),
+          ...(args.camAz !== undefined ? { camAz: args.camAz } : {}),
+          ...(args.camEl !== undefined ? { camEl: args.camEl } : {}),
+        });
+        const baked = rel.replace(/\.sculpt$/i, "-baked.glb");
+        const glbBytes = writeBakedGlb(bake, ev.title);
+        await fs.promises.writeFile(safeProjectPath(ctx.workspacePath, baked), glbBytes);
+        log.info({ path: rel, baked, parts: bake.parts.length, res: bake.report.atlas.size }, "sculpt baked");
+        return {
+          result: {
+            path: rel,
+            baked,
+            parts: bake.parts.length,
+            report: bake.report,
+            bytes: glbBytes.length,
+            bakeMs: Date.now() - t0,
           },
         };
       } catch (err) {
