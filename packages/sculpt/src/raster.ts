@@ -708,7 +708,16 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
 
   // pass 2: shading → linier Float32 (SS res)
   const lin = new Float32Array(SW * SH * 3);
-  const clayAlb = 0.5;
+  // D210 perf: konstanta per-frame di-hoist KELUAR loop piksel —
+  // alokasi per-piksel (lights/f0/spec) membuat test manifold+render
+  // borderline 5s di CI runner lambat.
+  const isClay = opts.clay === true;
+  const CLAY_ALB: [number, number, number] = [0.5, 0.5, 0.5];
+  const LIGHTS: [V3, { r: number; g: number; b: number }, number, boolean][] = [
+    [L.key.dir, L.key.col, L.key.i, true],
+    [L.fill.dir, L.fill.col, L.fill.i, false],
+    [L.rim.dir, L.rim.col, L.rim.i, false],
+  ];
   for (let y = 0; y < SH; y++) {
     for (let x = 0; x < SW; x++) {
       const i = y * SW + x;
@@ -743,14 +752,12 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
       });
       const viewDir = norm(sub(cam.eye, pos));
       const mat = part.mat;
-      const alb: [number, number, number] = opts.clay
-        ? [clayAlb, clayAlb, clayAlb]
-        : [mat.color[0], mat.color[1], mat.color[2]];
-      const metal = opts.clay ? 0 : mat.metal;
-      const rough = opts.clay ? 0.6 : Math.max(0.05, mat.rough);
-      let r = opts.clay ? 0 : mat.emissive[0];
-      let g = opts.clay ? 0 : mat.emissive[1];
-      let b = opts.clay ? 0 : mat.emissive[2];
+      const alb = isClay ? CLAY_ALB : mat.color;
+      const metal = isClay ? 0 : mat.metal;
+      const rough = isClay ? 0.6 : Math.max(0.05, mat.rough);
+      let r = isClay ? 0 : mat.emissive[0];
+      let g = isClay ? 0 : mat.emissive[1];
+      let b = isClay ? 0 : mat.emissive[2];
 
       // --- diagnostik murni (spec 13): tanpa lighting ---
       if (debug === "albedo") {
@@ -804,20 +811,13 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
         continue;
       }
 
-      const lights: [V3, { r: number; g: number; b: number }, number, boolean][] = [
-        [L.key.dir, L.key.col, L.key.i, true],
-        [L.fill.dir, L.fill.col, L.fill.i, false],
-        [L.rim.dir, L.rim.col, L.rim.i, false],
-      ];
       const noV = Math.max(1e-4, dot(n, viewDir));
       const rough2 = rough * rough;
       const a2 = rough2 * rough2;
-      const f0: [number, number, number] = [
-        0.04 + (alb[0] - 0.04) * metal,
-        0.04 + (alb[1] - 0.04) * metal,
-        0.04 + (alb[2] - 0.04) * metal,
-      ];
-      for (const [ld, lc, li, isKey] of lights) {
+      const f0r = 0.04 + (alb[0] - 0.04) * metal;
+      const f0g = 0.04 + (alb[1] - 0.04) * metal;
+      const f0b = 0.04 + (alb[2] - 0.04) * metal;
+      for (const [ld, lc, li, isKey] of LIGHTS) {
         const ndl = Math.max(0, dot(n, ld));
         const shadowMul = isKey ? sh : 1;
         let dr = 0;
@@ -831,11 +831,12 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
             const D = ggxD(noH, a2);
             const G = ggxG(noV, ndl, a2);
             const denom = 4 * noV * Math.max(ndl, 1e-4);
-            // spec: F = F0 + (1-F0)(1-VoH)^5 per kanal
+            // spec: F = F0 + (1-F0)(1-VoH)^5 per kanal (skalar, tanpa alloc)
             const fs = dPowInt(1 - voH, 5);
-            const kr = (f0[0] + (1 - f0[0]) * fs) * ((D * G) / denom);
-            const kg = (f0[1] + (1 - f0[1]) * fs) * ((D * G) / denom);
-            const kb = (f0[2] + (1 - f0[2]) * fs) * ((D * G) / denom);
+            const dgx = (D * G) / denom;
+            const kr = (f0r + (1 - f0r) * fs) * dgx;
+            const kg = (f0g + (1 - f0g) * fs) * dgx;
+            const kb = (f0b + (1 - f0b) * fs) * dgx;
             // diffuse turun saat metal naik (kd = 1-metal)
             dr = ndl * li * shadowMul * (alb[0] * (1 - metal) * lc.r + kr * lc.r);
             dg = ndl * li * shadowMul * (alb[1] * (1 - metal) * lc.g + kg * lc.g);
@@ -845,11 +846,12 @@ export function rasterizeScene(parts: PartResult[], opts: RenderOpts): RasterRes
           const hvec = norm(add(ld, viewDir));
           const shininess = Math.max(4, Math.round(2 / (rough * rough + 1e-4) - 2));
           const specPow = dPowInt(Math.max(0, dot(n, hvec)), shininess);
-          const spec: [number, number, number] = metal > 0.5 ? [alb[0], alb[1], alb[2]] : [1, 1, 1];
           const ks = 0.06 + metal * 0.7;
-          dr = ndl * li * shadowMul * (alb[0] * (1 - metal) * lc.r + specPow * ks * spec[0]);
-          dg = ndl * li * shadowMul * (alb[1] * (1 - metal) * lc.g + specPow * ks * spec[1]);
-          db = ndl * li * shadowMul * (alb[2] * (1 - metal) * lc.b + specPow * ks * spec[2]);
+          // spec metal = albedo, dielektrik = putih (skalar, tanpa alloc)
+          const isMetal = metal > 0.5;
+          dr = ndl * li * shadowMul * (alb[0] * (1 - metal) * lc.r + specPow * ks * (isMetal ? alb[0] : 1));
+          dg = ndl * li * shadowMul * (alb[1] * (1 - metal) * lc.g + specPow * ks * (isMetal ? alb[1] : 1));
+          db = ndl * li * shadowMul * (alb[2] * (1 - metal) * lc.b + specPow * ks * (isMetal ? alb[2] : 1));
         }
         if (debug === "direct") {
           r += dr;

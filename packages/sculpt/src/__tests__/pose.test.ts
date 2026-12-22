@@ -81,7 +81,10 @@ describe("pose statement (D200)", () => {
     expect(arm[2]).toBeCloseTo(P[2]! - 1, 9);
   });
 
-  it("invariant SPACE: BIN GLB identik antar variant pose — hanya node matrix/JSON berubah", async () => {
+  it(
+    "invariant SPACE: BIN GLB identik antar variant pose — hanya node matrix/JSON berubah",
+    { timeout: 30000 },
+    async () => {
     const plain = await buildSculpt(SRC());
     const posed = await buildSculpt(SRC("pose neck=35"));
     if (!plain.ok || !posed.ok) throw new Error("build gagal");

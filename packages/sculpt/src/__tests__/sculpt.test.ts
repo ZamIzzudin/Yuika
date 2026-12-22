@@ -139,7 +139,7 @@ describe("eval", () => {
     expect(t.eval.parts[0]?.volume).toBeLessThan(Math.PI * 0.25 * 2);
   });
 
-  it("boolean cut reduces volume", async () => {
+  it("boolean cut reduces volume", { timeout: 30000 }, async () => {
     const solid = await buildSculpt(`part a = box(2, 2, 2)\n`);
     const cut = await buildSculpt(`part a = box(2, 2, 2) - cyl(r=0.5, h=3, seg=32)\n`);
     expect(solid.ok && cut.ok).toBe(true);
