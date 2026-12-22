@@ -16,9 +16,10 @@ import { HomeSpace } from "./HomeSpace";
 
 const FIRST = "Hello, Wanna Build Something?";
 const FINAL = "Hello, Let's Build Something!";
-/** D211: jumlah kartu project maksimum di grid HOME; sisanya lewat
+/** D211: jumlah kartu project MAKSIMUM di grid HOME (8; total 9 slot
+ *  bersama kartu Create di posisi pertama); sisanya lewat
  *  CTA "Wrap Other" (modal berisi seluruh kartu, scrollable). */
-const MAX_HOME_CARDS = 9;
+const MAX_HOME_CARDS = 8; // 8 kartu project + kartu Create = 9 slot total
 
 /** "2 Hours Ago" relative times in English, refreshed every 30s so the
  *  Home cards never go stale without a reload. <45s -> "Just Now". */
