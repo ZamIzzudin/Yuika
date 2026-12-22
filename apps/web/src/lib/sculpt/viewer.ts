@@ -22,10 +22,25 @@ export interface SculptViewer {
   /** D200: set sudut pose joint (derajat) — rotasi node di sekitar
    *  pivot (identik matrix kernel T(P)·R·T(-P)); preview live. */
   setJointPose(id: string, deg: number): void;
+  /** D201: mode inspeksi — "rig" = mesh ghost + helper joint
+   *  (pivot, tripod, ring rotasi, garis hierarki). Read-only. */
+  setMode(mode: SculptViewMode): void;
+  /** D201: data UV per part (TEXCOORD_0) untuk render 2D di tab. */
+  uvCharts(): UvChart[];
   dispose(): void;
 }
 
 /** D200: kontrol pose satu joint (dibaca dari extras yuikaJoint GLB). */
+/** D201: mode view (model = shaded default; rig = inspeksi rig). */
+export type SculptViewMode = "model" | "rig";
+
+/** D201: chart UV satu part — pasangan (u,v) per vertex triangle
+ *  (urutan index; 6 angka per triangle) untuk digambar 2D. */
+export interface UvChart {
+  part: string;
+  uvs: number[];
+}
+
 export interface JointControl {
   id: string;
   axis: "x" | "y" | "z";
@@ -54,6 +69,10 @@ interface ViewerCtx {
   sel: Set<string>;
   /** D180: mesh per part (kernel: satu mesh per part; nama node = part). */
   meshesByPart: Map<string, import("three").Mesh>;
+  /** D201: mode view aktif. */
+  mode: "model" | "rig";
+  /** D201: group helper rig (pivot/tripod/ring/garis) — null = off. */
+  rig: import("three").Group | null;
 }
 
 export async function createSculptViewer(
@@ -151,6 +170,122 @@ export async function createSculptViewer(
   // marquee area (proyeksi layar bbox part; Shift+Ctrl+drag = aditif).
   // Drag biasa tetap orbit (OrbitControls); saat marquee aktif controls
   // dimatikan sementara agar gesture tidak memutar kamera.
+  // ---- D201: mode inspeksi rig ----
+  function disposeRig(): void {
+    if (!ctx.rig) return;
+    scene.remove(ctx.rig);
+    ctx.rig.traverse((o) => {
+      const any = o as import("three").Mesh & {
+        geometry?: import("three").BufferGeometry;
+        material?: import("three").Material,
+      };
+      any.geometry?.dispose?.();
+      if (any.material) (Array.isArray(any.material) ? any.material : [any.material]).forEach((m) => m.dispose());
+    });
+    ctx.rig = null;
+  }
+
+  function ghost(on: boolean): void {
+    for (const mesh of ctx.meshesByPart.values()) {
+      const mat = mesh.material as import("three").MeshStandardMaterial | undefined;
+      if (!mat || Array.isArray(mat)) continue;
+      mat.transparent = on;
+      mat.opacity = on ? 0.22 : 1;
+      mat.depthWrite = !on;
+      mat.needsUpdate = true;
+    }
+  }
+
+  function buildRig(): void {
+    disposeRig();
+    if (ctx.mode !== "rig" || !ctx.root) return;
+    ctx.root.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(ctx.root);
+    const diag = Math.max(box.getSize(new THREE.Vector3()).length(), 0.05);
+    const r = Math.max(diag * 0.012, 0.004);
+    const grp = new THREE.Group();
+    grp.name = "__yuika_rig";
+    const line = (
+      a: import("three").Vector3,
+      b: import("three").Vector3,
+      color: number,
+      opacity = 1,
+    ) => {
+      const l = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([a, b]),
+        new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity, depthTest: false }),
+      );
+      l.renderOrder = 999;
+      return l;
+    };
+    ctx.root.traverse((o) => {
+      const j = (o.userData as { yuikaJoint?: { axis?: string; pivot?: number[]; poseDeg?: number } }).yuikaJoint;
+      if (!j) return;
+      const parent = o.parent;
+      if (!parent) return;
+      const pivotLocal = new THREE.Vector3(j.pivot?.[0] ?? 0, j.pivot?.[1] ?? 0, j.pivot?.[2] ?? 0);
+      const wp = parent.localToWorld(pivotLocal.clone());
+      // pivot marker (selalu terlihat menembus ghost mesh).
+      const marker = new THREE.Mesh(
+        new THREE.SphereGeometry(r, 12, 8),
+        new THREE.MeshBasicMaterial({ color: 0xe8b04b, depthTest: false }),
+      );
+      marker.position.copy(wp);
+      marker.renderOrder = 1001;
+      grp.add(marker);
+      // tripod sumbu (x merah, y hijau, z biru — konvensi three.js).
+      const len = diag * 0.055;
+      grp.add(line(wp, wp.clone().add(new THREE.Vector3(len, 0, 0)), 0xff5f56));
+      grp.add(line(wp, wp.clone().add(new THREE.Vector3(0, len, 0)), 0x61d47a));
+      grp.add(line(wp, wp.clone().add(new THREE.Vector3(0, 0, len)), 0x59a7ff));
+      // ring rotasi (bidang ⊥ axis) + penanda sudut pose saat ini.
+      const axis = new THREE.Vector3(
+        j.axis === "x" ? 1 : 0,
+        j.axis === "y" ? 1 : 0,
+        j.axis === "z" ? 1 : 0,
+      );
+      const u = Math.abs(axis.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+      u.crossVectors(axis, u).normalize();
+      const w2 = new THREE.Vector3().crossVectors(axis, u);
+      const R = diag * 0.085;
+      const ringPts: import("three").Vector3[] = [];
+      for (let t = 0; t <= 48; t++) {
+        const th = (t / 48) * Math.PI * 2;
+        ringPts.push(wp.clone().add(u.clone().multiplyScalar(Math.cos(th) * R)).add(w2.clone().multiplyScalar(Math.sin(th) * R)));
+      }
+      const ring = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(ringPts),
+        new THREE.LineBasicMaterial({ color: 0xe8b04b, transparent: true, opacity: 0.4, depthTest: false }),
+      );
+      ring.renderOrder = 998;
+      grp.add(ring);
+      const deg = j.poseDeg ?? 0;
+      const rad = (deg * Math.PI) / 180;
+      grp.add(
+        line(
+          wp,
+          wp.clone().add(u.clone().multiplyScalar(Math.cos(rad) * R)).add(w2.clone().multiplyScalar(Math.sin(rad) * R)),
+          0xf4d78a,
+        ),
+      );
+      // garis hierarki: part parent → pivot → part child.
+      const parentMesh = parent as import("three").Mesh;
+      if (parentMesh.geometry) {
+        const pb = new THREE.Box3().setFromObject(parentMesh);
+        const pc = pb.getCenter(new THREE.Vector3());
+        grp.add(line(pc, wp, 0x8e959f, 0.5));
+      }
+      const child = o.children[0] as import("three").Mesh | undefined;
+      if (child && child.geometry) {
+        const cb = new THREE.Box3().setFromObject(child);
+        const cc = cb.getCenter(new THREE.Vector3());
+        grp.add(line(wp, cc, 0xe8b04b, 0.8));
+      }
+    });
+    scene.add(grp);
+    ctx.rig = grp;
+  }
+
   const emitSel = (): void => {
     opts.onSelectionChange?.([...ctx.sel].sort());
   };
@@ -344,6 +479,8 @@ export async function createSculptViewer(
     ro: new ResizeObserver(() => void resize()),
     sel: new Set<string>(),
     meshesByPart: new Map(),
+    mode: "model",
+    rig: null,
   };
 
   function resize(): void {
@@ -427,6 +564,11 @@ export async function createSculptViewer(
       applyHighlight();
       emitSel();
       frame(facts);
+      // D201: mode rig aktif → ghost + helper dibangun ulang.
+      if (ctx.mode === "rig") {
+        ghost(true);
+        buildRig();
+      }
     },
     jointControls() {
       const out: JointControl[] = [];
@@ -472,6 +614,32 @@ export async function createSculptViewer(
         o.matrix.copy(m);
         o.updateMatrixWorld(true);
       });
+      // D201: penanda sudut pose di helper ikut berganti.
+      if (ctx.mode === "rig") buildRig();
+    },
+    setMode(mode) {
+      ctx.mode = mode;
+      ghost(mode === "rig");
+      if (mode === "rig") buildRig();
+      else disposeRig();
+    },
+    uvCharts() {
+      const out: UvChart[] = [];
+      for (const [part, mesh] of ctx.meshesByPart) {
+        const geo = mesh.geometry;
+        const uv = geo.getAttribute("uv");
+        const idx = geo.getIndex();
+        if (!uv || !idx) continue;
+        const uvs: number[] = [];
+        for (let t = 0; t < idx.count; t += 3) {
+          for (let k = 0; k < 3; k++) {
+            const vi = idx.getX(t + k);
+            uvs.push(uv.getX(vi), uv.getY(vi));
+          }
+        }
+        if (uvs.length > 0) out.push({ part, uvs });
+      }
+      return out;
     },
     resetView() {
       if (ctx.root) {
@@ -513,6 +681,7 @@ export async function createSculptViewer(
       canvas.removeEventListener("pointerup", onUp);
       canvas.removeEventListener("pointercancel", onCancel);
       onCancel();
+      disposeRig();
       disposeRoot();
       controls.dispose();
       renderer.dispose();

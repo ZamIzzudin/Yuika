@@ -4276,3 +4276,75 @@ Ritual: sculpt 82 (76 + 6 pose baru: parse/last-wins/error English/
    clamp/matrix-pivot/BIN-identik/PNG-berubah/determinisme); core 828;
    e2e sculpt-pose 1/1 + sculpt 5/5 (regresi); typecheck 7/7; biome
    per-package exit 0; boundary exit 0 (dicek eksplisit).
+## D201 - Inspect modes (Rig/UV) + export/attach view + timing + thinking modal
+
+Permintaan user (batch 6 + 1 fix): (1) mode inspeksi rig (ghost +
+helper joint) di viewer; (2) mode UV (chart TEXCOORD_0 2D); (3)
+attach VIEW ke chat (PNG user-captured); (4) timing per-section
+kernel + durasi iterasi refine; (5) export view PNG dari angle
+kamera user; (6) bubble reasoning tertutup default + pill mascot
+modal thinking live; (7) fix error Start workshop (Fastify
+empty-json); (8) bubble chat +2px (13px -> 15px).
+
+1. Kernel: BuildTimings {parseMs, evalMs, glbMs, pngMs, totalMs} di
+   buildSculpt (Date.now per section; jumlah section = total persis,
+   diuji).
+2. Core: asset3d_eval sections (parse/eval/glb/png/total, English);
+   asset3d_render renderMs; refine RefineIteration.durationMs +
+   RefineSummary.totalMs; reference-tools refinement.totalMs.
+   Determinisme test: strip timing sebelum compare.
+3. viewer.ts: SculptViewMode model/rig + setMode + uvCharts(); rig
+   ghost (opacity 0.22, depthWrite off) + helper: pivot sphere
+   0xe8b04b, tripod axis x/y/z, ring rotasi, pose-marker di sudut
+   poseDeg, garis hierarki; depthTest false menembus ghost; rebuild
+   saat setGlb/setJointPose; dispose bersih.
+4. UV view: canvas 2D overlay (bukan WebGL) - checker 8x8, wire tri
+   per part palet 8 warna, label part di centroid, flip v glTF
+   (py = 1 - v), pesan jujur bila TEXCOORD_0 hilang.
+5. Export view to PNG: WebGL canvas preserveDrawingBuffer=true,
+   WYSIWYG angle kamera user, nama <base>-view-<mode>.png. BUKAN
+   pengganti PNG deterministik kernel (canonical tetap
+   asset3d_eval - skill mendokumentasikan ini jujur).
+6. Attach view: uploadFile scope session (data WAJIB ArrayBuffer)
+   -> chip composer (Camera) -> embed '[sculpt views attached]' +
+   path; persona baca via doc_read/vision; max 4 (slice -4).
+7. Thinking: bubble reasoning <details> TERTUTUP default (akar
+   masalah: accordion streaming auto-open tumbuh terus mencuri
+   scroll); ThinkingLive.tsx diekstrak dari ChatView (boundary
+   800): pill mascot saat busy + elapsed mm:ss + tail 90 char;
+   modal auto-scroll internal + Escape/X/backdrop; footer jujur
+   live-only.
+8. WorkshopPanel: POST tanpa body TIDAK boleh membawa content-type
+   json (Fastify 400 empty-json - error user 'Start' di tab
+   Config). Regresi api inject: tanpa header 200; dengan header +
+   body kosong 400 (terdokumentasi sebagai kontrak klien).
+9. Bubble chat +2px: text-body 13px -> text-[15px] untuk user +
+   agent (comment D201; token tak diubah).
+
+Trap D201: (ev) backtick dalam inline node -e DIEKSPANSI bash -
+   konten backtick WAJIB file .cjs (kambuh di D200 docs); (ew)
+   uploadFile data HARUS ArrayBuffer bukan Uint8Array; (ex) JSX
+   via .cjs rawan syntax - tsc SEGERA setelah patch; (ey)
+   determinisme: strip durationMs/totalMs sebelum JSON compare;
+   (ez) fakeRefinement wajib totalMs: 0; (fa) page.tsx DUA ChatView
+   instance (anchor 26 spasi; loop count harus 2). LATE: (fb)
+   boundary ChatView > 800 baris setelah pill+modal -> ekstrak
+   ThinkingLive.tsx (ChatView 793); (fc) script wiring INSERT
+   menimpa baris anchor - sculptRefs prop hilang senyap, chip
+   sculpt-parts hilang (D180 + smoke e2e merah; insert WAJIB
+   menyertakan baris asli + verifikasi jumlah prop); (fd) e2e
+   sculpt-inspect seed posebot kena trap es LAGI (parent base pada
+   child joint) - head TANPA parent; (fe) getByText 'Posebot'
+   ambigu nama project lama - scope ke panel facts; assert font
+   bubble: div[class*='15px'] bukan div pertama (chip caption
+   12px); (ff) script edit api.test.ts memakan closing brace -
+   vitest run segera untuk parse; (fg) Fastify menolak content-type
+   json + body kosong ('Body cannot be empty...') - header hanya
+   saat ada payload.
+
+Ritual: sculpt 83 (+1 timings); core 828; api 85 (+1 D201b); e2e
+   BARU sculpt-inspect 1/1 (rig marker readback, UV chart pixel,
+   download event, attach chip + embed path, bubble 15px) +
+   regresi sculpt 5/5 + pose 1/1 + smoke + chat-slash + files-
+   tree/delete 12/12; typecheck 7/7; biome per-package exit 0;
+   boundary exit 0 (ChatView 793 < 800); web build hijau.

@@ -49,10 +49,14 @@ export interface RefineIteration {
   minScoreBefore: number;
   minScoreAfter: number;
   accepted: boolean;
+  /** D201: durasi iterasi ini (ms, wall-clock) — jujur di-report. */
+  durationMs: number;
 }
 
 export interface RefineSummary {
   iterations: RefineIteration[];
+  /** D201: durasi total loop reparasi (ms). */
+  totalMs: number;
   stoppedReason: "gate-pass" | "budget-exhausted" | "no-actionable-repair" | "no-improvement";
   repairsApplied: number;
   /** Iterasi best-known-good (0 = kondisi awal, N = setelah iterasi N). */
@@ -412,6 +416,7 @@ function nextRepair(
  *  (checkpoint best-known-good); reparasi yang ditolak mengembalikan
  *  state ke checkpoint. */
 export async function refineReconstruction(input: RefineInput): Promise<RefineOutput> {
+  const rt0 = Date.now();
   const { manifest, scale } = input;
   let plan: ModelingPlan = structuredClone(input.plan);
   let build: BuildSculptResult = input.build;
@@ -431,6 +436,7 @@ export async function refineReconstruction(input: RefineInput): Promise<RefineOu
     const repair = pending ?? nextRepair(manifest, plan, build, best.assessment, scale);
     pending = undefined;
     if (repair === undefined) break;
+    const it0 = Date.now();
     const candidate: ModelingPlan = structuredClone(plan);
     repair.apply(candidate);
     const candidateBuild = buildSculptSource(candidate, { scale });
@@ -445,6 +451,7 @@ export async function refineReconstruction(input: RefineInput): Promise<RefineOu
       minScoreBefore: best.assessment.minScore,
       minScoreAfter: after.minScore,
       accepted,
+      durationMs: Date.now() - it0,
     });
     if (!accepted) {
       // Reparasi tidak membaikkan sinyal targetnya (atau guard
@@ -498,6 +505,7 @@ export async function refineReconstruction(input: RefineInput): Promise<RefineOu
   return {
     summary: {
       iterations,
+      totalMs: Date.now() - rt0,
       stoppedReason,
       repairsApplied,
       bestIteration,

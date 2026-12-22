@@ -187,6 +187,29 @@ Honest limits: pose rotates joints only (rig data, no skinning). An
 expression variant needs separate parts (brows, mouth) moved/scaled;
 mesh deformation and blend shapes are NOT supported - do not claim
 them.
+## Inspect modes and view sharing (D201)
+
+The web viewer has three inspect modes (user-controlled,
+read-only):
+
+- MODEL: the normal shaded mesh.
+- RIG: ghost mesh plus joint helpers (pivot dot, axis tripod,
+  rotation ring, pose marker at the current angle, hierarchy
+  lines). Rig view never modifies the asset.
+- UV: a 2D chart of TEXCOORD_0 per part (texture space 0..1,
+  palette per part). If the scene has no UV data, the chart
+  says so honestly.
+
+VIEW SHARING: the user can export the current viewer canvas to
+PNG (their camera angle) and attach it to the chat. Be honest:
+that PNG is a WYSIWYG approximation of the user view, NOT the
+canonical render. Canonical geometry/PNG ground truth remains
+asset3d_eval (deterministic kernel render).
+
+TIMING: asset3d_eval reports sections (parse/eval/glb/png/total,
+milliseconds wall-clock) and asset3d_render reports renderMs.
+Refine loops report durationMs per iteration. Use these numbers
+to diagnose slow scenes; do not fabricate timing.
 ## Honest limits (v1)
 
 - No rigging/skeletal animation yet (pivots + hierarchy are the

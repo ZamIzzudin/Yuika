@@ -90,6 +90,11 @@ const fake = {
         }
       : null,
   workshop: {
+    start: async (id: string) => ({
+      projectId: id, state: "running", containerName: `yuika-ws-${id}`, volumeName: `yuika-ws-vol-${id}`,
+      backend: "docker", createdAt: 0, lastWakeAt: 1, lastSleepAt: null, uptimeMs: 0,
+      egressAllow: [], resourceCap: { memory: "2g", cpus: "2", pidsLimit: 512 },
+    }),
     info: (id: string) => ({
       projectId: id, state: "absent", containerName: `yuika-ws-${id}`, volumeName: `yuika-ws-vol-${id}`,
       backend: "docker", createdAt: 0, lastWakeAt: null, lastSleepAt: null, uptimeMs: 0,
@@ -155,6 +160,18 @@ describe("apps/api REST contract", () => {
     expect((l.json() as { log: unknown[] }).log).toEqual([]);
     const nf = await app.inject({ method: "GET", url: "/api/projects/p_hantu/workshop" });
     expect(nf.statusCode).toBe(404);
+  });
+  it("POST /api/projects/:id/workshop/start tanpa body tanpa content-type: 200 (D201b, empty-json 400 tidak boleh)", async () => {
+    const r = await app.inject({ method: "POST", url: "/api/projects/p_ok/workshop/start" });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ workshop: { projectId: "p_ok", state: "running" } });
+    // kontras: content-type json + body kosong = Fastify 400 (klien dilarang mengirim kombinasi ini).
+    const bad = await app.inject({
+      method: "POST",
+      url: "/api/projects/p_ok/workshop/start",
+      headers: { "content-type": "application/json" },
+    });
+    expect(bad.statusCode).toBe(400);
   });
   it("POST /api/sessions, valid → 200 shape {sessionId,persona,projectId}", async () => {
     const r = await app.inject({ method: "POST", url: "/api/sessions", payload: { personaId: "yui-scholar" } });

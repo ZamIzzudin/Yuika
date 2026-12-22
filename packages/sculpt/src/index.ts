@@ -43,6 +43,17 @@ export { sceneFacts, countDegenerateTris, type SceneFacts } from "./facts.js";
 // D190 (Batch 4A + 4): quality gate — severity + junction bbox + pass/review/fail.
 export { qualityReport, type JunctionInfo, type QualityGate, type QualityIssue, type QualityReport, type Severity } from "./quality.js";
 
+/** D201: durasi tiap section pipeline (ms, wall-clock) — jujur
+ * diekspos ke caller (tools asset3d_* + web bridge) supaya user
+ * dan persona melihat berapa lama iterasi berjalan. */
+export interface BuildTimings {
+  parseMs: number;
+  evalMs: number;
+  glbMs: number;
+  pngMs: number;
+  totalMs: number;
+}
+
 /** Pipeline lengkap: source → parse → eval → GLB + PNG + facts. */
 export async function buildSculpt(
   source: string,
@@ -53,18 +64,34 @@ export async function buildSculpt(
       glb: Uint8Array;
       png: Uint8Array;
       facts: SceneFacts;
+      /** D201: durasi per section (ms). */
+      timings: BuildTimings;
     }
   | { ok: false; issues: { line: number; message: string }[] }
 > {
+  const t0 = Date.now();
   const parsed = parseSculpt(source);
+  const parseMs = Date.now() - t0;
   if (!parsed.doc) return { ok: false, issues: parsed.issues };
   try {
+    const t1 = Date.now();
     const ev = await evalSculpt(parsed.doc);
+    const t2 = Date.now();
     // D200: GLB = vertex unposed + node matrix pose; PNG = renderParts
     // (pose diterapkan ke salinan). Invariant variant hemat-space.
+    // D201: tiap section diukur wall-clock (ms).
     const glb = writeGlb(ev.parts, ev.title, ev.joints, ev.poses);
+    const t3 = Date.now();
     const rr = await renderScene(ev.renderParts, { ...ev.render, lights: ev.lights });
-    return { ok: true, eval: ev, glb, png: rr.png, facts: sceneFacts(ev) };
+    const t4 = Date.now();
+    return {
+      ok: true,
+      eval: ev,
+      glb,
+      png: rr.png,
+      facts: sceneFacts(ev),
+      timings: { parseMs, evalMs: t2 - t1, glbMs: t3 - t2, pngMs: t4 - t3, totalMs: t4 - t0 },
+    };
   } catch (err) {
     if (err instanceof SculptError) {
       return { ok: false, issues: [{ line: 0, message: err.message }] };

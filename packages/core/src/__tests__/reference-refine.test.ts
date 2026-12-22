@@ -164,7 +164,15 @@ describe("refineReconstruction (D194, section 9 + Batch 7)", () => {
     m.parts.find((p) => p.id === "wheel_r")!.relativeBounds = { min: [0.55, 0, 0.1], max: [0.75, 0.45, 0.9] };
     const a = await refineReconstruction(await setup(m));
     const b = await refineReconstruction(await setup(m));
-    expect(JSON.stringify(b.summary)).toBe(JSON.stringify(a.summary));
+    // D201: durationMs/totalMs = wall-clock (bukan keputusan) — strip
+    // sebelum membandingkan; determinisme = keputusan reparasi identik.
+    const strip = (s: typeof a.summary): typeof a.summary =>
+      ({
+        ...s,
+        totalMs: 0,
+        iterations: s.iterations.map((i) => ({ ...i, durationMs: 0 })),
+      }) as typeof a.summary;
+    expect(JSON.stringify(strip(b.summary))).toBe(JSON.stringify(strip(a.summary)));
     expect(b.build.source).toBe(a.build.source);
     expect(JSON.stringify(b.plan)).toBe(JSON.stringify(a.plan));
   });

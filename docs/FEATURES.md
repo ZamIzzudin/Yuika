@@ -33,7 +33,7 @@
 ```
 F1 [##########] 100%  F2 [##########] 100%  F3 [##########] 100%
 F4 [##########] 100%  F5 [######····] 60%  F6 [#######···] 70%
-F7 [##########] 93%
+F7 [##########] 94%
 ```
 
 Urutan eksekusi yang disarankan: **F1 → F2 → F4 → F5** (F3 selesai D86).
@@ -444,7 +444,7 @@ Sisa (roadmap, prioritas rendah sampai ada permintaan):
       skill).
 
 
-## F7 · Sculpt Studio (3D assets) — 93%
+## F7 · Sculpt Studio (3D assets) — 94%
 
 Aset 3D stylized statis untuk project web/game/video, ditulis
 persona lewat DSL dan dihasilkan in-process (deterministik,
@@ -485,6 +485,17 @@ Sisa (tangga lengkap di PLAN-DIAGRAM-3D):
       variant hemat-space (salin .sculpt + edit baris pose; BIN GLB
       byte-identik antar variant, pose = node matrix T(P)·R·T(-P);
       PNG render posed; slider live di viewer web, preview-only).
+- [x] **D201**: inspect modes + view sharing + timing - Rig view
+      (ghost + helper joint read-only: pivot/tripod/ring/pose-
+      marker/hierarki, rebuild saat pose digeser), UV view (chart
+      TEXCOORD_0 2D + label part + pesan jujur bila UV hilang),
+      Export view to PNG (WYSIWYG angle user; canonical tetap
+      asset3d_eval), Attach view to chat (PNG upload session +
+      chip + embed path, persona baca via doc_read/vision),
+      timing per-section (BuildTimings + sections di tool result +
+      durationMs iterasi refine + busy elapsed di UI), reasoning
+      tertutup default + pill/modal thinking live (thinking
+      progress mm:ss + tail; live-only).
 - [ ] Lapis 2 rig ladder: keyframe anim function-of-t → glTF
       animation (feeder Nolan).
 - [ ] Lapis 2 texture: projection UV + tekstur prosedural canvas.

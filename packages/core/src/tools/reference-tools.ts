@@ -169,6 +169,9 @@ export function registerReferenceTools(): void {
           savedPath,
           refinement: {
             iterations: refinement.iterations,
+            // D201: durasi loop reparasi (ms) + per iterasi ada di field
+            // durationMs tiap elemen iterations — user melihat lama iterasi.
+            totalMs: refinement.totalMs,
             stoppedReason: refinement.stoppedReason,
             repairsApplied: refinement.repairsApplied,
             bestKnownGood: {

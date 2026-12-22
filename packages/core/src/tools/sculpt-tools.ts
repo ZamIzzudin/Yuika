@@ -48,7 +48,11 @@ function stemOf(rel: string): { sculpt: string; glb: string; png: string } {
 }
 
 export function registerSculptTools(): void {
-  registry.register({
+  /** D201: format durasi ms jujur (ms di bawah 1s; s satu desimal). */
+function fmtDur(ms: number): string {
+  return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`;
+}
+registry.register({
     name: "asset3d_eval",
     description:
       "Bangun aset 3D dari source DSL yui-sculpt v1 (clean-room Yuika, in-process). Menulis 3 file di workspace: source .sculpt (teks, bisa di-edit ulang), .glb (glTF 2.0 Y-up, PBR factors — siap dipakai kode three.js/game/web), .png (render studio deterministik, zero-GPU — thumbnail/kartu artefak). probe=true (D198): validasi+eval TANPA menulis file — iterasi cepat, workspace tetap bersih; simpan final sekali saja di SATU path per aset. Grammar: part NAME = prim(...) + prim(...) - prim(...) dengan postfix .move(x,y,z) .rot(deg) .scale(s) .mirror(x=1) .on(part, face, gap=) .repeat(n, r=) ; primitif: box(w,h,d) cyl(r,h,r2,seg) sphere(r,seg) torus(R,r,seg) revolve(pts,deg,seg) extrude(pts,h) ; atribut part: mat color=#rrggbb metal=0..1 rough=0..1 emissive= alpha= name=, pivot x y z, parent otherPart. Konvensi: Y-up, satuan METER, primitif bottom-anchored (berdiri di lantai). Response menyertakan facts (volume, bbox, tris) + warning — perbaiki lalu tulis ulang bila ada warning. Satuan meter: objek stylized biasanya 0.2-3 m.",
@@ -89,6 +93,9 @@ export function registerSculptTools(): void {
           ...(probe ? { probed: true } : { path: rel, glb, png }),
           parts: res.facts.parts.length,
           totalTris: res.facts.totalTris,
+          // D201: durasi per section (wall-clock) — user melihat
+          // berapa lama iterasi berjalan.
+          sections: `parse ${fmtDur(res.timings.parseMs)}, eval ${fmtDur(res.timings.evalMs)}, glb ${fmtDur(res.timings.glbMs)}, png ${fmtDur(res.timings.pngMs)}, total ${fmtDur(res.timings.totalMs)}`,
           quality: q.gate,
           bounds: res.facts.boundsMin && res.facts.boundsMax ? [res.facts.boundsMin, res.facts.boundsMax] : null,
           heightM: res.facts.heightM,
@@ -201,6 +208,8 @@ export function registerSculptTools(): void {
       }
       try {
         const ev = await evalSculpt(parsed.doc as SculptDoc);
+        // D201: durasi render jujur di result.
+        const rt0 = Date.now();
         // D200: pose statis → render memakai renderParts (posed).
         const rr = await renderScene(ev.renderParts, {
           w: args.w ?? ev.render.w,
@@ -213,7 +222,16 @@ export function registerSculptTools(): void {
         const { glb, png } = stemOf(rel);
         await fs.promises.writeFile(safeProjectPath(ctx.workspacePath, png), rr.png);
         log.info({ path: rel, w: rr.w, h: rr.h }, "sculpt re-rendered");
-        return { result: { path: rel, png, w: rr.w, h: rr.h } };
+        return {
+          result: {
+            path: rel,
+            png,
+            w: rr.w,
+            h: rr.h,
+            // D201: durasi render (ms, wall-clock).
+            renderMs: Date.now() - rt0,
+          },
+        };
       } catch (err) {
         return { result: { error: err instanceof Error ? err.message : String(err) }, isError: true };
       }

@@ -92,7 +92,9 @@ export function ChatBubbles({
             if (it.kind === "msg" && it.role === "user") {
               return (
                 <div key={`r${i}`} className="msg-in flex justify-end">
-                  <div className="max-w-[80%] rounded-bubble bg-[var(--yui-surface-light)] px-3.5 py-2 leading-relaxed text-body text-onlight">
+                  {/* D201: teks bubble user +2px (13 → 15px) atas permintaan
+                      user; token lain tidak berubah. */}
+                  <div className="max-w-[80%] rounded-bubble bg-[var(--yui-surface-light)] px-3.5 py-2 text-[15px] leading-relaxed text-onlight">
                     {(() => {
                       // D93: blok [design component attached] dirender sebagai chip
                       // + data collapsed — bukan JSON polos di bubble.
@@ -162,7 +164,8 @@ export function ChatBubbles({
                   <div className="col-start-2 px-3 text-caption text-muted">
                     {personaName}
                   </div>
-                  <div className="col-start-2 px-3 leading-relaxed whitespace-pre-wrap break-words text-body text-primary">
+                  {/* D201: teks bubble agent +2px (13 → 15px). */}
+                  <div className="col-start-2 px-3 text-[15px] leading-relaxed whitespace-pre-wrap break-words text-primary">
                     <Markdown text={it.text ?? ""} />
                     {it.streaming ? <span className="caret-blink" /> : null}
                   </div>
@@ -331,8 +334,10 @@ export function ChatBubbles({
             }
             if (it.kind === "reasoning") {
               // Fix dev-10: pikiran model streaming (reasoning_content GLM),
-              // panggilan 2–9 menit kini "hidup". Kolaps-able; tampilkan ekor
-              // (pikiran terbaru) supaya DOM ringan walau reasoning panjang.
+              // panggilan 2–9 menit kini "hidup". D201: TERTUTUP default
+              // (accordion tumbuh terus mencuri scroll user) — feed live
+              // pindah ke modal via pill mascot dekat composer; tampilkan
+              // ekor (pikiran terbaru) supaya DOM ringan walau panjang.
               const full = it.text ?? "";
               const shown =
                 full.length > 2000 ? `… ${full.slice(-2000)}` : full;
@@ -340,7 +345,6 @@ export function ChatBubbles({
                 <details
                   key={`r${i}`}
                   className="my-0.5 border-l-2 border-line-strong pl-2 text-caption text-muted [&[open]_summary_svg]:rotate-180"
-                  open={it.streaming}
                 >
                   <summary className="flex cursor-pointer list-none items-center gap-1 text-secondary select-none [&::-webkit-details-marker]:hidden">
                     <Chevron size={10} />

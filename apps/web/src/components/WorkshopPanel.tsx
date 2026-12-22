@@ -66,6 +66,9 @@ export function WorkshopPanel({
     }
   }, [info, egress]);
 
+  // D201b: POST tanpa body TIDAK boleh membawa content-type json —
+  // Fastify menolak body kosong ("Body cannot be empty when content-type
+  // is set to 'application/json'"). Header + body hanya saat payload ada.
   async function call(path: string, body?: unknown, okMsg?: string) {
     setBusy(true);
     try {
@@ -73,8 +76,9 @@ export function WorkshopPanel({
         apiUrl(`/api/projects/${projectId}/workshop/${path}`),
         {
           method: "POST",
-          headers: { "content-type": "application/json" },
-          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+          ...(body !== undefined
+            ? { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }
+            : {}),
         },
       );
       const d = (await res.json().catch(() => ({}))) as {

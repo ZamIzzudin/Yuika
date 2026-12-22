@@ -2,7 +2,7 @@
 import { apiUrl, authFetch } from "@/lib/api";
 import { uploadFile } from "@/lib/upload";
 import { buildDesignAttachmentText, type DesignRefPayload } from "@/lib/designRef";
-import { buildSculptAttachmentText, type SculptRefPayload } from "@/lib/sculpt/ref";
+import { buildSculptAttachmentText, buildSculptViewText, type SculptRefPayload, type SculptViewAttach } from "@/lib/sculpt/ref";
 /**
  * ChatView, pola visual OpenBot (D:\projects\openbot):
  * pesan agent = teks polos + gutter wajah + nama muted; user = bubble terang rata kanan;
@@ -19,9 +19,7 @@ import {
   CaretDown,
   Steps,
   Stop,
-  X,
   ArrowsInLineVertical,
-  Wrench,
   FileDoc,
   FileMd,
   FileZip,
@@ -31,6 +29,7 @@ import { toastErr } from "./ui/toast";
 import { Markdown } from "./Markdown";
 import { ChatBubbles } from "./chat/ChatBubbles";
 import { ComposerAttachChips } from "./chat/ComposerAttachChips";
+import { ThinkingLive } from "./chat/ThinkingLive";
 import { Button, StateChip, STATE_LABEL } from "./ui";
 import { WorkflowRunBar } from "./WorkflowRunBar";
 import type { RunDetail, RunSummary } from "./useWorkflowRun";
@@ -161,6 +160,9 @@ export function ChatView({
   sculptRefs,
   onRemoveSculptRef,
   onClearSculptRefs,
+  sculptViewAttachs,
+  onRemoveSculptViewAttach,
+  onClearSculptViewAttachs,
   projectId,
 }: {
   items: ChatItem[];
@@ -206,6 +208,11 @@ export function ChatView({
   sculptRefs?: SculptRefPayload[];
   onRemoveSculptRef?: (idx: number) => void;
   onClearSculptRefs?: () => void;
+  /** D201: VIEW (PNG user-captured: model/rig/UV) dari tab Sculpt — path
+   *  di-upload ke uploads/ sesi, ditanam ke pesan saat dikirim. */
+  sculptViewAttachs?: SculptViewAttach[];
+  onRemoveSculptViewAttach?: (idx: number) => void;
+  onClearSculptViewAttachs?: () => void;
   /** D125: project scope utk download artefact (kartu file dok/report).
    *  Tanpa ini kartu artifact tetap tampil, tombol download disembunyikan. */
   projectId?: string;
@@ -315,6 +322,17 @@ export function ChatView({
   }
   const scrollRef = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
+
+  // D201: tail live untuk pill/modal thinking (ThinkingLive).
+  const liveReasoning = [...items].reverse().find(
+    (it) => it.kind === "reasoning" && it.streaming,
+  );
+  const liveTool = [...items].reverse().find(
+    (it) => it.kind === "activity" && !it.done,
+  );
+
+
+
 
   /** Lompat ke chat terbaru secara INSTAN. class scroll-smooth membuat
    *  assignment scrollTop dianimasikan browser; event scroll di posisi
@@ -430,6 +448,11 @@ export function ChatView({
     const srefs = sculptRefs ?? [];
     if (srefs.length > 0)
       text = `${text}${text ? "\n\n" : ""}${buildSculptAttachmentText(srefs)}`;
+    // D201: view (PNG user-captured) ditanam sebagai daftar path — persona
+    // bisa membaca file uploads/ tersebut (doc_read / vision).
+    const vrefs = sculptViewAttachs ?? [];
+    if (vrefs.length > 0)
+      text = `${text}${text ? "\n\n" : ""}${buildSculptViewText(vrefs)}`;
     // satu composer, makna menurut konteks: run hidup → steer; toggle
     // Workflow Mode nyala → brief; selain itu turn chat biasa.
     if (workflow) {
@@ -438,7 +461,8 @@ export function ChatView({
         setInput("");
         setAttachments([]);
         onClearDesignRefs?.();
-    onClearSculptRefs?.();
+        onClearSculptRefs?.();
+        onClearSculptViewAttachs?.();
         return;
       }
       if (workflow.armed) {
@@ -446,7 +470,8 @@ export function ChatView({
         setInput("");
         setAttachments([]);
         onClearDesignRefs?.();
-    onClearSculptRefs?.();
+        onClearSculptRefs?.();
+        onClearSculptViewAttachs?.();
         return;
       }
     }
@@ -454,7 +479,8 @@ export function ChatView({
     setInput("");
     setAttachments([]);
     onClearDesignRefs?.();
-        onClearSculptRefs?.();
+    onClearSculptRefs?.();
+    onClearSculptViewAttachs?.();
   }
 
   return (
@@ -611,11 +637,20 @@ export function ChatView({
               onAction={workflow.onAction}
             />
           )}
+          <ThinkingLive
+            busy={busy}
+            personaId={personaId}
+            personaName={personaName}
+            liveReasoning={liveReasoning}
+            liveTool={liveTool}
+          />
           <ComposerAttachChips
             designRefs={designRefs}
             onRemoveDesignRef={onRemoveDesignRef}
             sculptRefs={sculptRefs}
             onRemoveSculptRef={onRemoveSculptRef}
+            sculptViewAttachs={sculptViewAttachs}
+            onRemoveSculptViewAttach={onRemoveSculptViewAttach}
             attachments={attachments}
             onRemoveAttachment={(i) =>
               setAttachments((prev) => prev.filter((_, j) => j !== i))
@@ -750,6 +785,9 @@ export function ChatView({
           </form>
         </div>
       </div>
+
+      {/* D201: modal thinking — feed live (reasoning + tool berjalan),
+          auto-scroll di dalam modal; tutup via X / Escape / klik backdrop. */}
     </>
   );
 }

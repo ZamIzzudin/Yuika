@@ -10,6 +10,7 @@ import type { RefineSummary } from "../reference/refine.js";
 function fakeRefinement(): RefineSummary {
   return {
     iterations: [],
+    totalMs: 0,
     stoppedReason: "gate-pass",
     repairsApplied: 0,
     bestIteration: 0,

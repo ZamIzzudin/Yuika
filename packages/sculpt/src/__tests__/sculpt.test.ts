@@ -48,6 +48,18 @@ part lid = box(0.5, 0.2, 0.5).on(body, top, gap=0.05)
     expect(r.doc?.parts[1]?.parent).toBe("body");
     expect(r.doc?.parts[1]?.expr.first.ops[0]?.op).toBe("on");
   });
+  it("D201: buildSculpt melaporkan durasi per section (wall-clock)", async () => {
+    const r = await buildSculpt(`part a = box(2, 3, 4)`);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    // total = jumlah section (tidak ada celah antar pengukuran).
+    expect(r.timings.parseMs).toBeGreaterThanOrEqual(0);
+    expect(r.timings.evalMs).toBeGreaterThanOrEqual(0);
+    expect(
+      r.timings.parseMs + r.timings.evalMs + r.timings.glbMs + r.timings.pngMs,
+    ).toBe(r.timings.totalMs);
+  });
+
 
   it("ignores comments and blank lines", () => {
     const r = parseSculpt(`

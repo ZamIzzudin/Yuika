@@ -7,12 +7,13 @@
 // angka deterministik kernel. TIDAK ada editing by design (persona =
 // sumber kebenaran; iterasi lewat chat asset3d_render).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BracketsCurly, ChatText, Cube, FrameCorners, X } from "@phosphor-icons/react";
+import { BracketsCurly, Camera, ChatText, Cube, DownloadSimple, FrameCorners, GridFour, TreeStructure, X } from "@phosphor-icons/react";
 import type { FileNode } from "@yuika/contracts";
 import type { SceneFacts } from "@yuika/sculpt/web";
 import { apiUrl, authFetch } from "@/lib/api";
 import { previewSculpt } from "@/lib/sculpt/bridge";
-import { makeSculptRefs, type SculptRefPayload } from "@/lib/sculpt/ref";
+import { makeSculptRefs, type SculptRefPayload, type SculptViewAttach, type SculptViewKind } from "@/lib/sculpt/ref";
+import { uploadFile } from "@/lib/upload";
 import { createSculptViewer, type SculptViewer } from "@/lib/sculpt/viewer";
 import { Button, EmptyState, Select } from "./ui";
 
@@ -35,11 +36,95 @@ function fmtM(v: number): string {
   return `${v >= 0.01 ? v.toFixed(2) : v.toFixed(4)} m`;
 }
 
+// D201: chart UV 2D — ruang tekstur 0..1 (checker 8x8), wireframe
+// triangle per part (palet rotasi), label nama part di centroid.
+// glTF: origin v = ATAS → digambar terbalik supaya u kanan, v atas.
+const UV_PALETTE = ["#e8b04b", "#59a7ff", "#9ee493", "#ff8f7a", "#d4a5ff", "#6bdbd4", "#f4d78a", "#8e959f"];
+
+function drawUvChart(cv: HTMLCanvasElement, charts: { part: string; uvs: number[] }[]): void {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const rect = cv.getBoundingClientRect();
+  const W = Math.max(rect.width, 64);
+  const H = Math.max(rect.height, 64);
+  cv.width = Math.round(W * dpr);
+  cv.height = Math.round(H * dpr);
+  const g = cv.getContext("2d");
+  if (!g) return;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = "#16191d";
+  g.fillRect(0, 0, W, H);
+  const m = 28;
+  const sx = W - 2 * m;
+  const sy = H - 2 * m;
+  for (let i = 0; i < 8; i++) {
+    for (let j = 0; j < 8; j++) {
+      g.fillStyle = (i + j) % 2 === 0 ? "#1b1f24" : "#171a1e";
+      g.fillRect(m + (i / 8) * sx, m + (j / 8) * sy, sx / 8, sy / 8);
+    }
+  }
+  g.strokeStyle = "#3a3f47";
+  g.lineWidth = 1;
+  g.strokeRect(m, m, sx, sy);
+  const px = (u: number) => m + u * sx;
+  const py = (v: number) => m + (1 - v) * sy;
+  if (charts.length === 0) {
+    g.fillStyle = "#8e959f";
+    g.font = "12px ui-monospace, monospace";
+    g.textAlign = "center";
+    g.fillText("No UV data (TEXCOORD_0 missing)", W / 2, H / 2);
+    return;
+  }
+  for (let ci = 0; ci < charts.length; ci++) {
+    const c = charts[ci]!;
+    const col = UV_PALETTE[ci % UV_PALETTE.length] ?? "#e8b04b";
+    g.beginPath();
+    let cx = 0;
+    let cy = 0;
+    let n = 0;
+    for (let t = 0; t + 5 < c.uvs.length; t += 6) {
+      const u0 = c.uvs[t] ?? 0;
+      const v0 = c.uvs[t + 1] ?? 0;
+      const u1 = c.uvs[t + 2] ?? 0;
+      const v1 = c.uvs[t + 3] ?? 0;
+      const u2 = c.uvs[t + 4] ?? 0;
+      const v2 = c.uvs[t + 5] ?? 0;
+      g.moveTo(px(u0), py(v0));
+      g.lineTo(px(u1), py(v1));
+      g.lineTo(px(u2), py(v2));
+      g.closePath();
+      cx += u0 + u1 + u2;
+      cy += v0 + v1 + v2;
+      n += 3;
+    }
+    g.globalAlpha = 0.12;
+    g.fillStyle = col;
+    g.fill();
+    g.globalAlpha = 1;
+    g.strokeStyle = col;
+    g.lineWidth = 0.8;
+    g.stroke();
+    if (n > 0) {
+      g.fillStyle = col;
+      g.font = "10px ui-monospace, monospace";
+      g.textAlign = "left";
+      g.fillText(c.part, px(cx / n) + 4, py(cy / n));
+    }
+  }
+  g.fillStyle = "#8e959f";
+  g.font = "10px ui-monospace, monospace";
+  g.textAlign = "left";
+  g.fillText("u", W - m + 6, H - m + 4);
+  g.textAlign = "right";
+  g.fillText("v", m - 6, m - 8);
+}
+
 export function SculptTab({
   projectId,
   initialPath,
   rev,
   onAttachToChat,
+  sessionKey,
+  onAttachViewToChat,
 }: {
   projectId: string;
   /** dari klik file .sculpt/.glb di tab Files. */
@@ -48,6 +133,10 @@ export function SculptTab({
   rev?: number;
   /** D180: part terpilih di-attach ke composer chat (chip; paritas D93). */
   onAttachToChat?: (refs: SculptRefPayload[]) => void;
+  /** D201: sesi aktif — upload view ter-attach ke uploads/ sesi ini. */
+  sessionKey?: string;
+  /** D201: VIEW (PNG user-captured) → chip composer chat. */
+  onAttachViewToChat?: (a: SculptViewAttach) => void;
 }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [sel, setSel] = useState<string>("");
@@ -62,16 +151,79 @@ export function SculptTab({
   // D200: nilai pose live per joint (slider) — reset saat facts berganti
   // (file/aset lain) ke nilai pose dari source.
   const [poseVals, setPoseVals] = useState<Record<string, number>>({});
+  // D201: mode inspeksi — model (default) / rig (ghost + helper joint) /
+  // uv (chart TEXCOORD_0 2D). Read-only; tidak mengubah aset.
+  const [mode, setMode] = useState<SculptViewKind>("model");
+  // D201: durasi eval browser (ms) dari bridge + ticker saat busy.
+  const [evalMs, setEvalMs] = useState<number | null>(null);
+  const [busyElapsed, setBusyElapsed] = useState(0);
+  // D201: capture/attach view (model/rig/uv) — upload ke chat.
+  const [attachBusy, setAttachBusy] = useState(false);
+  const [attachDone, setAttachDone] = useState<string | null>(null);
+  const [attachErr, setAttachErr] = useState<string | null>(null);
+  const uvCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const viewerRef = useRef<SculptViewer | null>(null);
   // D177: canvas di-mount LAMBAT — render pertama masih "Loading…"
   // (EmptyState) sehingga <canvas> belum ada di DOM saat efek mount [];
   // efek lama batal permanen (cvRef.current null → return) dan viewer
   // TIDAK PERNAH dibuat → kanvas polos. Fix: callback ref + state, efek
   // pembuat viewer berjalan saat elemen canvas benar-benar lahir.
-  const [canvasEl, setCanvasEl] = useState<HTMLCanvasElement | null>(null);
+  const [canvasEl, setCanvasElState] = useState<HTMLCanvasElement | null>(null);
+  // D201: simpan juga di ref (capture Export/Attach tanpa re-render).
+  const setCanvasEl = (cv: HTMLCanvasElement | null) => {
+    glCanvasRef.current = cv;
+    setCanvasElState(cv);
+  };
   const viewerPRef = useRef<Promise<SculptViewer> | null>(null);
 
   const current = rows?.find((r) => r.relPath === sel) ?? null;
+  const baseName = current ? current.name.replace(/\.sculpt$/i, "") : "sculpt";
+
+  const fmtMs = (ms: number): string => (ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`);
+
+  /** D201: capture tampilan aktif — WebGL canvas (model/rig; angle
+   *  kamera user, preserveDrawingBuffer=true) atau UV overlay 2D. */
+  async function captureView(): Promise<Blob | null> {
+    const cv = mode === "uv" ? uvCanvasRef.current : glCanvasRef.current;
+    if (!cv) return null;
+    return await new Promise((res) => cv.toBlob(res, "image/png"));
+  }
+
+  async function exportViewPng(): Promise<void> {
+    const blob = await captureView();
+    if (!blob) return;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${baseName}-view-${mode}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  }
+
+  async function attachView(): Promise<void> {
+    if (!sessionKey || attachBusy) return;
+    setAttachBusy(true);
+    setAttachErr(null);
+    setAttachDone(null);
+    try {
+      const blob = await captureView();
+      if (!blob) throw new Error("failed to capture the current view");
+      const fileName = `${baseName}-view-${mode}.png`;
+      const d = await uploadFile({
+        name: fileName,
+        data: await blob.arrayBuffer(),
+        scope: { session: sessionKey },
+      });
+      setAttachDone(fileName);
+      onAttachViewToChat?.({ kind: mode, fileName, uploadPath: d.path });
+    } catch (err) {
+      setAttachErr(err instanceof Error ? err.message : "upload failed");
+    } finally {
+      setAttachBusy(false);
+    }
+  }
 
   const refreshList = useCallback(async () => {
     try {
@@ -140,6 +292,41 @@ export function SculptTab({
     setPoseVals(init);
   }, [facts]);
 
+  // D201: mode inspeksi — terapkan ke viewer saat berganti (rig = ghost
+  // + helper joint; model = normal) + UV overlay digambar efek sendiri.
+  useEffect(() => {
+    void viewerRef.current?.setMode(mode === "rig" ? "rig" : "model");
+    setAttachDone(null);
+    setAttachErr(null);
+  }, [mode]);
+
+  // D201: gambar chart UV dari TEXCOORD_0 viewer saat mode uv aktif
+  // (canvas overlay ter-mount pada render yang sama dengan mode).
+  useEffect(() => {
+    if (mode !== "uv" || !facts || !viewerRef.current) return;
+    const cv = uvCanvasRef.current;
+    if (!cv) return;
+    drawUvChart(cv, viewerRef.current.uvCharts());
+  }, [mode, facts]);
+
+  // D201: status attach di-reset saat aset berganti.
+  useEffect(() => {
+    setAttachDone(null);
+    setAttachErr(null);
+  }, [sel]);
+
+  // D201: ticker jujur saat eval berjalan (berapa lama iterasi ini).
+  useEffect(() => {
+    if (!busy) {
+      setBusyElapsed(0);
+      return;
+    }
+    const t0 = Date.now();
+    setBusyElapsed(0);
+    const t = setInterval(() => setBusyElapsed(Date.now() - t0), 100);
+    return () => clearInterval(t);
+  }, [busy]);
+
   // baca file terpilih → evaluasi kernel browser → GLB ke viewer.
   useEffect(() => {
     if (!sel) {
@@ -169,6 +356,8 @@ export function SculptTab({
           setIssues(null);
           setWarnings(prev.warnings);
           setFacts(prev.facts);
+          // D201: durasi eval browser (ms) — ditampilkan di facts.
+          setEvalMs(prev.timingsMs.totalMs);
           // D177: await viewer via promise (viewer mungkin masih loading
           // chunk three saat kernel sudah selesai; tolak dengan error eksplisit).
           if (viewerPRef.current) {
@@ -259,6 +448,68 @@ export function SculptTab({
               <X size={14} />
             </Button>
           )}
+          {/* D201: mode inspeksi (read-only) — model / rig / UV. */}
+          <div
+            role="group"
+            aria-label="View mode"
+            className="flex items-center gap-0.5 rounded-md2 border border-line bg-inset/60 p-0.5"
+          >
+            <Button
+              variant={mode === "model" ? "primary" : "ghost"}
+              size="sm"
+              aria-label="Model view"
+              title="Shaded model (default)"
+              disabled={!facts}
+              onClick={() => setMode("model")}
+            >
+              <Cube size={14} />
+            </Button>
+            <Button
+              variant={mode === "rig" ? "primary" : "ghost"}
+              size="sm"
+              aria-label="Rig view"
+              title="Ghosted model + joint pivots, rotation axes, rings"
+              disabled={!facts || facts.joints.length === 0}
+              onClick={() => setMode("rig")}
+            >
+              <TreeStructure size={14} />
+            </Button>
+            <Button
+              variant={mode === "uv" ? "primary" : "ghost"}
+              size="sm"
+              aria-label="UV view"
+              title="UV chart (TEXCOORD_0 layout)"
+              disabled={!facts}
+              onClick={() => setMode("uv")}
+            >
+              <GridFour size={14} />
+            </Button>
+          </div>
+          {/* D201: export PNG dari ANGLE KAMERA USER (WYSIWYG viewer,
+              bukan render deterministik Angelo). */}
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="Export view to PNG"
+            title="Download the current view as PNG (your camera angle)"
+            disabled={!facts}
+            onClick={() => void exportViewPng()}
+          >
+            <DownloadSimple size={14} />
+          </Button>
+          {/* D201: attach view saat ini ke composer chat (upload PNG). */}
+          {onAttachViewToChat && (
+            <Button
+              variant={attachDone ? "primary" : "ghost"}
+              size="sm"
+              aria-label="Attach view to chat"
+              title="Upload the current view as PNG and attach it to the chat composer"
+              disabled={!facts || !sessionKey || attachBusy}
+              onClick={() => void attachView()}
+            >
+              <Camera size={14} />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="sm"
@@ -325,13 +576,32 @@ export function SculptTab({
             ref={setCanvasEl}
             aria-label="Sculpt 3D preview"
             className="absolute inset-0 h-full w-full touch-none"
+            style={{ visibility: mode === "uv" ? "hidden" : undefined }}
           />
+          {/* D201: chart UV 2D (TEXCOORD_0) — overlay penuh saat mode uv. */}
+          {mode === "uv" && (
+            <canvas
+              ref={uvCanvasRef}
+              aria-label="Sculpt UV map"
+              className="absolute inset-0 h-full w-full"
+            />
+          )}
           <div className="pointer-events-none absolute bottom-2 left-3 rounded-md2 bg-inset/90 px-2 py-1 text-caption text-dim">
             Click a part to select · Ctrl+click adds · Shift+drag box-selects
           </div>
           {busy ? (
             <div className="absolute left-3 top-3 rounded-md2 bg-inset px-2 py-1 text-caption text-muted">
-              Evaluating asset…
+              Evaluating asset… {fmtMs(busyElapsed)}
+            </div>
+          ) : null}
+          {attachDone ? (
+            <div className="absolute bottom-10 left-3 rounded-md2 bg-inset px-2 py-1 text-caption text-muted">
+              Attached {attachDone} to the chat composer
+            </div>
+          ) : null}
+          {attachErr ? (
+            <div className="absolute bottom-10 left-3 rounded-md2 bg-danger-soft px-2 py-1 text-caption text-secondary">
+              {attachErr}
             </div>
           ) : null}
         </div>
@@ -361,6 +631,12 @@ export function SculptTab({
                 <span className="text-dim">Lights</span>
                 <span>{facts.lights?.length ? facts.lights.join(", ") : "studio default"}</span>
               </div>
+              {evalMs !== null ? (
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-dim">Eval</span>
+                  <span title="browser kernel wall-clock (parse + eval + glb)">{fmtMs(evalMs)}</span>
+                </div>
+              ) : null}
               {facts.joints.length > 0 ? (
                 <div>
                   <div className="mb-1 text-dim">Pose (live preview)</div>

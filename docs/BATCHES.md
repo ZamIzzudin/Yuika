@@ -2009,3 +2009,16 @@ limits + warning jujur). GLB joint node membawa matrix T(P)·R·T(-P)
 (invariant space diuji). PNG render posed (renderParts). Web viewer:
 slider pose live per joint (preview-only). Skill sculpt-studio +
 prompts H9/H10 (variant copy-pose-line). Sculpt 82 test.
+
+### Batch D201 - inspect modes + view sharing + timing + thinking modal (2026-12-23)
+
+Lima permintaan user + dua fix: Rig view (ghost mesh + helper
+pivot/tripod/ring/pose-marker/hierarki, read-only), UV view
+(chart TEXCOORD_0 2D canvas overlay), Export view to PNG
+(WYSIWYG angle user, bukan PNG canonical kernel), Attach view to
+chat (upload session + chip Camera + embed path), timing
+per-section (BuildTimings kernel + sections tool result +
+durationMs iterasi refine), reasoning tertutup default + pill
+mascot + modal thinking live (ThinkingLive.tsx diekstrak,
+boundary), fix WorkshopPanel empty-json (Fastify 400), bubble
+chat +2px. e2e sculpt-inspect 1/1 baru.

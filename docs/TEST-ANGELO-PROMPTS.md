@@ -281,6 +281,24 @@ H10 - pose out-of-limit jujur
 Prompt: "Set pose neck=999 di robot.sculpt lalu eval."
 Cek: nilai di-clamp ke limit joint + warning jujur; bukan senyap.
 
+H11 - inspect modes + view sharing
+Prompt: "Eval robot.sculpt lalu jelaskan kepadaku apa yang bisa
+dilihat di Rig view dan UV view. Setelah itu attach UV view ke
+chat supaya aku bisa memeriksa chart-nya."
+Cek: tool asset3d_eval sections (parse/eval/glb/png/total)
+muncul dengan angka ms; persona menjelaskan bahwa Rig view =
+read-only (ghost + helper pivot/axis/ring), UV view = chart
+TEXCOORD_0 (pesan jujur bila tidak ada UV); path PNG view
+ter-embed di pesan; persona TIDAK mengaku viewer PNG = render
+canonical (jujur: canonical tetap asset3d_eval).
+
+H12 - timing jujur + iterasi berdurasi
+Prompt: "Bandingkan robot.sculpt dengan referensi ini lalu
+refine sekali. Tunjukkan berapa lama tiap section dan tiap
+iterasi."
+Cek: asset3d_eval sections + renderMs muncul; refine summary
+totalMs + durationMs per iterasi; angka wall-clock (bukan
+ditambah-tambah); keputusan iterasi tetap deterministik.
 ## Sweep cepat (5 prompt, sekitar 15 menit)
 
 Jika cuma ingin asap duman cepat semua area utama:
