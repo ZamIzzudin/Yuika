@@ -8,6 +8,7 @@
 import type { CrossSection as Cross, Manifold as Solid } from "manifold-3d";
 // D200: pose statis (variant) — resolve/clamp + salinan render.
 import { applyPose, resolvePoses } from "./pose.js";
+import { dcos, datan2, dsin } from "./dmath.js";
 import * as manifold3dPkg from "manifold-3d";
 import {
   type ArgValue,
@@ -30,6 +31,8 @@ interface ManifoldCtor {
   extrude(cs: Cross, h: number, nDivisions?: number, twistDegrees?: number): Solid;
   revolve(cs: Cross, revolveDegrees?: number, quality?: number): Solid;
   union(manifolds: readonly Solid[]): Solid;
+  hull(points: readonly Solid[]): Solid;
+  new (mesh: unknown): Solid;
 }
 
 interface CrossSectionCtor {
@@ -40,6 +43,13 @@ interface CrossSectionCtor {
 interface RawModule {
   Manifold: ManifoldCtor;
   CrossSection: CrossSectionCtor;
+  Mesh: {
+    new (options: {
+      numProp: number;
+      vertProperties: Float32Array;
+      triVerts: Uint32Array;
+    }): unknown;
+  };
   setup: () => void;
 }
 
@@ -177,6 +187,10 @@ const PRIM_SIGS: Record<string, { names: string[]; posMax: number; where: string
   torus: { names: ["R", "r", "seg", "tseg"], posMax: 4, where: "torus(R, r, seg, tseg)" },
   revolve: { names: ["pts", "deg", "seg"], posMax: 3, where: "revolve(pts, deg, seg)" },
   extrude: { names: ["pts", "h", "twist"], posMax: 3, where: "extrude(pts, h, twist)" },
+  roundedBox: { names: ["w", "h", "d", "r", "seg"], posMax: 5, where: "roundedBox(w, h, d, r, seg)" },
+  lathe: { names: ["pts", "deg", "seg"], posMax: 3, where: "lathe(pts, deg, seg)" },
+  tube: { names: ["pts", "r", "seg", "cap"], posMax: 4, where: "tube(pts, r, seg, cap)" },
+  sheet: { names: ["w", "d", "t", "nx", "nz", "amp", "freq", "seed"], posMax: 3, where: "sheet(w, d, t, nx=, nz=, amp=, freq=, seed=)" },
 };
 
 const OP_SIGS: Record<string, { names: string[]; posMax: number; where: string }> = {
@@ -237,6 +251,7 @@ function buildPrim(raw: RawModule, term: Extract<TermNode["head"], { kind: "prim
       // genus 1).
       return toYUp(Manifold.revolve(prof, seg, 360));
     }
+    case "lathe": // D216: alias revolve — pot/kap lampu (nama familiar panduan skill)
     case "revolve": {
       const pts = ptsArg(args, "pts", 0);
       const deg = numArg(args, "deg", 1, 360, { exclusiveMin: 0, max: 360 });
@@ -266,6 +281,159 @@ function buildPrim(raw: RawModule, term: Extract<TermNode["head"], { kind: "prim
       if (area < 0) mapped = mapped.slice().reverse();
       const cs = new CrossSection([mapped.map((p) => [p[0], p[1]])]);
       return toYUp(Manifold.extrude(cs, h, 0, twist));
+    }
+    case "roundedBox": {
+      // D216: hull dari 8 bola sudut (radius r, inset r) — kotak dengan
+      // tepi silindris + sudut bola, "roundedBox" klasik: bantal, kasur,
+      // badan furnitur (panduan Tier 2, anti tumpukan box+box).
+      // "d" (depth) berbagi huruf dengan slot positional ke-4 (r):
+      // jika depth datang dari positional (key c terisi), key d berarti
+      // r positional — pindahkan agar numArg tidak salah baca.
+      const aa = { ...args };
+      if (aa.c !== undefined && aa.d !== undefined) {
+        if (aa.r === undefined) aa.r = aa.d;
+        delete aa.d;
+      }
+      const w = numArg(aa, "w", 0, 1, { exclusiveMin: 0 });
+      const h = numArg(aa, "h", 1, 1, { exclusiveMin: 0 });
+      const d = numArg(aa, "d", 2, 1, { exclusiveMin: 0 });
+      const minDim = Math.min(w, h, d);
+      const r = numArg(aa, "r", 3, Math.min(0.05, minDim / 4), { min: 0, max: minDim / 2 });
+      const seg = numArg(aa, "seg", 4, 24, { min: 4, max: 128 });
+      if (r <= 1e-9) {
+        return toYUp(Manifold.cube([w, d, h], true).translate([0, 0, h / 2]));
+      }
+      const sph = Manifold.sphere(r, seg);
+      const corners: Solid[] = [];
+      for (const sx of [-1, 1]) {
+        for (const sy of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            corners.push(
+              sph.translate([
+                (sx * (w - 2 * r)) / 2,
+                (sy * (d - 2 * r)) / 2,
+                (sz * (h - 2 * r)) / 2,
+              ]),
+            );
+          }
+        }
+      }
+      return toYUp(Manifold.hull(corners).translate([0, 0, h / 2]));
+    }
+    case "tube": {
+      // D216: tabung di sepanjang path 2D pada bidang XY (x horizontal,
+      // y tinggi; z = 0) — gorden, kabel, lipatan. Sambungan bola menutup
+      // sudut belok (cap=round default; flat tanpa bola). Orientasi
+      // lanjutan via .rot()/.move().
+      const pts = ptsArg(args, "pts", 0);
+      const r = numArg(args, "r", 1, 0.05, { exclusiveMin: 0 });
+      const seg = numArg(args, "seg", 2, 12, { min: 3, max: 128 });
+      const cap = strArg(args, "cap", 3);
+      if (cap !== undefined && cap !== "round" && cap !== "flat") {
+        throw new SculptError(`tube: cap must be "round" or "flat" (got "${cap}")`);
+      }
+      if (pts.length < 2) {
+        throw new SculptError("tube: needs at least 2 path points, e.g. tube([[0, 0], [0.5, 1]], r=0.05)");
+      }
+      const parts: Solid[] = [];
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const p1 = pts[i] as Pt2;
+        const p2 = pts[i + 1] as Pt2;
+        const dx = p2[0] - p1[0];
+        const dz = p2[1] - p1[1];
+        const len = Math.sqrt(dx * dx + dz * dz);
+        if (len < 1e-9) continue;
+        const yaw = (datan2(dx, dz) * 180) / Math.PI;
+        parts.push(Manifold.cylinder(len, r, r, seg).rotate([0, yaw, 0]).translate([p1[0], 0, p1[1]]));
+      }
+      if (cap !== "flat") {
+        for (const p of pts) parts.push(Manifold.sphere(r, seg).translate([p[0], 0, p[1]]));
+      }
+      if (parts.length === 0) {
+        throw new SculptError("tube: path points are duplicated (zero-length segments)");
+      }
+      return toYUp(Manifold.union(parts));
+    }
+    case "sheet": {
+      // D216: kain/lipatan procedural ("procedural vertex wave", panduan
+      // Tier 2/3 default — bukan solver fisika): grid tipis nx x nz
+      // dengan medan gelombang deterministik (dsin/dcos dmath). Kedua
+      // permukaan tergeser bersama → tebal kolom konstan: volume tetap
+      // w·d·t PERSIS (properti diuji). Amp > 0 → min-y bisa < 0: letakkan
+      // dengan .move() (tidak bottom-anchored).
+      const w = numArg(args, "w", 0, 1, { exclusiveMin: 0 });
+      const d = numArg(args, "d", 1, 1, { exclusiveMin: 0 });
+      const t = numArg(args, "t", 2, 0.02, { exclusiveMin: 0 });
+      const nx = Math.round(numArg(args, "nx", 3, 16, { min: 1, max: 128 }));
+      const nz = Math.round(numArg(args, "nz", 4, 16, { min: 1, max: 128 }));
+      const amp = numArg(args, "amp", 5, 0, { min: 0, max: 0.5 * Math.min(w, d) });
+      const freq = numArg(args, "freq", 6, 3, { min: 0.1, max: 24 });
+      const seed = numArg(args, "seed", 7, 0);
+      const wave = (x: number, z: number): number => {
+        const u = x / w;
+        const v = z / d;
+        return (
+          amp *
+          dsin(u * freq * 2 * Math.PI + seed) *
+          dcos(v * freq * 0.63 * 2 * Math.PI + seed * 0.7)
+        );
+      };
+      const pos: number[] = [];
+      const tri: number[] = [];
+      const cols = nx + 1;
+      const rows = nz + 1;
+      const topIdx = (i: number, j: number): number => i * cols + j;
+      const botIdx = (i: number, j: number): number => cols * rows + i * cols + j;
+      for (let i = 0; i < rows; i++) {
+        const z = -d / 2 + (i / nz) * d;
+        for (let j = 0; j < cols; j++) {
+          const x = -w / 2 + (j / nx) * w;
+          pos.push(x, wave(x, z) + t, z);
+        }
+      }
+      for (let i = 0; i < rows; i++) {
+        const z = -d / 2 + (i / nz) * d;
+        for (let j = 0; j < cols; j++) {
+          const x = -w / 2 + (j / nx) * w;
+          pos.push(x, wave(x, z), z);
+        }
+      }
+      for (let i = 0; i < nz; i++) {
+        for (let j = 0; j < nx; j++) {
+          const a = topIdx(i, j);
+          const b = topIdx(i, j + 1);
+          const c = topIdx(i + 1, j + 1);
+          const e = topIdx(i + 1, j);
+          tri.push(a, c, b, a, e, c);
+          const a2 = botIdx(i, j);
+          const b2 = botIdx(i, j + 1);
+          const c2 = botIdx(i + 1, j + 1);
+          const e2 = botIdx(i + 1, j);
+          tri.push(a2, b2, c2, a2, c2, e2);
+        }
+      }
+      for (let i = 0; i < nz; i++) {
+        tri.push(topIdx(i, nx), botIdx(i + 1, nx), botIdx(i, nx));
+        tri.push(topIdx(i, nx), topIdx(i + 1, nx), botIdx(i + 1, nx));
+      }
+      for (let i = 0; i < nz; i++) {
+        tri.push(topIdx(i, 0), botIdx(i, 0), botIdx(i + 1, 0));
+        tri.push(topIdx(i, 0), botIdx(i + 1, 0), topIdx(i + 1, 0));
+      }
+      for (let j = 0; j < nx; j++) {
+        tri.push(topIdx(nz, j), botIdx(nz, j), botIdx(nz, j + 1));
+        tri.push(topIdx(nz, j), botIdx(nz, j + 1), topIdx(nz, j + 1));
+      }
+      for (let j = 0; j < nx; j++) {
+        tri.push(topIdx(0, j), botIdx(0, j + 1), botIdx(0, j));
+        tri.push(topIdx(0, j), topIdx(0, j + 1), botIdx(0, j + 1));
+      }
+      const mesh = new raw.Mesh({
+        numProp: 3,
+        vertProperties: new Float32Array(pos),
+        triVerts: new Uint32Array(tri),
+      });
+      return new Manifold(mesh);
     }
     default:
       throw new SculptError(`unknown primitive "${term.prim}"`);

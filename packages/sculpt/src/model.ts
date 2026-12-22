@@ -222,6 +222,10 @@ export const PRIMITIVES = [
   "torus",
   "revolve",
   "extrude",
+  "roundedBox",
+  "lathe",
+  "tube",
+  "sheet",
 ] as const;
 
 export const TERM_OPS = [
