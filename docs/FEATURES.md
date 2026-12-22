@@ -28,12 +28,12 @@
 | F4 Persona training & QA | 100% | CLOSED 2026-11-14: blind test dihapus (konsep), Forge v2 + share jadi penutup |
 | F5 Publish prep (GERBANG) | 60% | 9/15 gerbang; sisa: PUB-2 lisensi, smoke rutin, sandbox run staging, 10 user, mobile push, analytics, feedback, sec-review |
 | F6 Diagram Maker (visual workspace) | 70% | v2 core selesai (D174); sisa roadmap: sankey/network/geo/cohort, export SVG/PDF, interaksi hover/drill |
-| F7 Sculpt Studio (3D assets) | 99% | v1 + pipeline reference-to-3D (D184-D196) + kernel v2-v4 (D206-D212: dmath, shadow, SSAO, GGX, camera strategy, slope bias, plane-reference AO, alpha skip) + craft rules Angelo (D213) + BAKING fase 6 (D214/D215: bake stylized deterministik + GLB unlit + tool asset3d_bake) + operator parametrik (D216: roundedBox/lathe/tube/sheet) + preset material (D217) + blend organik smin-style (D218) + keyframe tracks glTF (D219) + soft triplanar UV uv box (D221) + tekstur prosedural tex (D222: 7 pattern, 3 jalur konsisten kernel/bake/GLB) + easing keyframe in/out/inout densify-LINEAR (D223); sisa: comparison foto nyata (butuh host vision) |
+| F7 Sculpt Studio (3D assets) | 100% | v1 + pipeline reference-to-3D (D184-D196) + kernel v2-v4 (D206-D212: dmath, shadow, SSAO, GGX, camera strategy, slope bias, plane-reference AO, alpha skip) + craft rules Angelo (D213) + BAKING fase 6 (D214/D215: bake stylized deterministik + GLB unlit + tool asset3d_bake) + operator parametrik (D216: roundedBox/lathe/tube/sheet) + preset material (D217) + blend organik smin-style (D218) + keyframe tracks glTF (D219) + soft triplanar UV uv box (D221) + tekstur prosedural tex (D222: 7 pattern, 3 jalur konsisten kernel/bake/GLB) + easing keyframe in/out/inout densify-LINEAR (D223) + photo comparison vision `asset3d_compare_photo` (D227); CLOSED 2026-12-28 (sisa AOV-lite = fase Nolan, defer terdefinisi) |
 
 ```
 F1 [##########] 100%  F2 [##########] 100%  F3 [##########] 100%
 F4 [##########] 100%  F5 [######····] 60%  F6 [#######···] 70%
-F7 [##########] 99%
+F7 [##########] 100%
 ```
 
 Urutan eksekusi yang disarankan: **F1 → F2 → F4 → F5** (F3 selesai D86).
@@ -450,7 +450,7 @@ Sisa (roadmap, prioritas rendah sampai ada permintaan):
       skill).
 
 
-## F7 · Sculpt Studio (3D assets) — 99%
+## F7 · Sculpt Studio (3D assets) — 100% (CLOSED)
 
 Aset 3D stylized statis untuk project web/game/video, ditulis
 persona lewat DSL dan dihasilkan in-process (deterministik,
@@ -596,6 +596,20 @@ Sisa (tangga lengkap di PLAN-DIAGRAM-3D):
 - [x] D182: lighting authoring - slot `light` (key/fill/rim/ambient,
       field opsional, default kamera-relatif; backward-compat byte
       PNG) mempengaruhi render kernel + viewer; facts row Lights.
+- [x] **D227**: photo comparison foto nyata - tool `asset3d_compare_photo`:
+      eval + render DETERMINISTIK kernel (az/el, default iso 35/18,
+      w/h 640) + foto referensi -> judge slot vision (D184) dengan
+      kontrak JSON ketat (viewpoint + skor 0..100 lima metrik:
+      silhouette/proportions/components/details/colors + catatan
+      per metrik); parser brace-matched + clamp; rekomendasi
+      deterministik dari metrik terburuk (sejajar compare.ts: >=80
+      pass, >=50 refine). JUJUR: skor = estimasi model vision
+      (assessedBy vision, model dilaporkan), bukan pengukuran;
+      guard path foto = spirit loadImageBlocks; butuh slot vision,
+      tanpa itu tolak jujur; bebas-approval (baca + provider call);
+      menutup metrik yang D187 tandai unavailable terhadap foto.
+      Skill 3d-quality-control 1.1.0 (workflow step 7 + honesty
+      section 8). F7 CLOSED.
 - [ ] AOV-lite (fase Nolan).
 ## Selesai (konteks; tidak dibahas lagi di papan ini)
 

@@ -2253,3 +2253,33 @@ tests (markers present with correct shape for working, absent for
 done/null, since-branch untouched). 849 passed + 16 skipped core,
 88 api, 58 web, tsc and biome clean.
 
+### Batch D227 - photo comparison via vision, F7 closed (2026-12-28)
+
+The last open F7 item: comparing the rendered model against the REAL
+reference photo. D187 marked colorAndMaterial/majorGeometry/details as
+unavailable because real photos cannot be judged pixel-deterministically
+(different lighting, projection, antialiasing; spec 10.1 forbids
+pretending pixel-perfect). Now the vision slot is live on the host
+(D221b), so the gap closes.
+
+New module reference/photo-compare.ts (pure logic): strict English judge
+system prompt (form first, colors approximate with a lighting floor at
+40; no guessing), deterministic user prompt, brace-matched JSON parser
+with 0..100 clamping, and a deterministic recommendation from the worst
+metric (thresholds aligned with compare.ts: 80 pass, 50 refine, else
+manual review). New tool asset3d_compare_photo: validates paths with the
+loadImageBlocks guards, evaluates and renders the .sculpt with the real
+kernel (iso 35/18 by default, 640px, neutral background), then sends
+[photo, render] to the vision slot and returns scores/notes/viewpoint
+with an honest label (assessedBy vision, model reported, not a
+measurement). Approval-free (read-only plus a provider call). Honest
+limits: judge calls are not usage-metered; the tool refuses cleanly when
+the vision slot is not configured.
+
+Tests: photo-compare.test.ts 8 cases (parser clean/fenced/clamped/
+invalid, worst-metric recommendation, provider request shape with image
+order [photo, render] plus model/tools assertions, judge garbage and
+provider failure, registry dispatch with real kernel render bytes and
+base64 roundtrip, vision slot absent, traversal/non-image/missing-file
+guards).
+

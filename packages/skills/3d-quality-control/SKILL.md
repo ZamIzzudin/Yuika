@@ -1,7 +1,7 @@
 ---
 name: 3d-quality-control
 description: Geometry and export validation for Sculpt Studio assets. Inspect kernel facts, run the quality gate, classify critical versus warning issues, and decide pass, refine, or manual review before delivering GLB, PNG, and source.
-version: 1.0.0
+version: 1.1.0
 author:
   name: Yuika Team
 license: MIT
@@ -68,7 +68,14 @@ surface distance. Quote them as approximations.
    proportions, and the topology numbers against your plan.
 6. Render (`asset3d_render`) the angles you promised, including any
    coverage-check views for sides not visible in the reference.
-7. Only then attach artifacts and report.
+7. If a reference photo exists, run `asset3d_compare_photo` (D227): it
+   renders the model deterministically and asks the vision model to judge
+   silhouette, proportions, components, details, and colors against the
+   photo. Treat the scores as model estimates, not measurements; a refine
+   recommendation tells you which metric is worst and which note explains
+   it. Geometry gates from steps 2 to 5 still decide delivery, the photo
+   comparison only guides the next iteration.
+8. Only then attach artifacts and report.
 
 ## 4. Reading warnings by severity
 
@@ -115,6 +122,18 @@ Before delivering: source present, GLB present, PNG present, quality gate
 not fail, warnings either fixed or explicitly acknowledged, dimensions
 match the plan or the normalization is stated, and the report
 distinguishes measured, inferred, and unavailable data.
+
+## 8. Photo comparison honesty
+
+`asset3d_compare_photo` needs the vision model slot configured. The
+scores come from a vision model looking at the reference photo and a
+studio render; they are estimates. Lighting differs between photo and
+render, so a colors score below 40 usually means the hues themselves
+differ, not the lighting. Quote the metric, the score, and the judge note
+together; never present a vision score as a kernel measurement. The
+recommendation thresholds match the deterministic comparison: worst
+metric 80 or above is pass, 50 or above is refine, below that is manual
+review.
 
 ## Must not
 
