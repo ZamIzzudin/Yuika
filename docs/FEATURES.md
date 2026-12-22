@@ -28,7 +28,7 @@
 | F4 Persona training & QA | 100% | CLOSED 2026-11-14: blind test dihapus (konsep), Forge v2 + share jadi penutup |
 | F5 Publish prep (GERBANG) | 60% | 9/15 gerbang; sisa: PUB-2 lisensi, smoke rutin, sandbox run staging, 10 user, mobile push, analytics, feedback, sec-review |
 | F6 Diagram Maker (visual workspace) | 70% | v2 core selesai (D174); sisa roadmap: sankey/network/geo/cohort, export SVG/PDF, interaksi hover/drill |
-| F7 Sculpt Studio (3D assets) | 99% | v1 + pipeline reference-to-3D (D184-D196) + kernel v2-v4 (D206-D212: dmath, shadow, SSAO, GGX, camera strategy, slope bias, plane-reference AO, alpha skip) + craft rules Angelo (D213) + BAKING fase 6 (D214/D215: bake stylized deterministik + GLB unlit + tool asset3d_bake) + operator parametrik (D216: roundedBox/lathe/tube/sheet) + preset material (D217) + blend organik smin-style (D218) + keyframe tracks glTF (D219); sisa: comparison foto nyata, tekstur prosedural |
+| F7 Sculpt Studio (3D assets) | 99% | v1 + pipeline reference-to-3D (D184-D196) + kernel v2-v4 (D206-D212: dmath, shadow, SSAO, GGX, camera strategy, slope bias, plane-reference AO, alpha skip) + craft rules Angelo (D213) + BAKING fase 6 (D214/D215: bake stylized deterministik + GLB unlit + tool asset3d_bake) + operator parametrik (D216: roundedBox/lathe/tube/sheet) + preset material (D217) + blend organik smin-style (D218) + keyframe tracks glTF (D219) + soft triplanar UV uv box (D221) + tekstur prosedural tex (D222: 7 pattern, 3 jalur konsisten kernel/bake/GLB) + easing keyframe in/out/inout densify-LINEAR (D223); sisa: comparison foto nyata (butuh host vision) |
 
 ```
 F1 [##########] 100%  F2 [##########] 100%  F3 [##########] 100%
@@ -534,7 +534,29 @@ Sisa (tangga lengkap di PLAN-DIAGRAM-3D):
       channel per part node; tanpa anim = byte lama identik), facts
       ringkas, viewer autoplay LoopRepeat, kernel PNG rest pose
       (batas terdokumentasi). `anim` keluar dari reserved words.
-- [ ] Lapis 2 texture: projection UV + tekstur prosedural canvas.
+- [x] **D221**: soft triplanar UV - statement `uv planar|box` per
+      part; box = kunci dominan per vertex dari normal face
+      terakumulasi (cross = 2x luas), tanpa vertex splitting (mesh
+      kanonik utuh; interpolasi zona 45 derajat lembut, bukan seam
+      keras); UV dihitung SEKALI di eval (part.uvs) = satu sumber
+      untuk GLB TEXCOORD_0 + raster + bake; facts uv mode. `uv`
+      keluar dari reserved words.
+- [x] **D222**: procedural texture slots - statement `tex <pattern>
+      scale=4 color2=#hex` (checker/stripes/dots/grid/grain/noise/
+      weave, semua periodik [0,1) tile seamless; value-noise lattice
+      wrap + hash integer Math.imul, bukan Math.random). Kontrak tiga
+      jalur: kernel raster (UV barycentric perspektif-koreksi per
+      corner D221+D222), bake (srcUvs kanonik per texel), GLB (UV x
+      scale + sampler REPEAT 10497 + tile PNG 128 ter-embed,
+      baseColorFactor putih + baseColorTexture). Tanpa tex =
+      byte-identik (diverifikasi silang dua tree git worktree).
+      `tex` keluar dari reserved words.
+- [x] **D223**: eased keyframes - ease=in|out|inout (kuadratik/
+      kebalikan/smoothstep) per key; ekspor densify-LINEAR 8 subkey
+      per segmen (waktu strictly increasing, nilai eased eksak, rot
+      di-densify di ruang Euler sebelum quaternion; linear/step
+      tidak berubah byte). easeFactor diekspor untuk test formula.
+- [x] Lapis 2 texture (D221/D222): soft triplanar `uv box` + tekstur prosedural `tex` (checker/stripes/dots/grid/grain/noise/weave, tile seamless periodik, konsisten kernel raster + bake + GLB embed tile PNG REPEAT).
 - [x] **D212**: kernel v4 (konsultasi expert) - slope-scaled shadow
       bias (acne hilang sampai 60+ derajat), SSAO acuan bidang
       (lantai datar AO=255), part alpha<1 di-skip (warna+shadow),

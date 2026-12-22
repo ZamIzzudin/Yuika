@@ -1,7 +1,7 @@
 ---
 name: sculpt-studio
 description: "Build 3D assets with the in-process Sculpt Studio kernel: write .sculpt DSL, evaluate to .glb + .png render + geometry facts. Stylized static assets for web, game and video projects (robots, mascots, props, product mockups). Y-up meters, bottom-anchored primitives, deterministic zero-GPU rendering."
-version: 1.5.0
+version: 1.6.0
 author: Yuika Team
 license: MIT
 metadata:
@@ -155,7 +155,17 @@ after booleans; chamfers axis-aligned box/cyl edges; one width for
 all edges). The `blend` statement (D218) melts boolean seams like
 clay: `blend 0.05` after booleans (one per part; needs 2+ terms;
 seam-weighted smoothing, honest approximation of smin - see Honest
-limits).
+limits). The `uv` statement (D221) picks the texture projection:
+`uv planar` (default) or `uv box` (soft triplanar - each vertex takes
+the projection of its dominant face normal, no vertex splitting).
+The `tex` statement (D222) adds a procedural texture pattern:
+`tex checker scale=4 color2=#204080` (one per part; scale = tile
+repeats across the UV span, 0.25..64, default 4; color2 defaults to
+a darkened base color). Patterns: checker, stripes, dots, grid,
+grain, noise, weave - all deterministic, tile-seamless. The pattern
+modulates albedo between the mat color and color2, consistently in
+the PNG kernel, the stylized bake, and the GLB (embedded 128px tile
+with sampler REPEAT; baseColorFactor becomes white).
 
 **Material presets** (D217): start from a readable material instead
 of hand-tuned numbers - `mat fabric color=#8a7c6a` (bareword first)
@@ -167,7 +177,10 @@ kernel like all alpha<1), matte_plastic (0.8).
 **Keyframe tracks** (D219): after the parts, animate a part with
 absolute keys - `anim spin part=lamp prop=rot` header plus indented
 `key 0.0 (0, 0, 0)` / `key 2.0 (0, 360, 0)` lines (rot = Euler XYZ
-degrees; pos/scale = meters/factors; ease=linear|step per track).
+degrees; pos/scale = meters/factors; ease per track = linear
+(default), step, in, out, or inout - eased curves are exported as
+densified LINEAR subkeys, 8 per segment). Exported as glTF
+animations; the web viewer autoplays them looping.
 Exported as glTF animations; the web viewer autoplays them looping.
 The PNG render stays at rest pose (documented limit).
 
@@ -237,10 +250,11 @@ static (no rig, no pose), and it never replaces the editable
   (meters!), symmetry catches bad mirrors.
 - Watertight is guaranteed by the kernel unless a warning says
   otherwise. Never ship an asset with warnings.
-- Statements that do NOT exist yet (planned, they error): `anim`,
-  `tex`, `uv`, `bone`, `skin`. Do not hallucinate them. (UVs are
-  computed automatically, D195; there is no uv statement.) The
-  studio lighting is automatic and `light` lines tune it.
+- Reserved statements that do NOT exist yet (planned, they error):
+  `bone`, `skin`. Do not hallucinate them. Live statements now include
+  `anim`/`key` (D219), `uv planar|box` (D221), and `tex` (D222) -
+  see Part attributes above. The studio lighting is automatic and
+  `light` lines tune it.
 
 ## Anatomy and contact rules (D213)
 

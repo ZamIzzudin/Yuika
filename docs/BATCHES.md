@@ -2137,3 +2137,69 @@ blend (seam-weighted Jacobi Laplacian over boolean seams, honest
 mesh-space approximation), and keyframe tracks (anim/key DSL,
 glTF animations with Euler-to-quaternion, viewer autoplay, kernel
 PNG stays at rest pose). `anim` leaves the reserved words.
+
+### Batch D221 - soft triplanar UV (uv box) per part (2026-12-28)
+
+The second enhancement arc opens with texture groundwork: the
+`uv planar|box` statement per part. Box is soft
+triplanar - dominant axis per vertex from area-weighted
+accumulated face normals, WITHOUT vertex splitting: the canonical
+mesh stays whole, so TEXCOORD_0 stays one row per vertex and
+planar-mode files stay byte-identical. UVs are computed once in
+eval (part.uvs) so the GLB writer, the raster kernel, and the
+bake share one source. Cube face-span tests guard against UV
+stretch. `uv` leaves the reserved words.
+
+### Batch D221b - compose traefik persist fix (vision creds) (2026-12-28)
+
+User report: vision-model credentials added via the Settings modal
+kept vanishing on the deployed instance. Root cause verified live
+on the Dokploy host: the deployed stack builds from
+docker-compose.traefik.yml, which was missed when D198 added
+YUI_ENV_PERSIST_FILE to the other four compose files - modal saves
+wrote /app/.env in the container layer, discarded on every
+redeploy. Fix: env var added to the traefik compose, plus a
+regression contract test (any compose mounting yui-data:/data
+must set the persist file). Host remediated live: vision keys
+recovered into the yui-data volume as /data/provider.env (0600,
+copied host-side only), compose patched, api recreated and healthy.
+
+### Batch D222 - procedural texture slots (2026-12-28)
+
+`tex <pattern> scale=4 color2=#hex` per part with seven
+deterministic tile-periodic patterns (checker, stripes, dots,
+grid, grain, noise, weave; value-noise lattice wrap + integer
+hash, no Math.random). Albedo = lerp(base, color2, m(u*scale,
+v*scale)), color2 default base*0.72. Three-path consistency
+contract: raster kernel samples at perspective-correct barycentric
+UV (canonical UVs now carried per shading-mesh corner), the bake
+samples per texel via srcUvs (canonical part UVs, not atlas UVs),
+and the GLB embeds a 128px one-period tile PNG with sampler REPEAT
+10497, UV written * scale, white baseColorFactor +
+baseColorTexture. No-tex files stay byte-identical - verified by
+generating the same scene GLB from two code trees (git worktree)
+and comparing bytes (16936, equal). 24 new tests. `tex` leaves
+the reserved words.
+
+### Batch D223 - eased keyframes (2026-12-28)
+
+ease=in (quadratic), out (inverse), inout (cubic smoothstep) join
+linear/step on key statements. Export uses densify-LINEAR: 8
+subkeys per segment with eased values (first key intact, k=8 exact
+segment end, strictly increasing times; rotation densifies in
+Euler space before the quaternion conversion) - plain LINEAR data
+every viewer interpolates identically, chosen over CUBICSPLINE.
+linear/step tracks untouched (byte-identical). 5 new tests incl.
+exact subkey float values read back from the BIN chunk.
+
+### Batch D224 - arc two docs (2026-12-28)
+
+SKILL.md 1.6.0 (uv box, tex patterns + scale/color2, ease
+in/out/inout, reserved list now bone/skin only), RENDER-KERNEL.md
+section 15 (texture slots three-path contract, UV modes, easing
+strategy) + module map rows, FEATURES.md F7 entries D221-D223
+(layer-2 texture item closed), this file. Verification: 236/236
+sculpt, core 848 passed + 16 skipped, web 58/58, tsc and biome
+clean. Remaining honest defers: photo comparison vs reference
+images (needs the vision host), skeletal skinning, morph targets.
+

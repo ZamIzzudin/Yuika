@@ -347,14 +347,16 @@ deliberate deliverables.
   unwrap leaves seams at 45 degree zone borders on smooth surfaces.
   Baked GLB is rest-pose static (no rig, no pose) and is a separate
   artifact from the editable canonical GLB.
-- Keyframe tracks (D219) animate node TRS only (rigid parts, rot as
-  Euler XYZ degrees in the DSL, quaternion in glTF; linear/step).
-  The kernel PNG does not evaluate animation - ground truth renders
-  stay at rest pose. No skeletal skinning or morph targets. Texture
-  slots (map/normal/roughMap/uvScale) stay deferred until the kernel
-  can sample textures. `blend` (D218) is seam-weighted Laplacian
-  smoothing, not a signed-distance smooth union - documented as an
-  approximation.
+- Keyframe tracks (D219/D223) animate node TRS only (rigid parts,
+  rot as Euler XYZ degrees in the DSL, quaternion in glTF; ease
+  linear/step/in/out/inout - eased curves export as densified LINEAR
+  subkeys, see section 15). The kernel PNG does not evaluate
+  animation - ground truth renders stay at rest pose. No skeletal
+  skinning or morph targets. Bitmap texture slots
+  (map/normal/roughMap/uvScale) stay deferred; PROCEDURAL albedo
+  patterns are live (D222, section 15). `blend` (D218) is
+  seam-weighted Laplacian smoothing, not a signed-distance smooth
+  union - documented as an approximation.
 - Camera strategy is minimal: it picks framing parameters, not focal
   targets or per-part camera rigs.
 - Rig-mode export renders geometry only (rig helpers are viewer
@@ -363,7 +365,66 @@ deliberate deliverables.
 - The three.js preview (ACES + weak IBL after D205) and the kernel
   are in the same visual family but not numerically identical.
 
-## 15. Open questions for expert review
+## 15. Procedural textures and easing (D221-D223)
+
+### 15.1 Texture slots (D222)
+
+The `tex` statement gives a part a procedural albedo pattern:
+`tex checker scale=4 color2=#204080` (one per part). Seven patterns
+(checker, stripes, dots, grid, grain, noise, weave), each a pure
+function m(u,v) in [0,1] PERIODIC over [0,1) - so the embedded tile
+is seamless under sampler REPEAT. Noise is value-noise with lattice
+index wrap plus an integer hash (Math.imul; no Math.random): fully
+deterministic across engines.
+
+Sampled albedo = lerp(baseColor, color2, m(u*scale, v*scale));
+color2 defaults to base*0.72. The three consumers agree by
+construction (the core contract of this phase):
+
+- raster kernel: buildShadingMesh carries the canonical part UV per
+  output corner (cluster split preserved; weld takes the first UV -
+  deterministic, planar UV is a pure function of position); pass 2
+  samples at perspective-correct barycentric UV. Clay ignores tex;
+  debug=albedo shows the textured albedo.
+- stylized bake: unwrapped vertices carry srcUvs (canonical part
+  UVs), and each texel samples the pattern there - not the atlas
+  UV, so box-mode parts bake correctly too.
+- GLB: UV accessor values are written multiplied by scale; the tile
+  (128px PNG, one period of m, sRGB-encoded, pixel centers) is
+  embedded as image/texture with sampler REPEAT 10497 and the
+  material switches to white baseColorFactor + baseColorTexture
+  (the tile carries the absolute lerp colors, consistent with the
+  kernel). addBufferView aligns offsets to 4 for the PNG segments.
+
+Files without `tex` remain byte-identical (verified by generating
+the same no-tex scene from two code trees and comparing bytes).
+Limits: patterns modulate albedo only (metal/rough/emissive are
+untouched, metal F0 stays the base color); bake bakes the pattern
+into lit albedo (AO unchanged); one texture per part.
+
+### 15.2 UV modes (D221)
+
+`uv planar` (default, D195) or `uv box` per part: box is soft
+triplanar - the dominant axis per vertex from accumulated face
+normals (cross product = 2x area), no vertex splitting, so the
+canonical mesh stays whole and the 45-degree zones interpolate
+softly instead of hard seams (hard seams remain in the bake atlas
+unwrap, D214). UVs are computed ONCE in eval (part.uvs) - one
+source for GLB TEXCOORD_0, the raster kernel, and the bake.
+
+### 15.3 Eased keyframes (D223)
+
+ease=in (quadratic t^2), out (1-(1-t)^2), inout (cubic smoothstep
+3t^2-2t^3) per segment. Export strategy: densify-LINEAR - 8 subkeys
+per segment with eased values, first key kept intact, subkey k=8
+equals the segment end exactly, so times stay strictly increasing;
+rotation densifies in Euler space before the quaternion conversion.
+Chosen over CUBICSPLINE because the result is plain LINEAR data
+every viewer interpolates identically. linear/step tracks are not
+densified (byte-identical files).
+
+## 16. Open questions for expert review
+
 
 1. **GGX as default?** Blinn-Phong stays the default for continuity
    of the studio look. Should GGX become the default once materials
@@ -388,11 +449,13 @@ deliberate deliverables.
    stays as the deterministic agent-evaluation image; whether user
    exports should move to GL capture is an open product decision.
 
-## 16. Module map
+## 17. Module map
 
 | File | Role |
 | --- | --- |
 | `packages/sculpt/src/raster.ts` | pure rasterizer: passes 0-2, color pipeline, report |
+| `packages/sculpt/src/uv.ts` | D221: planar/box UV computation (canonical part.uvs) |
+| `packages/sculpt/src/textures.ts` | D222: procedural patterns, sampling, tile RGB, resolveTex |
 | `packages/sculpt/src/bake.ts` | D214: deterministic stylized bake (raycast AO, box unwrap, texel lighting) |
 | `packages/sculpt/src/bake-glb.ts` | D215: baked GLB writer (KHR_materials_unlit + atlas texture) |
 | glb.ts (writeGlb 5th param) | D219: glTF animations (channels/samplers, Euler-to-quaternion) |
