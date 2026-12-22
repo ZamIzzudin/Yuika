@@ -134,7 +134,7 @@ export function writeGlb(
     // tapi mesh tetap ada sebagai data penentu bayangan kernel).
     const outAlpha = mat.shadowOnly ? 0 : mat.alpha;
     const material: Record<string, unknown> = {
-      name: mat.name ?? part.name,
+      name: mat.name ?? mat.preset ?? part.name,
       pbrMetallicRoughness: {
         baseColorFactor: [mat.color[0], mat.color[1], mat.color[2], outAlpha],
         metallicFactor: mat.metal,

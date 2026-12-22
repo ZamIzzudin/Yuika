@@ -22,6 +22,7 @@ import {
   type SculptDoc,
   type TermNode,
   type Vec3,
+  MATERIAL_PRESETS,
 } from "./model.js";
 
 interface ManifoldCtor {
@@ -75,6 +76,8 @@ export interface ResolvedMat {
   emissive: [number, number, number];
   alpha: number;
   name?: string;
+  /** D217: preset asal (facts/GLB material name fallback). */
+  preset?: string;
   /** D206: hanya menghasilkan bayangan (pass warna dilewati). */
   shadowOnly?: boolean;
 }
@@ -725,13 +728,15 @@ function applyBevel(
 }
 
 function resolveMat(mat: MatAttr | undefined, partName: string): ResolvedMat {
-  const base = parseHexColor(mat?.color ?? "#cccccc");
+  // D217: preset bahan — nilai eksplisit menang atas preset.
+  const preset = mat?.preset ? MATERIAL_PRESETS[mat.preset] : undefined;
+  const base = parseHexColor(mat?.color ?? preset?.color ?? "#cccccc");
   if ("error" in base) throw new SculptError(`part "${partName}": ${base.error}`);
   const emis = parseHexColor(mat?.emissive ?? "#000000");
   if ("error" in emis) throw new SculptError(`part "${partName}": ${emis.error}`);
-  const metal = mat?.metal ?? 0;
-  const rough = mat?.rough ?? 0.5;
-  const alpha = mat?.alpha ?? 1;
+  const metal = mat?.metal ?? preset?.metal ?? 0;
+  const rough = mat?.rough ?? preset?.rough ?? 0.5;
+  const alpha = mat?.alpha ?? preset?.alpha ?? 1;
   if (metal < 0 || metal > 1) throw new SculptError(`part "${partName}": metal must be 0..1`);
   if (rough <= 0 || rough > 1) throw new SculptError(`part "${partName}": rough must be 0..1 (got ${rough})`);
   if (alpha <= 0 || alpha > 1) throw new SculptError(`part "${partName}": alpha must be 0..1`);
@@ -742,6 +747,7 @@ function resolveMat(mat: MatAttr | undefined, partName: string): ResolvedMat {
     emissive: [emis.r, emis.g, emis.b],
     alpha,
     name: mat?.name,
+    preset: mat?.preset,
     shadowOnly: mat?.shadowOnly === true,
   };
 }

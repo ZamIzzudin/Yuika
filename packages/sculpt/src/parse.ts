@@ -24,6 +24,7 @@ import {
   type LightDef,
   type LightSlot,
   type MatAttr,
+  MATERIAL_PRESETS,
   type ParseIssue,
   type ParseResult,
   type Pt2,
@@ -238,13 +239,14 @@ function parseBareArgs(st: ParserState, lineNo: number): { args?: Record<string,
     }
     const v = parseValue(st, lineNo);
     if (v.error) return { error: v.error };
+    if (Object.keys(args).length > 0) {
+      return { error: "positional values cannot follow named options" };
+    }
     positional.push(v.value as ArgValue);
   }
-  const hadNamed = Object.keys(args).length > 0;
   for (let i = 0; i < positional.length; i++) {
     const k = keys[i];
     if (!k) return { error: "too many positional values (max 6)" };
-    if (hadNamed) return { error: "positional values cannot follow named options" };
     args[k] = positional[i] as ArgValue;
   }
   return { args };
@@ -537,6 +539,24 @@ export function parseSculpt(source: string): ParseResult {
       }
       const m: MatAttr = {};
       const args = a.args ?? {};
+      // D217: preset bahan — bareword pertama (`mat fabric color=...`)
+      // atau named (`mat preset=fabric`). Override eksplisit menang.
+      const presetName =
+        typeof args.a === "string" && args.a !== "shadowonly"
+          ? args.a
+          : typeof args.preset === "string"
+            ? args.preset
+            : undefined;
+      if (presetName !== undefined) {
+        if (!MATERIAL_PRESETS[presetName]) {
+          issues.push({
+            line: lineNo,
+            message: `unknown mat preset "${presetName}" (available: ${Object.keys(MATERIAL_PRESETS).join(", ")})`,
+          });
+        } else {
+          m.preset = presetName;
+        }
+      }
       // D206: `mat shadowonly` (bareword) atau `shadowonly=true`.
       if (args.a === "shadowonly" || args.shadowonly === true) m.shadowOnly = true;
       for (const [k, v] of Object.entries(args)) {
@@ -552,8 +572,12 @@ export function parseSculpt(source: string): ParseResult {
             continue;
           }
           (m as Record<string, unknown>)[k] = v;
+        } else if (k === "a" && typeof v === "string") {
+          // D217: bareword preset — sudah divalidasi/dilaporkan blok preset di atas
         } else if ((k === "a" && v === "shadowonly") || k === "shadowonly") {
           m.shadowOnly = true;
+        } else if (k === "preset") {
+          // sudah divalidasi di blok preset di atas
         } else if (k === "name") {
           if (typeof v !== "string") {
             issues.push({ line: lineNo, message: `mat "name" must be a quoted string` });
@@ -563,7 +587,7 @@ export function parseSculpt(source: string): ParseResult {
         } else {
           issues.push({
             line: lineNo,
-            message: `unknown mat option "${k}" (available: color, metal, rough, emissive, alpha, name, shadowonly)`,
+            message: `unknown mat option "${k}" (available: color, metal, rough, emissive, alpha, name, shadowonly, preset)`,
           });
         }
       }

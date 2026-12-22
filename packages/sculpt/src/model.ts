@@ -56,7 +56,25 @@ export interface MatAttr {
    *  terlihat utk cahaya jendela): dilewati di pass warna, ikut
    *  pass shadow map; GLB menulis alpha=0. */
   shadowOnly?: boolean;
+  /** D217: nama preset bahan (lihat MATERIAL_PRESETS) — nilai
+   *  eksplisit di mat menang atas preset. */
+  preset?: string;
 }
+
+/** D217: preset bahan PBR konsultasi expert doc-1 — titik awal
+ *  material yang terbaca benar di kernel dan viewer, tanpa menulis
+ *  angka metal/rough manual. Override eksplisit tetap menang. */
+export const MATERIAL_PRESETS: Record<
+  string,
+  { color?: string; metal?: number; rough?: number; alpha?: number }
+> = {
+  fabric: { color: "#8a7c6a", rough: 0.92 },
+  concrete: { color: "#9b9b94", rough: 0.85 },
+  wood: { color: "#8a6a45", rough: 0.7 },
+  metal: { color: "#c8c8cc", metal: 1, rough: 0.35 },
+  glass: { color: "#cfe6ea", rough: 0.1, alpha: 0.35 },
+  matte_plastic: { color: "#dedede", rough: 0.8 },
+};
 
 export interface PartDef {
   name: string;
