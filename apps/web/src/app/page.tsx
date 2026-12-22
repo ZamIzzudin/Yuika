@@ -855,7 +855,7 @@ export default function Home() {
         <aside
           className={`flex shrink-0 flex-col border-r border-line bg-sidebar py-3 transition-[width] ease-[var(--ease-out-yui)] duration-[var(--yui-dur-fast)] ${
             sidebarOpen
-              ? "w-[272px] overflow-y-auto px-2"
+              ? "w-[272px] px-2"
               : "w-14 items-center overflow-hidden px-1"
           }`}
         >

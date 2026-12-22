@@ -6,7 +6,7 @@
 // - Kartu project (+ kartu Create di posisi pertama). Create = form modal.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ProjectInfo } from "@yuika/contracts";
-import { Plus } from "@phosphor-icons/react";
+import { Plus, SquaresFour } from "@phosphor-icons/react";
 import { Button, Card, Field, Modal, TextInput } from "./ui";
 import { Skeleton } from "./Skeleton";
 import { toastErr } from "./ui/toast";
@@ -16,6 +16,9 @@ import { HomeSpace } from "./HomeSpace";
 
 const FIRST = "Hello, Wanna Build Something?";
 const FINAL = "Hello, Let's Build Something!";
+/** D211: jumlah kartu project maksimum di grid HOME; sisanya lewat
+ *  CTA "Wrap Other" (modal berisi seluruh kartu, scrollable). */
+const MAX_HOME_CARDS = 9;
 
 /** "2 Hours Ago" relative times in English, refreshed every 30s so the
  *  Home cards never go stale without a reload. <45s -> "Just Now". */
@@ -119,6 +122,53 @@ function TypingHeadline() {
   );
 }
 
+/** Kartu project; dipakai grid HOME (maks MAX_HOME_CARDS, D211) dan modal
+ *  "Wrap Other" (semua kartu). Markup identik agar look konsisten. */
+function ProjectCard({
+  p,
+  now,
+  onOpen,
+}: {
+  p: ProjectInfo;
+  now: number;
+  onOpen: (id: string) => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(p.id)}
+      className={`group flex min-h-[120px] cursor-pointer flex-col gap-2 rounded-lg2 border p-4 text-left transition-all ease-[var(--ease-out-yui)] duration-[var(--yui-dur-fast)] ${
+        p.status === "archived"
+          ? "border-line bg-inset opacity-70"
+          : "border-line bg-surface hover:-translate-y-0.5 hover:border-line-strong hover:shadow-pop"
+      }`}
+    >
+      <span className="flex items-center gap-2">
+        <i
+          className={`h-[7px] w-[7px] shrink-0 rounded-pill ${p.status === "archived" ? "bg-line-strong" : "bg-accent"}`}
+          aria-hidden
+        />
+        <b className="truncate text-body font-semibold text-primary">
+          {p.name}
+        </b>
+      </span>
+      <span className="line-clamp-3 text-caption text-muted">
+        {p.description || "No description"}
+      </span>
+      <span className="mt-auto text-caption text-dim capitalize flex items-center justify-between">
+        {p.status === "archived" ? "archived · " : ""}
+        {p.kind === "dungeon" ? "dungeon" : "project"}
+        <time
+          dateTime={new Date(p.updatedAt).toISOString()}
+          className="normal-case"
+        >
+          {timeAgo(p.updatedAt, now)}
+        </time>
+      </span>
+    </button>
+  );
+}
+
 export function HomeView({
   personas,
   projects,
@@ -134,6 +184,8 @@ export function HomeView({
   /** Dipanggil setelah project baru dibuat (parent refresh daftar + buka). */
   onCreated: (id: string) => void;
 }) {
+  // D211: modal "Wrap Other" (seluruh kartu project).
+  const [wrapOpen, setWrapOpen] = useState(false);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [desc, setDesc] = useState("");
@@ -170,6 +222,8 @@ export function HomeView({
     () => projects.filter((p) => p.kind !== "dungeon"),
     [projects],
   );
+  const visible = useMemo(() => cards.slice(0, MAX_HOME_CARDS), [cards]);
+  const restCount = cards.length - visible.length;
 
   return (
     // CATATAN (flex overflow trap): JANGAN `justify-center` pada scroll container
@@ -204,44 +258,24 @@ export function HomeView({
               <Skeleton lines={3} />
             </Card>
           )}
-          {cards.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => onOpenProject(p.id)}
-              className={`group flex min-h-[120px] cursor-pointer flex-col gap-2 rounded-lg2 border p-4 text-left transition-all ease-[var(--ease-out-yui)] duration-[var(--yui-dur-fast)] ${
-                p.status === "archived"
-                  ? "border-line bg-inset opacity-70"
-                  : "border-line bg-surface hover:-translate-y-0.5 hover:border-line-strong hover:shadow-pop"
-              }`}
-            >
-              <span className="flex items-center gap-2">
-                <i
-                  className={`h-[7px] w-[7px] shrink-0 rounded-pill ${p.status === "archived" ? "bg-line-strong" : "bg-accent"}`}
-                  aria-hidden
-                />
-                <b className="truncate text-body font-semibold text-primary">
-                  {p.name}
-                </b>
-              </span>
-              <span className="line-clamp-3 text-caption text-muted">
-                {p.description || "No description"}
-              </span>
-              <span className="mt-auto text-caption text-dim capitalize flex items-center justify-between">
-                {p.status === "archived" ? "archived · " : ""}
-                {p.kind === "dungeon" ? "dungeon" : "project"}
-                <time
-                  dateTime={new Date(p.updatedAt).toISOString()}
-                  className="normal-case"
-                >
-                  {timeAgo(p.updatedAt, now)}
-                </time>
-              </span>
-            </button>
+          {visible.map((p) => (
+            <ProjectCard key={p.id} p={p} now={now} onOpen={onOpenProject} />
           ))}
         </div>
       </div>
 
+
+        {restCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setWrapOpen(true)}
+            aria-label={`Show all ${cards.length} projects`}
+            className="mx-auto mt-4 flex cursor-pointer items-center gap-2 rounded-pill border border-dashed border-line-strong bg-surface px-5 py-2 text-body text-dim transition-colors ease-[var(--ease-out-yui)] duration-[var(--yui-dur-fast)] hover:border-accent hover:bg-accent-soft hover:text-primary"
+          >
+            <SquaresFour size={16} aria-hidden className="text-accent" />
+            Wrap Other
+          </button>
+        )}
       <Modal
         open={open}
         title="New project"
@@ -279,6 +313,21 @@ export function HomeView({
               {busy ? "Creating…" : "Create"}
             </Button>
           </div>
+        </div>
+      </Modal>
+      <Modal open={wrapOpen} title="All Projects" wide onClose={() => setWrapOpen(false)}>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-3">
+          {cards.map((p) => (
+            <ProjectCard
+              key={p.id}
+              p={p}
+              now={now}
+              onOpen={(id) => {
+                setWrapOpen(false);
+                onOpenProject(id);
+              }}
+            />
+          ))}
         </div>
       </Modal>
     </div>

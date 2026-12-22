@@ -64,13 +64,15 @@ export function ProjectPanel({
   }
 
   return (
-    <section aria-label="project" className="flex flex-col gap-1.5">
+    <section aria-label="project" className="flex min-h-0 flex-1 flex-col gap-1.5">
       <div className="flex items-center px-2.5">
         <span className="text-caption font-semibold tracking-wide text-dim uppercase">
           Project
         </span>
       </div>
-      <div className="flex flex-col gap-3">
+      {/* D211: scrollbar hidup di list card ini (bukan di keseluruhan
+          sidebar) — header logo & footer Persona/Settings tetap diam. */}
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain pr-0.5">
         {!booted && <SkeletonRows rows={3} />}
         {booted && projects.length === 0 && (
           <p className="px-2.5 text-caption text-dim">No projects yet.</p>
