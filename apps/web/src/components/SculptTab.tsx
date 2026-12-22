@@ -7,13 +7,32 @@
 // angka deterministik kernel. TIDAK ada editing by design (persona =
 // sumber kebenaran; iterasi lewat chat asset3d_render).
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BracketsCurly, ChatText, Cube, DownloadSimple, Drone, FrameCorners, GridFour, TreeStructure, X } from "@phosphor-icons/react";
+import {
+  BracketsCurly,
+  ChatText,
+  Cube,
+  DownloadSimple,
+  Drone,
+  FrameCorners,
+  GridFour,
+  TreeStructure,
+  X,
+} from "@phosphor-icons/react";
 import type { FileNode } from "@yuika/contracts";
 import type { SceneFacts } from "@yuika/sculpt/web";
 import { apiUrl, authFetch } from "@/lib/api";
-import { loadSculptKernel, previewSculpt, renderViewPng, type SculptPreviewOk } from "@/lib/sculpt/bridge";
+import {
+  loadSculptKernel,
+  previewSculpt,
+  renderViewPng,
+  type SculptPreviewOk,
+} from "@/lib/sculpt/bridge";
 import { makeSculptRefs, type SculptRefPayload } from "@/lib/sculpt/ref";
-import { createSculptViewer, type SculptCameraMode, type SculptViewer } from "@/lib/sculpt/viewer";
+import {
+  createSculptViewer,
+  type SculptCameraMode,
+  type SculptViewer,
+} from "@/lib/sculpt/viewer";
 import { Button, EmptyState, Select } from "./ui";
 
 interface Row {
@@ -26,7 +45,10 @@ function walkSculpts(nodes: FileNode[], out: Row[]): void {
     if (n.dir) {
       if (n.children) walkSculpts(n.children, out);
     } else if (n.relPath.toLowerCase().endsWith(".sculpt")) {
-      out.push({ relPath: n.relPath, name: n.relPath.split("/").pop() ?? n.relPath });
+      out.push({
+        relPath: n.relPath,
+        name: n.relPath.split("/").pop() ?? n.relPath,
+      });
     }
   }
 }
@@ -38,9 +60,21 @@ function fmtM(v: number): string {
 // D201: chart UV 2D — ruang tekstur 0..1 (checker 8x8), wireframe
 // triangle per part (palet rotasi), label nama part di centroid.
 // glTF: origin v = ATAS → digambar terbalik supaya u kanan, v atas.
-const UV_PALETTE = ["#e8b04b", "#59a7ff", "#9ee493", "#ff8f7a", "#d4a5ff", "#6bdbd4", "#f4d78a", "#8e959f"];
+const UV_PALETTE = [
+  "#e8b04b",
+  "#59a7ff",
+  "#9ee493",
+  "#ff8f7a",
+  "#d4a5ff",
+  "#6bdbd4",
+  "#f4d78a",
+  "#8e959f",
+];
 
-function drawUvChart(cv: HTMLCanvasElement, charts: { part: string; uvs: number[] }[]): void {
+function drawUvChart(
+  cv: HTMLCanvasElement,
+  charts: { part: string; uvs: number[] }[],
+): void {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const rect = cv.getBoundingClientRect();
   const W = Math.max(rect.width, 64);
@@ -135,7 +169,9 @@ export function SculptTab({
   const [sel, setSel] = useState<string>("");
   const [source, setSource] = useState<string | null>(null);
   const [facts, setFacts] = useState<SceneFacts | null>(null);
-  const [issues, setIssues] = useState<{ line: number; message: string }[] | null>(null);
+  const [issues, setIssues] = useState<
+    { line: number; message: string }[] | null
+  >(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [showSrc, setShowSrc] = useState(false);
@@ -178,7 +214,8 @@ export function SculptTab({
   const current = rows?.find((r) => r.relPath === sel) ?? null;
   const baseName = current ? current.name.replace(/\.sculpt$/i, "") : "sculpt";
 
-  const fmtMs = (ms: number): string => (ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`);
+  const fmtMs = (ms: number): string =>
+    ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`;
 
   /** D204: capture tampilan aktif — RENDER BENERAN lewat rasterizer
    *  kernel (mode model/rig): geometri posed (renderParts) + material
@@ -191,14 +228,18 @@ export function SculptTab({
   async function captureView(): Promise<Blob | null> {
     const cv = mode === "uv" ? uvCanvasRef.current : glCanvasRef.current;
     if (!cv) return null;
-    if (mode === "uv") return await new Promise((res) => cv.toBlob(res, "image/png"));
+    if (mode === "uv")
+      return await new Promise((res) => cv.toBlob(res, "image/png"));
     const prev = previewRef.current;
     const v = viewerRef.current;
     if (!prev || !v) return null;
     // resolusi: aspek kanvas user, tinggi 960 (biaya raster software
     // proporsional piksel — cukup tajam tanpa memboroskan waktu render).
     const h = 960;
-    const w = Math.min(1600, Math.max(160, Math.round((h * cv.width) / Math.max(cv.height, 1))));
+    const w = Math.min(
+      1600,
+      Math.max(160, Math.round((h * cv.width) / Math.max(cv.height, 1))),
+    );
     return await renderViewPng(prev, v.getCameraPose(), w, h);
   }
   async function exportViewPng(): Promise<void> {
@@ -224,7 +265,8 @@ export function SculptTab({
       setRows(out);
       setSel((cur) => {
         if (cur && out.some((o) => o.relPath === cur)) return cur;
-        if (initialPath && out.some((o) => o.relPath === initialPath)) return initialPath;
+        if (initialPath && out.some((o) => o.relPath === initialPath))
+          return initialPath;
         return out[0]?.relPath ?? "";
       });
     } catch {
@@ -249,10 +291,10 @@ export function SculptTab({
     }
     let alive = true;
     const p = createSculptViewer(canvasEl, {
-        onSelectionChange: setSelParts,
-        // D202: Esc dari dalam viewer mengembalikan orbit — state ikut.
-        onCameraModeChange: setCamMode,
-      });
+      onSelectionChange: setSelParts,
+      // D202: Esc dari dalam viewer mengembalikan orbit — state ikut.
+      onCameraModeChange: setCamMode,
+    });
     viewerPRef.current = p;
     void p.then(
       (v) => {
@@ -304,7 +346,6 @@ export function SculptTab({
     drawUvChart(cv, viewerRef.current.uvCharts());
   }, [mode, facts]);
 
-
   // D201: ticker jujur saat eval berjalan (berapa lama iterasi ini).
   useEffect(() => {
     if (!busy) {
@@ -331,10 +372,15 @@ export function SculptTab({
       setBusy(true);
       try {
         const r = await authFetch(
-          apiUrl(`/api/projects/${projectId}/files?path=${encodeURIComponent(sel)}`),
+          apiUrl(
+            `/api/projects/${projectId}/files?path=${encodeURIComponent(sel)}`,
+          ),
         );
         if (!r.ok) {
-          if (alive) setIssues([{ line: 0, message: `failed to read file (HTTP ${r.status})` }]);
+          if (alive)
+            setIssues([
+              { line: 0, message: `failed to read file (HTTP ${r.status})` },
+            ]);
           return;
         }
         const j = (await r.json()) as { content: string };
@@ -366,7 +412,10 @@ export function SculptTab({
           setIssues([
             {
               line: 0,
-              message: e instanceof Error ? `viewer error: ${e.message}` : "viewer error",
+              message:
+                e instanceof Error
+                  ? `viewer error: ${e.message}`
+                  : "viewer error",
             },
           ]);
         }
@@ -379,7 +428,8 @@ export function SculptTab({
     };
   }, [projectId, sel, rev]);
 
-  if (!rows) return <EmptyState icon={<Cube />} title="Loading sculpt assets…" />;
+  if (!rows)
+    return <EmptyState icon={<Cube />} title="Loading sculpt assets…" />;
 
   if (rows.length === 0) {
     return (
@@ -417,13 +467,14 @@ export function SculptTab({
             className="hidden max-w-64 items-center gap-1 truncate rounded-md2 border border-accent/40 bg-accent/5 px-2 py-0.5 text-caption text-primary sm:inline-flex"
             title={selParts.join(", ")}
           >
-            {selParts.length} part{selParts.length > 1 ? "s" : ""}: {selParts.slice(0, 4).join(", ")}
+            {selParts.length} part{selParts.length > 1 ? "s" : ""}:{" "}
+            {selParts.slice(0, 4).join(", ")}
             {selParts.length > 4 ? " +" + (selParts.length - 4) : ""}
           </span>
         )}
         <div className="ml-auto flex items-center gap-1">
           <span className="mr-1 hidden text-caption text-dim sm:inline">
-            {busy ? "Evaluating…" : "Read only"}
+            {busy ? "Evaluating…" : ""}
           </span>
           {selParts.length > 0 && (
             <Button
@@ -550,7 +601,9 @@ export function SculptTab({
           {current ? `${current.name}: ` : ""}
           {issues
             .slice(0, 4)
-            .map((i) => (i.line > 0 ? `line ${i.line}: ${i.message}` : i.message))
+            .map((i) =>
+              i.line > 0 ? `line ${i.line}: ${i.message}` : i.message,
+            )
             .join("; ")}
         </div>
       ) : null}
@@ -587,7 +640,8 @@ export function SculptTab({
               aria-hidden
               className="pointer-events-none absolute bottom-9 left-3 rounded-md2 border border-accent/30 bg-surface/95 px-2 py-1 font-mono text-caption text-secondary"
             >
-              Drone camera: W A S D move · Q E down/up · drag look · wheel dolly · Esc exit
+              Drone camera: W A S D move · Q E down/up · drag look · wheel dolly
+              · Esc exit
             </div>
           ) : null}
           {busy ? (
@@ -616,16 +670,28 @@ export function SculptTab({
                 <span className="text-dim">Triangles</span>
                 <span>{facts.totalTris.toLocaleString()}</span>
                 <span className="text-dim">Height</span>
-                <span>{facts.heightM !== null ? fmtM(facts.heightM) : "-"}</span>
+                <span>
+                  {facts.heightM !== null ? fmtM(facts.heightM) : "-"}
+                </span>
                 <span className="text-dim">Footprint</span>
-                <span>{facts.footprintM !== null ? `${facts.footprintM.toFixed(2)} m²` : "-"}</span>
+                <span>
+                  {facts.footprintM !== null
+                    ? `${facts.footprintM.toFixed(2)} m²`
+                    : "-"}
+                </span>
                 <span className="text-dim">Lights</span>
-                <span>{facts.lights?.length ? facts.lights.join(", ") : "studio default"}</span>
+                <span>
+                  {facts.lights?.length
+                    ? facts.lights.join(", ")
+                    : "studio default"}
+                </span>
               </div>
               {evalMs !== null ? (
                 <div className="flex items-baseline justify-between gap-3">
                   <span className="text-dim">Eval</span>
-                  <span title="browser kernel wall-clock (parse + eval + glb)">{fmtMs(evalMs)}</span>
+                  <span title="browser kernel wall-clock (parse + eval + glb)">
+                    {fmtMs(evalMs)}
+                  </span>
                 </div>
               ) : null}
               {facts.joints.length > 0 ? (
@@ -641,7 +707,9 @@ export function SculptTab({
                       return (
                         <div key={j.id} className="flex flex-col gap-1">
                           <div className="flex items-baseline justify-between">
-                            <span className="font-mono text-[11px]">{j.id}</span>
+                            <span className="font-mono text-[11px]">
+                              {j.id}
+                            </span>
                             <span className="text-dim">
                               {v}&deg; {j.axis}
                             </span>
@@ -664,8 +732,8 @@ export function SculptTab({
                     })}
                   </div>
                   <p className="mt-1 text-dim/70">
-                    Preview only. Ask the agent to write a pose line into
-                    the .sculpt source to persist.
+                    Preview only. Ask the agent to write a pose line into the
+                    .sculpt source to persist.
                   </p>
                 </div>
               ) : null}
@@ -675,7 +743,9 @@ export function SculptTab({
                   <tbody>
                     {facts.parts.map((p) => (
                       <tr key={p.name} className="border-t border-line">
-                        <td className="py-1 pr-1 font-mono text-[11px]">{p.name}</td>
+                        <td className="py-1 pr-1 font-mono text-[11px]">
+                          {p.name}
+                        </td>
                         <td className="py-1 text-right text-dim">
                           {p.tris.toLocaleString()} tris
                         </td>
@@ -684,16 +754,22 @@ export function SculptTab({
                   </tbody>
                 </table>
               </div>
-              {facts.parts.some((p) => p.status && p.status !== "ok" && p.status !== "NoError") ? (
+              {facts.parts.some(
+                (p) => p.status && p.status !== "ok" && p.status !== "NoError",
+              ) ? (
                 <div className="text-warn">
                   {facts.parts
-                    .filter((p) => p.status && p.status !== "ok" && p.status !== "NoError")
+                    .filter(
+                      (p) =>
+                        p.status && p.status !== "ok" && p.status !== "NoError",
+                    )
                     .map((p) => `${p.name}: ${p.status}`)
                     .join("; ")}
                 </div>
               ) : null}
               <div className="text-dim">
-                Bounds {facts.boundsMin?.join(", ")} → {facts.boundsMax?.join(", ")}
+                Bounds {facts.boundsMin?.join(", ")} →{" "}
+                {facts.boundsMax?.join(", ")}
               </div>
             </div>
           ) : (
