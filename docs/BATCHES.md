@@ -2442,3 +2442,42 @@ values, ring sanity, default size, geo-dense, geo-mixed-values).
 
 Verification: core geo 15/15, full core tsc, web tsc, biome 9 files,
 e2e diagram.spec 5/5 (1.8m).
+
+### Batch D232 - auto chart kind recommendation (2026-12-22)
+
+Closes the F6 item 'Rekomendasi otomatis pilihan chart dari struktur
+data'. The manual guidance table in the skill stays as the semantic
+reference; the new engine is its executable counterpart.
+
+- core diagram/recommend.ts (new, pure + deterministic):
+  RecommendInputSchema (zod data profile: categories+series,
+  rawValues, points, groups, items, links, geoPoints, cohort, goal)
+  + recommendChartKinds (scored heuristics: temporal label detection
+  (years/months/ISO dates/quarters/weeks, >=60% of categories,
+  >=3) -> line/area; part-to-whole: <=6 positive -> pie, more ->
+  treemap, negatives -> waterfall; raw samples -> histogram (>=8) /
+  lollipop hint; raw-per-group -> box-plot; x/y -> scatter; links
+  with values -> sankey, plain relations -> network; lat/lon ->
+  geo; retention matrix -> cohort; goal adds +12 to semantically
+  matching kinds) + buildChartScaffold (maps the profile into the
+  chosen kind's fields; sankey/network derive the unique node list
+  in order of appearance and index the links).
+- tool diagram_recommend (read-only, no approval): returns the
+  ranked kinds with English reasons plus topScaffold (title/unit
+  passthrough) and a note to copy it into a new document and
+  diagram_write it. Wired into all 10 persona toolsets.
+- skill diagram-maker 2.4.0: new section 'Pick the chart kind
+  automatically' - call it by default when unsure, overrule when
+  the story calls for it.
+
+Tests: diagram-recommend.test.ts 15 cases (temporal line, non-
+temporal bar, pie/treemap/waterfall splits by item count and sign,
+histogram thresholds, box-plot/scatter/geo/cohort tops, sankey vs
+network by weighted share, goal boost raises the score, cap 5 +
+dedupe + ordering, determinism, empty profile -> [], scaffold
+mappings incl. sankey node derivation and null for missing data)
++ diagram-tools.test.ts 2 dispatch cases (ranking + scaffold +
+title/unit passthrough; honest error when nothing matches).
+
+Verification: core 919 passed + 16 skipped (137 files, +32), api 88,
+tsc core/api, biome. F6 88% -> 92%.

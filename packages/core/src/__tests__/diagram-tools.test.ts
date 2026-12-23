@@ -198,3 +198,40 @@ describe("diagram text length limits (fix label <=120)", () => {
     expect(r.isError).toBe(true);
   });
 });
+describe("diagram_recommend (D232)", () => {
+  beforeEach(() => {
+    resetRegistryForTests();
+    registerDiagramTools();
+  });
+
+  it("ranking + scaffold teratas siap diagram_write (read-only)", async () => {
+    const r = await registry.dispatch(
+      "diagram_recommend",
+      {
+        data: {
+          categories: ["2021", "2022", "2023", "2024"],
+          series: [{ name: "mrr", values: [10, 12, 18, 25] }],
+          goal: "trend",
+        },
+        title: "MRR growth",
+        unit: "Rp M",
+      },
+      ctx(),
+    );
+    expect(r.isError).toBeFalsy();
+    const res = r.result as { recommendations: { kind: string }[]; topScaffold: Record<string, unknown> };
+    expect(res.recommendations[0]!.kind).toBe("line");
+    expect(res.topScaffold).toMatchObject({
+      type: "chart",
+      chartKind: "line",
+      title: "MRR growth",
+      unit: "Rp M",
+    });
+  });
+
+  it("profil tanpa chartKind → error jujur (bukan crash)", async () => {
+    const r = await registry.dispatch("diagram_recommend", { data: {} }, ctx());
+    expect(r.isError).toBe(true);
+    expect(JSON.stringify(r.result)).toMatch(/no chart kind/i);
+  });
+});

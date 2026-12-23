@@ -8,6 +8,7 @@ import { z } from "zod";
 import { registry } from "../registry.js";
 import { DiagramDoc } from "../diagram/model.js";
 import { diagramLint, diagramLintToolReport, prepareDiagramDoc } from "../diagram/index.js";
+import { RecommendInputSchema, buildChartScaffold, recommendChartKinds } from "../diagram/recommend.js";
 import { safeProjectPath } from "../project/files.js";
 import { moduleLogger } from "../logger.js";
 import * as fs from "node:fs";
@@ -67,6 +68,45 @@ export function registerDiagramTools(): void {
           note: lint.length
             ? "file tersimpan + terlihat di tab Diagram, TAPI ada masalah visual di atas — perbaiki (geser/resize/relabel) lalu tulis ulang"
             : "file siap dilihat user di tab Diagram; attach_artifact bila ingin kartu di chat",
+        },
+      };
+    },
+  });
+
+  // D232: rekomendasi chartKind otomatis dari BENTUK data (heuristik
+  // deterministik di core diagram/recommend.ts). Read-only, tanpa tulis
+  // file — persona memanggil ini SEBELUM menyusun chart, lalu
+  // diagram_write dengan scaffold yang dikembalikan.
+  const recommendSchema = z.object({
+    data: RecommendInputSchema,
+    title: z.string().min(1).max(300).optional(),
+    unit: z.string().max(16).optional(),
+  });
+
+  registry.register({
+    name: "diagram_recommend",
+    description:
+      "Pilih chartKind yang tepat dari BENTUK data sebelum menulis chart. Berikan profil data yang kamu punya (categories+series, rawValues, points x/y, groups, items label+value, links from/to+value, geoPoints lat/lon+value, cohort periods+rows, dan opsional goal). Balasan: ranking chartKind + alasan + scaffold node chart siap dipakai (data sudah dipetakan ke field kind teratas). Salin scaffold ke dokumen .diagram.json baru (tambah id, x/y atau layout) lalu diagram_write. Deterministik: profil sama = rekomendasi sama.",
+    parameters: recommendSchema,
+    approvalPolicy: () => null,
+    handler: async (args: z.infer<typeof recommendSchema>) => {
+      const recs = recommendChartKinds(args.data);
+      if (recs.length === 0) {
+        return { result: { error: "no chart kind matches this data profile; use a table or metric node instead" }, isError: true };
+      }
+      const top = recs[0]!;
+      const scaffold = buildChartScaffold(args.data, top.kind);
+      return {
+        result: {
+          recommendations: recs,
+          topScaffold: scaffold
+            ? {
+                ...scaffold,
+                ...(args.title !== undefined ? { title: args.title } : {}),
+                ...(args.unit !== undefined ? { unit: args.unit } : {}),
+              }
+            : undefined,
+          note: "copy topScaffold into a node of a new .diagram.json document (add id and x/y, or use doc layout) then diagram_write it; pick a lower-ranked kind when the story fits better",
         },
       };
     },

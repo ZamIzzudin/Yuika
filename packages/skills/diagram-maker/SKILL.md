@@ -1,7 +1,7 @@
 ---
 name: diagram-maker
 description: "Create visual diagrams and visual reports as .diagram.json files the user views in the Diagram tab (read-only canvas, PNG export): flows, concept maps, stats charts, tables, screenshots, metrics, timelines, strategy maps - for pitching and handoffs. Works for every persona via the diagram_write tool."
-version: 2.3.0
+version: 2.4.0
 author: Yuika Team
 license: MIT
 metadata:
@@ -143,6 +143,18 @@ gutter; title band occupies the top ~64px.
 
 Titles carry the claim, not a label ("On-device TTS rising 3.4x", not
 "Report").
+
+## Pick the chart kind automatically (D232)
+
+Before assembling a chart by hand, call `diagram_recommend` with the
+data you have (categories + series, rawValues, x/y points, groups,
+label+value items, links, geoPoints, cohort matrix, and an optional
+`goal`). It returns a ranked list of chart kinds with reasons plus a
+ready `topScaffold` node (your data already mapped into the top kind's
+fields). Copy the scaffold into a new document, add `id` and position,
+then `diagram_write` it. Use this by default when you are not sure
+which kind fits; you can still overrule the ranking when the story
+calls for it (the table above explains the semantics of each kind).
 
 ## The lint loop (use it)
 

@@ -18,3 +18,5 @@ tools:
   - design_update_shape # patch partial (mis. ganti field text saja), TANPA add/delete/create
   # D172: diagram visual .diagram.json (tab Diagram) utk SEMUA persona
   - diagram_write
+  # D232: chartKind auto-recommend utk diagram
+  - diagram_recommend

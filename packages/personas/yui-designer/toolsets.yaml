@@ -23,6 +23,8 @@ tools:
   - "mcp__*"
   # D172: diagram visual .diagram.json (tab Diagram) utk SEMUA persona
   - diagram_write
+  # D232: chartKind auto-recommend utk diagram
+  - diagram_recommend
   # D173: Sculpt Studio v1 (in-process kernel) — designer; Angelo persona = D175
   - asset3d_eval
   - asset3d_inspect

@@ -33,3 +33,5 @@ tools:
   - emulator_ui_tree
   # D172: diagram visual .diagram.json (tab Diagram) utk SEMUA persona
   - diagram_write
+  # D232: chartKind auto-recommend utk diagram
+  - diagram_recommend

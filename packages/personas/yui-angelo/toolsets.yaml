@@ -15,6 +15,8 @@ tools:
   - session_search
   # D172: diagram visual .diagram.json (tab Diagram) utk SEMUA persona
   - diagram_write
+  # D232: chartKind auto-recommend utk diagram
+  - diagram_recommend
   # D173/D175: Sculpt Studio — Angelo = persona 3D; kernel in-process
   # (eval → .glb + .png + facts), inspect tanpa menulis, render PNG.
   - asset3d_eval
