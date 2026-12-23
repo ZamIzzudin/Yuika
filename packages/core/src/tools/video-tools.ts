@@ -8,6 +8,7 @@ import { z } from "zod";
 import { registry } from "../registry.js";
 import { VideoDoc, videoDuration, videoLint, VideoLintIssue } from "../video/index.js";
 import { parseDiagramDoc } from "../diagram/model.js";
+import { parseSculpt } from "@yuika/sculpt";
 import { safeProjectPath } from "../project/files.js";
 import { moduleLogger } from "../logger.js";
 import * as fs from "node:fs";
@@ -37,7 +38,7 @@ export function registerVideoTools(): void {
   registry.register({
     name: "video_write",
     description:
-      "Tulis dokumen video code-to-video (yui-video v1) sebagai file .video.json di workspace — user melihat PREVIEW PLAYER di tab Video (scene per rentang waktu, kinetic text, image, caption, voice-over track, motion keyframe pan/zoom). Struktur: fps, size, scenes[{id, title, t0, t1 detik, storyboardNodeId?, background hex, visual (kinetic-text: lines+emphasis | image: path workspace+fit), caption?, voice{text, tone}?, motion{panX?, panY?, zoom?: {keys[{t detik lokal, value, ease linear|in|out|inout}]}}?}]. Aturan: id unik, t1 > t0, scene TIDAK BOLEH overlap (gap = warning lint), motion key pertama wajib t:0, t strictly increasing. Konvensi storyboard-first: buat DULU storyboard .diagram.json (beat = node, urutan = edge, moodboard = image node, timing = timeline node), lalu setiap scene wajib merefer storyboardNodeId; pass arg `storyboard: path` supaya tool MEMVERIFIKASI cross-file bahwa semua storyboardNodeId ada (mismatch ditolak). Hasil tulis menyertakan LINT (gap, rapid cut <1.5s, static >12s, voice pacing ~2.5 kata/detik, caption panjang, motion overflow) — perbaiki lalu tulis ulang. Preview saat ini tanpa suara (TTS = batch berikutnya); naskah voice tetap ditulis agar pacing bisa dilint.",
+      "Tulis dokumen video code-to-video (yui-video v1) sebagai file .video.json di workspace — user melihat PREVIEW PLAYER di tab Video (scene per rentang waktu, kinetic text, image, SCULPT 3D scene, caption, voice-over track, motion keyframe pan/zoom). Struktur: fps, size, scenes[{id, title, t0, t1 detik, storyboardNodeId?, background hex, visual (kinetic-text: lines+emphasis | image: path workspace+fit | sculpt: path .sculpt + anim? nama track + camera? {az, el, dist}), caption?, voice{text, tone}?, motion{panX?, panY?, zoom?: {keys[{t detik lokal, value, ease linear|in|out|inout}]}}?}]. Aturan: id unik, t1 > t0, scene TIDAK BOLEH overlap (gap = warning lint), motion key pertama wajib t:0, t strictly increasing. Konvensi storyboard-first: buat DULU storyboard .diagram.json (beat = node, urutan = edge, moodboard = image node, timing = timeline node), lalu setiap scene wajib merefer storyboardNodeId; pass arg `storyboard: path` supaya tool MEMVERIFIKASI cross-file bahwa semua storyboardNodeId ada (mismatch ditolak). Sculpt scene: file .sculpt harus SUDAH ADA (asset3d_eval); tool memverifikasi file terbaca + track anim yang direfer ada (anim mismatch ditolak). Hasil tulis menyertakan LINT (gap, rapid cut <1.5s, static >12s, voice pacing ~2.5 kata/detik, caption panjang, motion overflow) — perbaiki lalu tulis ulang. Preview saat ini tanpa suara (TTS = batch berikutnya); naskah voice tetap ditulis agar pacing bisa dilint.",
     parameters: writeSchema,
     approvalPolicy: (args: z.infer<typeof writeSchema>) => {
       const rel = args.path.replace(/\\/g, "/");
@@ -55,6 +56,63 @@ export function registerVideoTools(): void {
         return { result: { error: `video invalid: ${errors.join("; ")}` }, isError: true };
       }
       const doc = parsed.data;
+      // D235: gate sculpt — scene 3D merefer file .sculpt + anim track;
+      // tool MEMBACA file itu dan memverifikasi track ada (pola gate
+      // storyboard D234: cross-file, mismatch ditolak, bukan warning).
+      const sculptAnimsByPath = new Map<string, Set<string>>();
+      for (const s of doc.scenes) {
+        if (s.visual.kind !== "sculpt") continue;
+        const sp = s.visual.path.replace(/\\/g, "/");
+        if (!sp.toLowerCase().endsWith(".sculpt")) {
+          return {
+            result: { error: `sculpt scene ${s.id}: path harus berakhir .sculpt (got ${sp})` },
+            isError: true,
+          };
+        }
+        let anims: Set<string> | undefined = sculptAnimsByPath.get(sp);
+        if (!anims) {
+          const abs = safeProjectPath(ctx.workspacePath, sp);
+          let raw: string;
+          try {
+            raw = await fs.promises.readFile(abs, "utf-8");
+          } catch {
+            return {
+              result: {
+                error: `sculpt scene ${s.id}: file tidak terbaca: ${sp} (evaluasi aset dengan asset3d_eval dulu — sculpt scene merefer file yang sudah ada)`,
+              },
+              isError: true,
+            };
+          }
+          const parsedS = parseSculpt(raw);
+          if (!parsedS.doc) {
+            return {
+              result: {
+                error: `sculpt scene ${s.id}: file .sculpt invalid: ${parsedS.issues
+                  .slice(0, 3)
+                  .map((i) => `line ${i.line}: ${i.message}`)
+                  .join("; ")}`,
+              },
+              isError: true,
+            };
+          }
+          anims = new Set(parsedS.doc.anims.map((a) => a.name));
+          sculptAnimsByPath.set(sp, anims);
+        }
+        if (s.visual.anim && !anims.has(s.visual.anim)) {
+          return {
+            result: {
+              error: `sculpt anim mismatch: scene ${s.id} memutar "${s.visual.anim}" yang tidak ada di ${sp} (track tersedia: ${
+                [...anims].join(", ") || "tidak ada — tambahkan track anim ke file .sculpt"
+              })`,
+            },
+            isError: true,
+          };
+        }
+      }
+      const sculptSummary =
+        sculptAnimsByPath.size > 0
+          ? [...sculptAnimsByPath].map(([p, a]) => ({ path: p, anims: [...a] }))
+          : undefined;
       // D234: gate storyboard — scene wajib bisa dilacak ke node storyboard
       // (approval review tetap disiplin chat; ini verifikasi mekanis).
       let storyboardSummary:
@@ -119,6 +177,7 @@ export function registerVideoTools(): void {
           durationSec: Math.round(videoDuration(doc) * 10) / 10,
           scenes: doc.scenes.length,
           storyboard: storyboardSummary,
+          sculpts: sculptSummary,
           lint: issues,
           note: [
             issues.length

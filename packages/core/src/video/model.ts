@@ -16,6 +16,8 @@
 // dengan sculpt keys[{t,value,ease}] D219/D223) + gate storyboard di
 // tool (cross-file, lihat video-tools) + pipeline crew paralel
 // (dokumen persona/skill; mekanik = delegate_task + Promise.all loop).
+// D235 (B2): visual kind "sculpt" — scene 3D dari file .sculpt +
+// anim track sinkron jam video + camera shot per scene.
 import { z } from "zod";
 
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,38}$/;
@@ -44,7 +46,31 @@ const imageVisual = z.object({
   credit: z.string().max(90).optional(),
 });
 
-const Visual = z.discriminatedUnion("kind", [kineticVisual, imageVisual]);
+// D235 (Batch B2): scene 3D = file .sculpt TERPISAH di workspace
+// (pola storyboard-first: video doc REFERENSI aset, tidak menanam).
+// Player mengevaluasi kernel sculpt yang sama (invariant "preview =
+// export") + memutar track anim sinkron JAM VIDEO (function-of-t,
+// deterministik — scrub maju/mundur aman). Anim/camera diovalidasi
+// cross-file oleh video_write (gate, pola storyboard D234).
+const sculptVisual = z.object({
+  kind: z.literal("sculpt"),
+  /** path .sculpt relatif workspace (mis. assets/hero.sculpt). */
+  path: z.string().min(1).max(300),
+  /** nama track anim sculpt yang dimainkan selama scene (opsional;
+   *  tanpa ini scene menampilkan rest pose). */
+  anim: z.string().min(1).max(60).optional(),
+  /** framing kamera deterministik per scene (default az 35, el 18,
+   *  dist auto-frame). Derajat; dist = multiplier jarak auto-frame. */
+  camera: z
+    .object({
+      az: z.number().min(-360).max(360).optional(),
+      el: z.number().min(-89).max(89).optional(),
+      dist: z.number().min(0.2).max(8).optional(),
+    })
+    .optional(),
+});
+
+const Visual = z.discriminatedUnion("kind", [kineticVisual, imageVisual, sculptVisual]);
 
 // ---- D234: motion keyframe (function-of-t, deterministik) ----
 // t = detik LOKAL dari awal scene (key pertama biasanya t:0).

@@ -2578,3 +2578,77 @@ pixel sum AND white-count differ, scene counter overlay stays put).
 
 Verification: core 948 passed + 16 skipped (139 files), web 67,
 tsc core/web, biome, e2e video 2/2. F8 25%.
+
+### Batch D235 - Video Studio B2: sculpt 3D scenes in the timeline (2026-12-22)
+
+Batch B complete: B1 (D234) shipped motion + the mechanical
+storyboard gate + crew conventions; B2 (this) brings 3D scenes into
+the video timeline. The compositor reuses the sculpt kernel browser
+bridge (GLB bytes - invariant "preview = export") and the anim
+keyframe tracks D219/D223, played in sync with the VIDEO CLOCK
+instead of a wall-clock autoplay loop.
+
+- core video/model.ts: visual kind `sculpt` - { path (workspace
+  .sculpt), anim (optional track name; rest pose without), camera
+  { az, el, dist } optional, az -360..360 / el -89..89 / dist
+  0.2..8 }. Discriminated union extended; no cross-file knowledge in
+  the schema (that is the tool gate's job, pattern D234).
+- core video/lint.ts: motionAmplitude treats a sculpt scene WITH an
+  anim track as moving (not static over 12s); without anim it is
+  still static. contain-pan note updated (sculpt uses motion as
+  camera).
+- tool video_write: sculpt gate, pattern storyboard - for every
+  sculpt scene the tool reads the referenced .sculpt file, parses it
+  with parseSculpt (core already depends on @yuika/sculpt), and
+  REJECTS the write when the file is unreadable, invalid, the path
+  does not end .sculpt, or the referenced anim name is not a track
+  in the file (the error lists the available tracks). Result adds
+  `sculpts: [{path, anims}]` when sculpt scenes exist.
+- web lib/video/sculptLayer.ts (NEW): passive three.js layer for the
+  video player - no orbit/selection/marquee (the video preview is
+  read-only; interaction belongs to the Sculpt tab). All three
+  modules dynamically imported (chunk discipline, pattern viewer
+  D174). GLB from previewSculpt (kernel browser),
+  computeVertexNormals + DoubleSide (pattern setGlb), PMREM
+  RoomEnvironment + hemi/key/fill + ACES (viewer D205 look),
+  preserveDrawingBuffer for pixel probes. Anim: clipAction per clip
+  (loop repeat), ONLY the referenced track plays,
+  mixer.setTime(tLocal) per frame - deterministic function-of-t,
+  scrub backwards is safe. Camera: az/el/dist from the scene spec +
+  motion tracks (zoom = distance multiplier, panX/panY = target
+  shift by bounds radius) - framing is a pure function of t.
+- web lib/video/preview.ts: renderVideoFrame opts { sculptMode,
+  loadingText } - in sculpt mode the 2D canvas goes TRANSPARENT
+  (clearRect, no background fill, no visual content): the WebGL
+  canvas below shows the scene, overlays (caption, voice chip,
+  counter, progress) stay 2D. Loading state drawn centered.
+- web components/VideoTab.tsx: two stacked canvases in a sized
+  wrapper (WebGL under, 2D over), sculpt source loading per active
+  scene path (files API + previewSculpt, reload on rev -
+  progressive delivery D230), GL canvas shown only while a sculpt
+  scene is active and the layer is ready, honest error strip on
+  failure, dispose on unmount.
+- persona yui-nolan: crew + Angelo (yui-angelo in can_spawn) - 3D
+  assets are delegated, Nolan never hand-writes geometry; PERSONA
+  gains a 3D scenes section; honesty updated (sculpt scenes are
+  real today; charts/audio still not). Skill video-director 0.3.0:
+  sculpt grammar section incl. THE QUATERNION TRAP: a two-key rot
+  track 0->360 degrees is a NO-OP (full turn = identity quaternion;
+  slerp never leaves the start pose) - end at 300 or break into
+  multi keys. Crew pipeline step 2 now includes Angelo.
+
+The quaternion trap was found live in the e2e: identical pixel sums
+across scrub points; the anim was rotating a symmetric sphere, then
+a full-turn box - both visually static. Tests now pin the real
+behavior (different pixel sums across non-symmetric angles).
+
+Tests: video-model +3 (sculpt schema valid/reject camera ranges/
+lint static semantics) + video-tools +4 (gate: match summary,
+anim mismatch rejected + file not written, unreadable/extension,
+static lint for anim-less sculpt) + roster can_spawn. E2E
+video.spec.ts +1 (D235): sculpt scene renders (WebGL pixel probes,
+model visible, anim differs across scrub 37.5 vs 225 deg), 2D
+overlay accent intact, GL canvas hidden again for kinetic scene.
+
+Verification: core 955 passed + 16 skipped (139 files), web 67,
+tsc core/web, biome, e2e video 3/3. F8 35%.

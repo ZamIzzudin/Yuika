@@ -10,8 +10,10 @@ export interface VideoLintIssue {
   target?: string;
 }
 
-/** D234: amplitudo gerak scene (max-min semua track) — 0 = statis. */
+/** D234: amplitudo gerak scene (max-min semua track) — 0 = statis.
+ *  D235: sculpt scene DENGAN anim track = bergerak (anim = motion). */
 function motionAmplitude(s: VideoScene): number {
+  if (s.visual.kind === "sculpt" && s.visual.anim) return 1;
   if (!s.motion) return 0;
   let amp = 0;
   for (const tr of [s.motion.panX, s.motion.panY, s.motion.zoom]) {
@@ -85,7 +87,8 @@ export function videoLint(doc: VideoDoc): VideoLintIssue[] {
           });
         }
       }
-      // pan pada image fit=contain membuka tepi kosong.
+      // pan pada image fit=contain membuka tepi kosong; sculpt scene
+      // tanpa anim memakai motion track utk kamera (zoom/pan 3D).
       if (
         s.visual.kind === "image" &&
         s.visual.fit === "contain" &&

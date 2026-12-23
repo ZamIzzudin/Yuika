@@ -1,7 +1,7 @@
 ---
 name: video-director
-description: "Direct code-to-video documents: storyboard-first flow (diagram beats + mechanical gate), scene grammar with time ranges, kinetic text timing, motion keyframes (pan/zoom), voice-over pacing, and the Nolan crew pipeline (research + script in parallel). Use when planning or writing .video.json files."
-version: 0.2.0
+description: "Direct code-to-video documents: storyboard-first flow (diagram beats + mechanical gate), scene grammar with time ranges, kinetic text timing, motion keyframes (pan/zoom), sculpt 3D scenes with anim tracks and camera shots, voice-over pacing, and the Nolan crew pipeline (research + script + 3D assets in parallel). Use when planning or writing .video.json files."
+version: 0.3.0
 metadata:
   yui:
     category: film
@@ -52,6 +52,9 @@ the storyboard. Fix the ids, not the gate.
       "voice": { "text": "...", "tone": "neutral" } } ] }
 ```
 
+Visual kinds: `kinetic-text`, `image` (workspace path), `sculpt`
+(3D - see the section below).
+
 Rules the schema enforces (violations are rejected, not linted):
 
 - `id`: lowercase-with-dashes, unique; `t1 > t0`; scenes never overlap.
@@ -99,6 +102,42 @@ Craft:
 - A zoomed image needs `fit: "cover"` or headroom before panning
   (lint warns on panning contain-fit images).
 
+## 3D scenes (sculpt, renders today)
+
+A scene can show a workspace sculpt asset, with an animation track
+playing in sync with the video clock:
+
+```
+"visual": {
+  "kind": "sculpt",
+  "path": "assets/hero.sculpt",
+  "anim": "spin",
+  "camera": { "az": 20, "el": 10, "dist": 1.2 }
+}
+```
+
+- `path` must point to an EXISTING `.sculpt` file (delegate the build to
+  Angelo / `yui-angelo`, then collect the path). `video_write` reads the
+  file and REJECTS the write if it is missing or invalid.
+- `anim` is the NAME of a track inside that file. A wrong name is
+  rejected too (the error lists the available tracks). Without `anim`
+  the scene shows the rest pose - and a rest-pose scene over 12s is
+  linted as static.
+- `camera` is deterministic framing: `az` (degrees around, default 35),
+  `el` (height, default 18), `dist` (multiplier of auto-frame distance,
+  default 1).
+- On sculpt scenes, `motion` drives the CAMERA: `zoom` scales distance,
+  `panX`/`panY` shift the look target. A slow push-in on a turning hero
+  is the classic shot.
+- The preview renders with the SAME kernel as the Sculpt tab (preview
+  = export invariant). If the asset looks wrong in the Sculpt tab, it
+  looks wrong in the video too - fix the asset, not the video doc.
+
+The quaternion trap: a two-key `rot` track from 0 to 360 degrees is a
+NO-OP (a full turn is the identity rotation; the interpolation never
+leaves the start pose). End at 300, or break the turn into multiple
+keys (0 / 120 / 240 / 360) so every segment is a real rotation.
+
 ## Timing craft
 
 - 2-6s per scene for kinetic text; a title beat can hold 4s.
@@ -123,30 +162,36 @@ tone: neutral / calm / energetic.
 - Delegate research to Pierre (`yui-scholar`): facts, numbers, references.
 - Delegate the script to Poe (`yui-scribe`): he writes narration and
   on-screen lines from your beat list.
-- To run them in parallel, put BOTH `delegate_task` calls in the SAME
+- Delegate 3D assets to Angelo (`yui-angelo`): he builds `.sculpt` files
+  (parts, materials, anim tracks). Collect the file path and track
+  names BEFORE referencing them - the gate rejects unknown paths and
+  track names.
+- To run them in parallel, put the `delegate_task` calls in the SAME
   assistant message (the runtime executes tool calls of one message
-  concurrently). Two separate turns = sequential, wasted time.
-- You own timing and the cut: merge their words into your structure.
+  concurrently). Separate turns = sequential, wasted time.
+- You own timing and the cut: merge their output into your structure.
   Scene duration follows the words; words never overflow a scene.
 
 Pipeline for a real video:
 
 1. Storyboard (`diagram_write`) → user review → approved.
-2. One message, two `delegate_task` calls: Pierre (research notes under
-   `reports/`) + Poe (script draft under `reports/` or in his reply).
-3. Merge: you cut their material into scenes, set timing + motion, write
-   the `.video.json` with `video_write` + `storyboard:` path.
-4. Fix lint; rewrite the same file. Report what Pierre and Poe delivered.
+2. One message, parallel `delegate_task` calls: Pierre (research notes
+   under `reports/`), Poe (script draft), and Angelo (hero asset under
+   `assets/`) when 3D scenes are planned.
+3. Merge: you cut their material into scenes, set timing + motion +
+   camera, write the `.video.json` with `video_write` + `storyboard:`
+   path.
+4. Fix lint; rewrite the same file. Report what the crew delivered.
 
 For a short 6-scene explainer you may work alone. For anything with
 numbers or named sources, Pierre first; for anything user-facing, Poe
-before the final rewrite.
+before the final rewrite; for sculpt scenes, Angelo before the merge.
 
 ## Honesty
 
 - Preview is silent: say so, do not imply audio.
-- Motion today is 2D camera work: pan and zoom on the scene visual.
-  No 3D scenes, no animated charts yet (later batches). Do not promise
-  them.
+- Visual vocabulary today: kinetic text, still images, motion
+  (pan/zoom), sculpt 3D scenes with anim tracks. Animated charts and
+  audio are not expressible yet - do not promise them.
 - Numbers in scenes come from research, not invention. Cite sources in
   the doc description when they carry the argument.

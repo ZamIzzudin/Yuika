@@ -129,15 +129,28 @@ function drawImageScene(
   }
 }
 
-/** SATU frame pada waktu t (detik). Player memanggil ini per rAF. */
-export function renderVideoFrame(ctx: CanvasRenderingContext2D, doc: VideoDoc, t: number): void {
+/** SATU frame pada waktu t (detik). Player memanggil ini per rAF.
+ *  D235: `sculptMode` — scene aktif berkind sculpt: visual 3D dirender
+ *  layer WebGL DI BAWAH canvas ini → background TIDAK diisi (canvas
+ *  transparan) dan konten 2D dilewati; overlay (caption, chip voice,
+ *  counter, progress) tetap digambar di sini. */
+export function renderVideoFrame(
+  ctx: CanvasRenderingContext2D,
+  doc: VideoDoc,
+  t: number,
+  opts?: { sculptMode?: boolean; loadingText?: string | null },
+): void {
   const W = ctx.canvas.width;
   const H = ctx.canvas.height;
   // background: scene aktif atau layar kosong (gap = warning lint).
   const s =
     doc.scenes.find((sc) => t >= sc.t0 && t < sc.t1) ?? null;
-  ctx.fillStyle = s?.background ?? "#07090c";
-  ctx.fillRect(0, 0, W, H);
+  const sculptMode = opts?.sculptMode === true && s !== null;
+  if (sculptMode) ctx.clearRect(0, 0, W, H);
+  else {
+    ctx.fillStyle = s?.background ?? "#07090c";
+    ctx.fillRect(0, 0, W, H);
+  }
 
   if (s) {
     const d = s.t1 - s.t0;
@@ -147,15 +160,22 @@ export function renderVideoFrame(ctx: CanvasRenderingContext2D, doc: VideoDoc, t
     // overlay (caption, chip voice, counter, progress) tetap diam.
     const m = sceneMotion(s, t);
     const moving = m.panX !== 0 || m.panY !== 0 || m.zoom !== 1;
-    if (moving) {
+    if (moving && !sculptMode) {
       ctx.save();
       ctx.translate(W / 2 + m.panX * W, H / 2 + m.panY * H);
       ctx.scale(m.zoom, m.zoom);
       ctx.translate(-W / 2, -H / 2);
     }
-    if (s.visual.kind === "image") drawImageScene(ctx, W, H, s);
-    else drawKineticText(ctx, W, H, s, p);
-    if (moving) ctx.restore();
+    if (s.visual.kind === "image" && !sculptMode) drawImageScene(ctx, W, H, s);
+    else if (s.visual.kind === "kinetic-text" && !sculptMode) drawKineticText(ctx, W, H, s, p);
+    else if (sculptMode && opts?.loadingText) {
+      ctx.fillStyle = C.dim;
+      ctx.font = `400 ${Math.round(W / 48)}px ${SANS}`;
+      ctx.textAlign = "center";
+      ctx.fillText(opts.loadingText, W / 2, H / 2);
+      ctx.textAlign = "left";
+    }
+    if (moving && !sculptMode) ctx.restore();
 
     // caption bar (subtitle selalu tampil sepanjang scene).
     if (s.caption) {

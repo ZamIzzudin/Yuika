@@ -29,7 +29,7 @@
 | F5 Publish prep (GERBANG) | 60% | 9/15 gerbang; sisa: PUB-2 lisensi, smoke rutin, sandbox run staging, 10 user, mobile push, analytics, feedback, sec-review |
 | F6 Diagram Maker (visual workspace) | 92% | v2 core selesai (D174); 19 chartKind (D228: radar/histogram/box-plot/treemap/cohort/sankey/network, layout deterministik di core); seleksi node + attach ke chat utk revisi (D229: click/Shift+click/marquee → chip composer, blok JSON node ditanam ke pesan); live reload mid-turn via mtime signature (D230: re-write path sama → tab reload, progres terlihat); geo symbol map chartKind (D231: silhouette dunia stylized embedded + marker sqrt-scaled, tanpa dataset boundary eksternal); rekomendasi chartKind otomatis (D232: tool diagram_recommend — heuristik deterministik dari bentuk data + scaffold node siap pakai); sisa: export SVG/PDF + CSV, interaksi drill-down/expand/legend filter |
 | F7 Sculpt Studio (3D assets) | 100% | v1 + pipeline reference-to-3D (D184-D196) + kernel v2-v4 (D206-D212: dmath, shadow, SSAO, GGX, camera strategy, slope bias, plane-reference AO, alpha skip) + craft rules Angelo (D213) + BAKING fase 6 (D214/D215: bake stylized deterministik + GLB unlit + tool asset3d_bake) + operator parametrik (D216: roundedBox/lathe/tube/sheet) + preset material (D217) + blend organik smin-style (D218) + keyframe tracks glTF (D219) + soft triplanar UV uv box (D221) + tekstur prosedural tex (D222: 7 pattern, 3 jalur konsisten kernel/bake/GLB) + easing keyframe in/out/inout densify-LINEAR (D223) + progressive delivery staged build (D230: blockout → structure → components → materials → QC, save tiap tahap; viewer keep-camera saat reload file sama) + photo comparison vision `asset3d_compare_photo` (D227); CLOSED 2026-12-22 (sisa AOV-lite = fase Nolan, defer terdefinisi) |
-| F8 Video Studio (code-to-video) | 25% | Batch A (D233): dokumen `.video.json` + tool video_write + persona yui-nolan + tab Video preview player. Batch B1 (D234): motion keyframe pan/zoom (grammar keys[{t,value,ease}] paritas sculpt) dirender preview, gate storyboard-first mekanis di tool (verifikasi cross-file storyboardNodeId ↔ node storyboard, mismatch ditolak), pipeline crew paralel (dua delegate_task dalam satu pesan = Promise.all; skill + persona). Sisa: B2 scene 3D sculpt di timeline (compositor three.js + kamera), section attach dua arah + revisi partial (C), encode + TTS (D) |
+| F8 Video Studio (code-to-video) | 35% | Batch A (D233): dokumen `.video.json` + tool video_write + persona yui-nolan + tab Video preview player. Batch B1 (D234): motion keyframe pan/zoom (grammar sculpt) + gate storyboard mekanis + pipeline crew paralel. Batch B2 (D235): scene 3D sculpt di timeline — visual kind sculpt (path .sculpt + anim + camera), player compositor three.js passif (GLB kernel browser, anim sinkron jam video via mixer.setTime, kamera az/el/dist + motion), gate sculpt cross-file di video_write (file wajib ada + track anim wajib cocok). Sisa: section attach dua arah + revisi partial (C), encode + TTS (D), e2e crew multi-persona nyata |
 
 ```
 F1 [##########] 100%  F2 [##########] 100%  F3 [##########] 100%
@@ -703,9 +703,26 @@ Keputusan arsitektur (diskusi user 2026-12-22):
       (Pierre riset + Poe naskah): skill 0.2.0 + PERSONA Nolan — dua
       delegate_task dalam SATU pesan dieksekusi paralel (Promise.all
       loop; max_concurrent runner).
-- [ ] Batch B2: scene 3D sculpt di timeline video (visual kind sculpt
-      + compositor three.js di player + kamera per scene) — anim track
-      time-based sudah ada, butuh jalur render video.
+- [x] **D235 (Batch B2)**: visual kind `sculpt` — scene 3D dari file
+      `.sculpt` workspace + `anim` (nama track, dimainkan sinkron jam
+      video: `mixer.setTime(tLocal)` deterministik, scrub mundur aman,
+      BUKAN wall-clock autoplay) + `camera` {az, el, dist} framing
+      deterministik; `motion` pada scene sculpt menggerakkan KAMERA
+      (zoom = jarak, pan = geser target). Compositor: layer three.js
+      passif baru (`lib/video/sculptLayer.ts` — tanpa orbit/selection;
+      GLB bytes kernel browser, invariant preview = export; env + ACES
+      senada viewer) di-layer DI BAWAH canvas 2D transparan (overlay
+      caption/counter/progress tetap 2D). Gate sculpt mekanis di
+      video_write (pola storyboard): file .sculpt wajib terbaca +
+      parse (parseSculpt), anim wajib ada di track file — mismatch
+      DITOLAK sebelum tulis. Lint: sculpt dengan anim = bergerak
+      (bukan static >12s); tanpa anim = static. Crew Nolan + Angelo
+      (yui-angelo masuk can_spawn; skill 0.3.0 + PERSONA). Trap
+      didokumentasikan: rot key 0→360 dua-key = quaternion identitas
+      (anim no-op) — pakai 300 atau multi-key.
+- [ ] E2E crew multi-persona nyata (Nolan → Pierre+Poe+Angelo paralel
+      → video doc ter-merge; kini mekanik + konvensi teruji unit,
+      alur penuh via mock-provider belum).
 - [ ] Pipeline merge nyata end-to-end (e2e crew: Nolan → 2 anak
       paralel → video doc ter-merge).
 - [ ] Batch C: seleksi section (range t + komponen) → attach ke chat

@@ -192,3 +192,103 @@ describe("video_write storyboard gate (D234)", () => {
     expect(res.note).toMatch(/storyboard/);
   });
 });
+
+// ---- D235: gate sculpt (cross-file, pola storyboard) ----
+const SPIN_BOT = `scene "SpinBot"
+part base = box(0.8, 0.4, 0.8)
+  mat matte_plastic
+part lamp = sphere(r=0.25, seg=24).on(base, top, gap=0.02)
+  mat metal
+  parent base
+anim spin part=lamp prop=rot
+  key 0.0 (0, 0, 0)
+  key 2.0 (0, 360, 0)
+`;
+
+const sculptDoc = {
+  format: "yui-video",
+  version: 1,
+  title: "Sculpt teaser",
+  scenes: [
+    {
+      id: "shot",
+      title: "Hero spin",
+      t0: 0,
+      t1: 4,
+      storyboardNodeId: "beat-01",
+      visual: {
+        kind: "sculpt",
+        path: "assets/spin.sculpt",
+        anim: "spin",
+        camera: { az: 20, el: 10, dist: 1.2 },
+      },
+      caption: "The hero, turning",
+    },
+    {
+      id: "outro",
+      title: "Outro",
+      t0: 4,
+      t1: 7,
+      storyboardNodeId: "beat-02",
+      visual: { kind: "kinetic-text", lines: ["Studio persona"] },
+    },
+  ],
+};
+
+describe("video_write sculpt gate (D235)", () => {
+  beforeEach(() => {
+    resetRegistryForTests();
+    registerVideoTools();
+    ws = fs.mkdtempSync(path.join(os.tmpdir(), "yui-video-s2-"));
+    fs.mkdirSync(path.join(ws, "videos"), { recursive: true });
+    fs.mkdirSync(path.join(ws, "assets"), { recursive: true });
+    fs.writeFileSync(path.join(ws, "assets", "spin.sculpt"), SPIN_BOT);
+  });
+  afterEach(() => {
+    fs.rmSync(ws, { recursive: true, force: true });
+  });
+
+  it("sculpt scene valid: file terbaca, anim cocok, ringkasan sculpts", async () => {
+    const r = await registry.dispatch("video_write", { path: "videos/hero.video.json", doc: sculptDoc }, ctx());
+    expect(r.isError).toBeFalsy();
+    const res = r.result as { sculpts?: { path: string; anims: string[] }[] };
+    expect(res.sculpts).toEqual([{ path: "assets/spin.sculpt", anims: ["spin"] }]);
+    expect(fs.existsSync(path.join(ws, "videos", "hero.video.json"))).toBe(true);
+  });
+
+  it("anim tidak ada di file .sculpt → DITOLAK, file tidak tertulis", async () => {
+    const bad = JSON.parse(JSON.stringify(sculptDoc)) as typeof sculptDoc;
+    (bad.scenes[0]!.visual as { anim: string }).anim = "nope";
+    const r = await registry.dispatch("video_write", { path: "videos/bad.video.json", doc: bad }, ctx());
+    expect(r.isError).toBe(true);
+    expect(JSON.stringify(r.result)).toMatch(/sculpt anim mismatch/);
+    expect(JSON.stringify(r.result)).toMatch(/spin/); // track tersedia disebut
+    expect(fs.existsSync(path.join(ws, "videos", "bad.video.json"))).toBe(false);
+  });
+
+  it("file .sculpt tidak ada → error jujur; ekstensi salah → ditolak", async () => {
+    const missing = JSON.parse(JSON.stringify(sculptDoc)) as typeof sculptDoc;
+    (missing.scenes[0]!.visual as { path: string }).path = "assets/ghost.sculpt";
+    const r1 = await registry.dispatch("video_write", { path: "videos/x.video.json", doc: missing }, ctx());
+    expect(r1.isError).toBe(true);
+    expect(JSON.stringify(r1.result)).toMatch(/tidak terbaca/);
+    const wrongExt = JSON.parse(JSON.stringify(sculptDoc)) as typeof sculptDoc;
+    (wrongExt.scenes[0]!.visual as { path: string }).path = "assets/spin.json";
+    const r2 = await registry.dispatch("video_write", { path: "videos/x.video.json", doc: wrongExt }, ctx());
+    expect(r2.isError).toBe(true);
+    expect(JSON.stringify(r2.result)).toMatch(/.sculpt/);
+  });
+
+  it("sculpt tanpa anim + durasi 12s+ → static-scene (anim = motion)", async () => {
+    const still = JSON.parse(JSON.stringify(sculptDoc)) as typeof sculptDoc;
+    const v = still.scenes[0]!.visual as { anim?: string };
+    delete v.anim;
+    still.scenes[0]!.t1 = 14;
+    still.scenes[1]!.t0 = 14;
+    still.scenes[1]!.t1 = 17;
+    const r = await registry.dispatch("video_write", { path: "videos/still.video.json", doc: still }, ctx());
+    expect(r.isError).toBeFalsy();
+    const res = r.result as { lint: { rule: string }[] };
+    expect(res.lint.map((i) => i.rule)).toContain("video-static-scene");
+  });
+});

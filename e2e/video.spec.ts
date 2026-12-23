@@ -219,3 +219,146 @@ test("D234: motion keyframe - zoom/pan menggerakkan visual antar titik scrub", a
   });
   expect(corner).toBeGreaterThan(0);
 });
+
+// E2E D235 (Batch B2): scene 3D sculpt di timeline video — file .sculpt
+// + video doc yang merefernya (visual kind sculpt + anim + camera).
+// Player memuat kernel sculpt (GLB bytes yang sama dgn tab Sculpt),
+// canvas WebGL tampil SAAT scene aktif, anim berputar sinkron scrub
+// (dua titik waktu → pixel BEDA), overlay 2D tetap (progress bar).
+const SPIN_BOT = `scene "SpinBot"
+part base = box(0.8, 0.4, 0.8)
+  mat matte_plastic
+part lamp = sphere(r=0.25, seg=24).on(base, top, gap=0.02)
+  mat metal
+  parent base
+anim spin part=base prop=rot
+  key 0.0 (0, 0, 0)
+  key 2.0 (0, 300, 0)
+`;
+
+const sculptVideoDoc = {
+  format: "yui-video",
+  version: 1,
+  title: "Sculpt teaser",
+  scenes: [
+    {
+      id: "shot",
+      title: "Hero spin",
+      t0: 0,
+      t1: 5,
+      storyboardNodeId: "beat-01",
+      background: "#14181d",
+      visual: { kind: "sculpt", path: "assets/spin.sculpt", anim: "spin", camera: { az: 20, el: 10 } },
+      caption: "The hero, turning",
+    },
+    {
+      id: "outro",
+      title: "Outro",
+      t0: 5,
+      t1: 8,
+      storyboardNodeId: "beat-02",
+      visual: { kind: "kinetic-text", lines: ["Studio persona"] },
+    },
+  ],
+};
+
+test("D235: sculpt scene 3D - canvas WebGL + anim sinkron scrub", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).click();
+  const nm = `Sculpt ${Date.now()}`;
+  await page.getByPlaceholder("Project Name").fill(nm);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+
+  const API = "http://127.0.0.1:3291";
+  const list = (await (await page.request.get(`${API}/api/projects`)).json()) as {
+    projects: { id: string; name: string }[];
+  };
+  const pid = list.projects.find((p) => p.name === nm)!.id;
+
+  await page.getByRole("button", { name: "Picasso Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByPlaceholder(/Describe a task/)).toBeVisible({ timeout: 30_000 });
+
+  const base = path.join(WS, "projects", pid);
+  fs.mkdirSync(path.join(base, "videos"), { recursive: true });
+  fs.mkdirSync(path.join(base, "assets"), { recursive: true });
+  fs.writeFileSync(path.join(base, "assets", "spin.sculpt"), SPIN_BOT);
+  fs.writeFileSync(path.join(base, "videos", "hero.video.json"), JSON.stringify(sculptVideoDoc, null, 1));
+
+  await expect(page.getByRole("tab", { name: "Video" })).toBeVisible({ timeout: 12_000 });
+  await page.getByRole("tab", { name: "Video" }).click();
+  const cv = page.locator("canvas").last();
+  await expect(cv).toBeVisible({ timeout: 10_000 });
+  // WebGL canvas muncul setelah kernel + GLB siap (lazy, bisa beberapa detik).
+  const gl = page.getByLabel("3D scene");
+  await expect(gl).toBeAttached();
+  await expect
+    .poll(async () => gl.evaluate((el: HTMLCanvasElement) => el.style.display !== "none"), { timeout: 30_000 })
+    .toBe(true);
+
+  const scrub = async (t: string) => {
+    await page.getByLabel("Timeline").evaluate((el: HTMLInputElement, val) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setter.call(el, val);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }, t);
+    await page.waitForTimeout(400);
+  };
+
+  // pixel WebGL: model terlihat (non-background) + anim BERPUTAR antar
+  // titik scrub (t=0.5 vs t=1.5 → BOX base di sudut berbeda — sphere
+  // simetris rotasi, anim harus menampilkan perubahan nyata).
+  const glData = async () =>
+    gl.evaluate((el: HTMLCanvasElement) => {
+      const g = el.getContext("webgl2") ?? el.getContext("webgl");
+      if (!g) return { sum: -1, lit: -1 };
+      const w = el.width;
+      const h = el.height;
+      const px = new Uint8Array(w * h * 4);
+      g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, px);
+      let sum = 0;
+      let lit = 0;
+      for (let i = 0; i < px.length; i += 4) {
+        const r = px[i]!;
+        const gg = px[i + 1]!;
+        const b = px[i + 2]!;
+        sum += r + gg + b;
+        // background #14181d (20,24,29) — piksel "menyala" jauh lebih terang.
+        if (r + gg + b > 150) lit++;
+      }
+      return { sum, lit };
+    });
+
+  await scrub("0.25"); // 37.5° — bukan kelipatan simetri box (90°)
+  const early = await glData();
+  expect(early.lit).toBeGreaterThan(200); // model terlihat (bukan layar kosong)
+  await scrub("1.5"); // 225° — siluet BERBEDA dari 37.5°
+  // catatan: key 0→360° = quaternion identitas → slerp no-op (anim
+  // "tidak terlihat"); 300° dipakai supaya gerak nyata (bukan bug kode).
+  const late = await glData();
+  expect(late.lit).toBeGreaterThan(200);
+  expect(late.sum).not.toBe(early.sum); // anim berputar → frame berbeda
+
+  // overlay 2D tetap jalan (canvas 2D terakhir: progress bar accent).
+  const acc = await cv.evaluate(() => {
+    const c = document.querySelectorAll("canvas");
+    const el = c[c.length - 1] as HTMLCanvasElement;
+    const ctx = el.getContext("2d")!;
+    const d = ctx.getImageData(0, el.height - 20, el.width, 20).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      // accent biru (#3b82f6-ish): B dominan.
+      if (d[i + 2]! > 150 && d[i + 2]! - d[i]! > 40) n++;
+    }
+    return n;
+  });
+  expect(acc).toBeGreaterThan(100);
+
+  // scene 2 (kinetic) → WebGL disembunyikan kembali.
+  await scrub("6.5");
+  await expect
+    .poll(async () => gl.evaluate((el: HTMLCanvasElement) => el.style.display === "none"), { timeout: 10_000 })
+    .toBe(true);
+});

@@ -107,12 +107,12 @@ describe("persona roster  ()", () => {
     }
   });
 
-  it("D233: Nolan, persona sutradara video; storyboard-first + video_write + crew (Pierre/Poe); can_spawn scholar+scribe", () => {
+  it("D233+D235: Nolan, persona sutradara video; storyboard-first + video_write + crew (Pierre/Poe/Angelo); can_spawn scholar+scribe+angelo", () => {
     const nolan = personas.find((p) => p.manifest.id === "yui-nolan")!;
     expect(nolan.manifest.tools).toContain("video_write");
     expect(nolan.manifest.tools).toContain("diagram_write"); // storyboard = .diagram.json
     expect(nolan.manifest.tools).toContain("delegate_task"); // crew paralel
-    expect(nolan.manifest.delegation.can_spawn.sort()).toEqual(["yui-analyst", "yui-designer", "yui-scholar", "yui-scribe"]);
+    expect(nolan.manifest.delegation.can_spawn.sort()).toEqual(["yui-analyst", "yui-angelo", "yui-designer", "yui-scholar", "yui-scribe"]);
     expect(nolan.manifest.delegation.spawnable_by).toContain("user");
     expect(nolan.manifest.skills.bundled[0]).toBe("video-director");
     expect(nolan.personaMd).toContain("storyboard-first");

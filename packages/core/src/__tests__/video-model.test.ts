@@ -246,3 +246,41 @@ describe("D234 motion schema + lint", () => {
     expect(issues.find((i) => i.rule === "video-motion-contain-pan")?.message).toMatch(/contain-fit/);
   });
 });
+
+// ---- D235: visual kind "sculpt" ----
+describe("D235 sculpt visual (schema + lint)", () => {
+  const sculpt = (extra: Record<string, unknown> = {}) => ({
+    kind: "sculpt",
+    path: "assets/hero.sculpt",
+    ...extra,
+  });
+
+  it("valid: path + anim + camera lolos; default tanpa anim/camera", () => {
+    const d = doc([
+      scene("a", 0, 4, {
+        visual: sculpt({ anim: "spin", camera: { az: 20, el: 10, dist: 1.2 } }),
+      }),
+    ]);
+    expect(d.scenes[0]!.visual.kind).toBe("sculpt");
+    if (d.scenes[0]!.visual.kind === "sculpt") {
+      expect(d.scenes[0]!.visual.anim).toBe("spin");
+      expect(d.scenes[0]!.visual.camera?.el).toBe(10);
+    }
+    const plain = doc([scene("b", 0, 2, { visual: sculpt() })]);
+    expect(plain.scenes[0]!.visual.kind).toBe("sculpt");
+  });
+
+  it("tolak: camera di luar rentang (el 90 / dist 0.1)", () => {
+    expect(() => doc([scene("a", 0, 4, { visual: sculpt({ camera: { el: 90 } }) })])).toThrow();
+    expect(() => doc([scene("a", 0, 4, { visual: sculpt({ camera: { dist: 0.1 } }) })])).toThrow();
+  });
+
+  it("lint: sculpt + anim = bergerak (bukan static); tanpa anim = static >12s", () => {
+    const withAnim = doc([
+      scene("a", 0, 20, { visual: sculpt({ anim: "spin" }) }),
+    ]);
+    expect(videoLint(withAnim).map((i) => i.rule)).not.toContain("video-static-scene");
+    const still = doc([scene("a", 0, 20, { visual: sculpt() })]);
+    expect(videoLint(still).map((i) => i.rule)).toContain("video-static-scene");
+  });
+});

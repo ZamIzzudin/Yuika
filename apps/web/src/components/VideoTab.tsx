@@ -14,6 +14,8 @@ import { apiUrl, authFetch } from "@/lib/api";
 import { Button, EmptyState, Select } from "./ui";
 import { useAssetNotify } from "@/lib/designAssets";
 import { formatTime, preloadVideoImages, renderVideoFrame } from "@/lib/video/preview";
+import { createSculptLayer, type SculptLayer, type SculptLayerState } from "@/lib/video/sculptLayer";
+import { sceneAt } from "@yuika/core/video";
 
 interface Row {
   relPath: string;
@@ -56,9 +58,18 @@ export function VideoTab({
   const tRef = useRef(0);
   const playStartRef = useRef<{ wall: number; t0: number } | null>(null);
   const assetTick = useAssetNotify();
+  // D235: layer 3D passif (scene sculpt) — canvas WebGL DI BAWAH canvas
+  // 2D (overlay tetap 2D; canvas 2D transparan saat scene sculpt).
+  const glRef = useRef<HTMLCanvasElement | null>(null);
+  const layerRef = useRef<SculptLayer | null>(null);
+  const [sculptState, setSculptState] = useState<SculptLayerState>({ state: "idle" });
+  const [frame, setFrame] = useState({ w: 0, h: 0 });
 
   const duration = useMemo(() => (doc ? videoDuration(doc) : 0), [doc]);
   const issues = useMemo(() => (doc ? videoLint(doc) : []), [doc]);
+  const activeScene = useMemo(() => (doc ? sceneAt(doc, t) : null), [doc, t]);
+  const sculptActive = activeScene?.visual.kind === "sculpt" ? activeScene.visual : null;
+  const sculptPath = sculptActive?.path ?? null;
 
   const refreshList = useCallback(async () => {
     try {
@@ -128,6 +139,9 @@ export function VideoTab({
   }, [sel, projectId, rev]);
 
   // ukuran container player (resize observer → re-render canvas).
+  // D235: wrapper dua canvas (WebGL di bawah, 2D overlay di atas) di-
+  // ukur imperatif (style langsung — tanpa state ekstra, bebas loop).
+  const wrapRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = boxRef.current;
     if (!el) return;
@@ -141,9 +155,12 @@ export function VideoTab({
   // render frame saat t / doc / asset / box berubah (render murni
   // function-of-t). Buffer = css size × DPR; semua ukuran font/spacing
   // di renderVideoFrame proporsional buffer → DPR-aware otomatis.
+  // D235: scene sculpt → canvas 2D transparan (overlays saja) + layer
+  // WebGL di bawahnya merender 3D sinkron jam yang sama.
   useEffect(() => {
     const cv = cvRef.current;
-    if (!cv || !doc || box.w < 40 || box.h < 40) return;
+    const wrap = wrapRef.current;
+    if (!cv || !wrap || !doc || box.w < 40 || box.h < 40) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const aspect = doc.size.w / doc.size.h;
     let cssW = box.w;
@@ -152,14 +169,75 @@ export function VideoTab({
       cssH = box.h;
       cssW = box.h * aspect;
     }
-    cv.style.width = `${Math.floor(cssW)}px`;
-    cv.style.height = `${Math.floor(cssH)}px`;
+    cssW = Math.floor(cssW);
+    cssH = Math.floor(cssH);
+    wrap.style.width = `${cssW}px`;
+    wrap.style.height = `${cssH}px`;
     cv.width = Math.max(1, Math.round(cssW * dpr));
     cv.height = Math.max(1, Math.round(cssH * dpr));
     const ctx = cv.getContext("2d");
     if (!ctx) return;
-    renderVideoFrame(ctx, doc, t);
-  }, [doc, t, assetTick, box.w, box.h]);
+    const loading =
+      sculptActive && (sculptState.state === "loading" || sculptState.state === "idle")
+        ? "loading 3D scene..."
+        : null;
+    renderVideoFrame(ctx, doc, t, {
+      sculptMode: sculptActive !== null,
+      loadingText: loading,
+    });
+    // layer 3D: tampil hanya saat scene sculpt aktif + sudah siap.
+    const gl = glRef.current;
+    if (gl) gl.style.display = sculptActive && sculptState.state === "ready" ? "block" : "none";
+    if (sculptActive && layerRef.current && sculptState.state === "ready") {
+      layerRef.current.resize(cssW, cssH, dpr);
+      layerRef.current.render(activeScene!, t);
+    }
+  }, [doc, t, assetTick, box.w, box.h, sculptActive, sculptState, activeScene]);
+
+  // D235: muat source .sculpt scene aktif (kernel browser — invariant
+  // preview = export) → layer three.js passif. Reload saat rev naik
+  // (file di-rewrite persona mid-turn, pola D230 progressive delivery).
+  useEffect(() => {
+    if (!sculptPath) {
+      setSculptState({ state: "idle" });
+      return;
+    }
+    let alive = true;
+    void (async () => {
+      try {
+        setSculptState({ state: "loading", path: sculptPath });
+        if (!layerRef.current && glRef.current) {
+          layerRef.current = await createSculptLayer(glRef.current);
+        }
+        const r = await authFetch(
+          apiUrl(`/api/projects/${projectId}/files?path=${encodeURIComponent(sculptPath)}`),
+        );
+        if (!r.ok) throw new Error(`failed to read file (HTTP ${r.status})`);
+        const j = (await r.json()) as { content: string };
+        const anims = await layerRef.current!.setSource(j.content ?? "");
+        if (!alive) return;
+        setSculptState({ state: "ready", path: sculptPath, anims });
+      } catch (err) {
+        if (!alive) return;
+        setSculptState({
+          state: "error",
+          path: sculptPath,
+          message: err instanceof Error ? err.message : "failed to load sculpt scene",
+        });
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [sculptPath, projectId, rev]);
+
+  // buang layer saat unmount (WebGL context + geometri).
+  useEffect(() => {
+    return () => {
+      layerRef.current?.dispose();
+      layerRef.current = null;
+    };
+  }, []);
 
   // loop play: rAF + wall-clock (durasi detik riil).
   useEffect(() => {
@@ -242,7 +320,20 @@ export function VideoTab({
             ref={boxRef}
             className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl border border-line bg-black/70"
           >
-            <canvas ref={cvRef} className="max-h-full max-w-full" aria-label="Video preview" />
+            {/* D235: dua canvas bertumpuk persis — WebGL 3D di bawah,
+                2D overlay (caption/counter/progress) transparan di atas. */}
+            <div ref={wrapRef} style={{ position: "relative" }}>
+              <canvas
+                ref={glRef}
+                style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "none" }}
+                aria-label="3D scene"
+              />
+              <canvas
+                ref={cvRef}
+                style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block" }}
+                aria-label="Video preview"
+              />
+            </div>
           </div>
           <div className="flex items-center gap-3">
             <Button
@@ -279,6 +370,11 @@ export function VideoTab({
                   </li>
                 ))}
               </ul>
+            </div>
+          )}
+          {sculptState.state === "error" && (
+            <div className="rounded-lg border border-warn-soft bg-warn-soft p-2 text-caption text-warn">
+              <b className="font-semibold">3D scene failed to load</b> ({sculptState.path}): {sculptState.message}
             </div>
           )}
           <p className="text-caption text-dim">
