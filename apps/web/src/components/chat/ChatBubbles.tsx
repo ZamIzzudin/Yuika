@@ -48,6 +48,7 @@ export function ChatBubbles({
   onOpenScreen,
   onOpenEmulator,
   onOpenDelegation,
+  onOpenVideo,
 }: {
   items: ChatItem[];
   personaId: string;
@@ -58,6 +59,8 @@ export function ChatBubbles({
   onOpenScreen?: (personaId: string) => void;
   onOpenEmulator?: () => void;
   onOpenDelegation?: (childSessionId: string) => void;
+  /** D238: kartu artefak .video.json → buka tab Video (preview player). */
+  onOpenVideo?: (path: string) => void;
 }) {
   const { steerOpenFor, setSteerOpenFor, steerText, setSteerText, sendSteer, cancelDelegation, pauseDelegation } =
     useDelegationControls();
@@ -649,11 +652,14 @@ export function ChatBubbles({
               // D125: kartu artefak dok/report hasil write_file (ala artifact
               // ChatGPT/Claude) - nama file + path + tombol Download file
               // spesifik tersebut (endpoint artifact D122, tanpa cap preview).
+              // D238: .video.json → ikon FilmSlate + tombol buka tab Video
+              // (preview live player, paritas onOpen* bubbles lain).
               const path = it.artifactPath ?? "";
               const name = path.split("/").pop() ?? "artifact";
               const ext = name.toLowerCase().split(".").pop() ?? "";
+              const isVideo = path.toLowerCase().endsWith(".video.json");
               const isArchive = ["apk", "aab", "ipa", "zip", "tar", "gz", "7z", "exe"].includes(ext);
-              const Icon = isArchive ? FileZip : ext === "md" || ext === "markdown" || ext === "mdx" ? FileMd : FileDoc;
+              const Icon = isVideo ? FilmSlate : isArchive ? FileZip : ext === "md" || ext === "markdown" || ext === "mdx" ? FileMd : FileDoc;
               const bytes =
                 typeof it.artifactBytes === "number" && it.artifactBytes > 0
                   ? it.artifactBytes < 1024
@@ -675,7 +681,7 @@ export function ChatBubbles({
                       <Icon
                         size={22}
                         aria-hidden
-                        className="shrink-0 text-[#7c5cff]"
+                        className={isVideo ? "shrink-0 text-accent" : "shrink-0 text-[#7c5cff]"}
                       />
                       <div className="min-w-0 flex-1">
                         <span className="block truncate font-mono text-[13px] font-medium text-primary">
@@ -689,6 +695,16 @@ export function ChatBubbles({
                             : ""}
                         </span>
                       </div>
+                      {isVideo && onOpenVideo && (
+                        <Button
+                          size="sm"
+                          onClick={() => onOpenVideo(path)}
+                          title={`Preview ${path} in the Video tab`}
+                        >
+                          <FilmSlate size={12} aria-hidden />
+                          Open in Video tab
+                        </Button>
+                      )}
                       {projectId && (
                         <Button
                           size="sm"

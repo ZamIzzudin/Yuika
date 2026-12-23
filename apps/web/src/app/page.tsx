@@ -1316,6 +1316,10 @@ export default function Home() {
                               });
                           }}
                           onOpenEmulator={() => setEmuPip(true)}
+                          onOpenVideo={(path) => {
+                            setVideoPath(path);
+                            setMainTab("video");
+                          }}
                           designRefs={designRefs}
                           onRemoveDesignRef={(i) =>
                             setDesignRefs((prev) => prev.filter((_, j) => j !== i))
@@ -1414,6 +1418,10 @@ export default function Home() {
                               });
                           }}
                           onOpenEmulator={() => setEmuPip(true)}
+                          onOpenVideo={(path) => {
+                            setVideoPath(path);
+                            setMainTab("video");
+                          }}
                           designRefs={designRefs}
                           onRemoveDesignRef={(i) =>
                             setDesignRefs((prev) => prev.filter((_, j) => j !== i))

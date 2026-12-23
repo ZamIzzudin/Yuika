@@ -153,6 +153,7 @@ export function ChatView({
   workflow,
   onOpenScreen,
   onOpenEmulator,
+  onOpenVideo,
   sessionKey,
   tabActive = true,
   hasEarlier = false,
@@ -193,6 +194,8 @@ export function ChatView({
   onOpenScreen?: (personaId: string) => void;
   /** D144: buka floating window Emulator (bubble "Open Emulator"). */
   onOpenEmulator?: () => void;
+  /** D238: kartu artefak .video.json → buka tab Video. */
+  onOpenVideo?: (path: string) => void;
   /** Identitas sesi utk reset window (ganti sesi → kembali ke 8 terakhir). */
   sessionKey: string;
   /** D178: tab Chat sedang aktif di workspace (kolom chat tetap mounted
@@ -563,6 +566,7 @@ export function ChatView({
             onOpenScreen={onOpenScreen}
             onOpenEmulator={onOpenEmulator}
             onOpenDelegation={onOpenDelegation}
+            onOpenVideo={onOpenVideo}
           />
 
           {/* D203: thinking = indikator (avatar + tiga titik) + modal saja;

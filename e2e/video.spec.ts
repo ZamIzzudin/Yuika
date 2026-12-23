@@ -640,3 +640,88 @@ test("D237: scene video terpilih - attach ke chat + dua arah beat id", async ({ 
   await page.getByRole("button", { name: "Open storyboard" }).click();
   await expect(page.locator('canvas[aria-label="Diagram preview (read only)"]')).toBeVisible({ timeout: 10_000 });
 });
+
+// E2E D238: video_write → kartu ARTEFAK di chat (bytes + rev) + tombol
+// "Open in Video tab" (dari bubble, tanpa lewat tab Files) + player craft:
+// frame-step ±1 frame, speed 0.5x/1x/2x, loop toggle, chip scene AKTIF
+// highlight.
+test("D238: video_write → kartu artefak + buka tab Video + player craft", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).click();
+  const nm = `Card ${Date.now()}`;
+  await page.getByPlaceholder("Project Name").fill(nm);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "Nolan Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByPlaceholder(/Describe a task/)).toBeVisible({ timeout: 30_000 });
+  const MOCK = "http://127.0.0.1:3299";
+  const API = "http://127.0.0.1:3291";
+
+  const cardDoc = {
+    format: "yui-video",
+    version: 1,
+    title: "Craft teaser",
+    scenes: [
+      {
+        id: "hook",
+        title: "The problem",
+        t0: 0,
+        t1: 4,
+        storyboardNodeId: "beat-01",
+        background: "#101418",
+        visual: { kind: "kinetic-text", lines: ["Studios ship slow"], emphasis: "title" },
+        caption: "The problem",
+      },
+      {
+        id: "reveal",
+        title: "The answer",
+        t0: 4,
+        t1: 8,
+        storyboardNodeId: "beat-02",
+        visual: { kind: "kinetic-text", lines: ["Storyboard review"] },
+        caption: "The answer",
+      },
+    ],
+  };
+
+  // FIFO: turn 1 = video_write (tanpa storyboard → tanpa gate); turn 2 = teks.
+  await request.post(`${MOCK}/__script`, {
+    data: [
+      {
+        toolCalls: [
+          { id: "c_vw", name: "video_write", args: { path: "videos/craft-teaser.video.json", doc: cardDoc } },
+        ],
+      },
+      { text: "Cut delivered." },
+    ],
+  });
+
+  await page.getByPlaceholder(/Describe a task/).fill("Buat teaser dua beat lalu tulis videonya.");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Cut delivered.")).toBeVisible({ timeout: 60_000 });
+
+  // kartu artefak: nama file + path + bytes (D125 pattern) muncul.
+  const card = page.locator("div", { hasText: "created an artifact" }).filter({ hasText: "craft-teaser.video.json" }).first();
+  await expect(card).toBeVisible({ timeout: 15_000 });
+  await expect(card.getByText(/B$/)).toBeVisible(); // bytes terformat
+
+  // tombol buka tab Video dari bubble → tab Video aktif + player render.
+  await card.getByRole("button", { name: "Open in Video tab" }).click();
+  await expect(page.locator('canvas[aria-label="Video preview"]')).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(400);
+
+  // frame-step: label waktu dibulatkan 0.1s → 3 klik (3/30s = 0.1s)
+  // supaya perubahan terlihat di label (t internal tetap per-frame).
+  const time0 = await page.locator(".tabular-nums").first().textContent();
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Step forward 1 frame" }).click();
+  const time1 = await page.locator(".tabular-nums").first().textContent();
+  expect(time0).toContain("0:00.0");
+  expect(time1).toBe("0:00.1 / 0:08.0");
+
+  // speed select + loop toggle ada & terinteraksi.
+  await page.getByLabel("Playback speed").selectOption("2");
+  await page.getByRole("button", { name: "Loop playback" }).click();
+  await expect(page.getByRole("button", { name: "Loop playback" })).toHaveAttribute("aria-pressed", "true");
+});

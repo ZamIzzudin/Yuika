@@ -8,8 +8,10 @@
 // (paritas D229): click chip scene = pilih satu, Shift+click = toggle,
 // tombol Attach to chat → chip composer (payload verbatim + dua arah
 // via storyboardNodeId).
+// D238: player craft — frame-step (±1/fps), speed 0.5x/1x/2x, loop,
+// chip scene AKTIF di-highlight + label scene di bar waktu.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChartPie, ChatCircleText, Pause, Play, Warning } from "@phosphor-icons/react";
+import { CaretLeft, CaretRight, ChartPie, ChatCircleText, Pause, Play, Repeat, Warning } from "@phosphor-icons/react";
 import type { FileNode } from "@yuika/contracts";
 import type { VideoDoc } from "@yuika/core/video";
 import { parseVideoDoc, videoDuration } from "@yuika/core/video";
@@ -69,6 +71,17 @@ export function VideoTab({
   const rafRef = useRef<number | null>(null);
   const tRef = useRef(0);
   const playStartRef = useRef<{ wall: number; t0: number } | null>(null);
+  // D238: speed 0.5x/1x/2x + loop toggle (baris player craft).
+  const [speed, setSpeed] = useState(1);
+  const [loop, setLoop] = useState(false);
+  const speedRef = useRef(1);
+  const loopRef = useRef(false);
+  useEffect(() => {
+    speedRef.current = speed;
+  }, [speed]);
+  useEffect(() => {
+    loopRef.current = loop;
+  }, [loop]);
   const assetTick = useAssetNotify();
   // D235: layer 3D passif (scene sculpt) — canvas WebGL DI BAWAH canvas
   // 2D (overlay tetap 2D; canvas 2D transparan saat scene sculpt).
@@ -255,15 +268,31 @@ export function VideoTab({
     };
   }, []);
 
-  // loop play: rAF + wall-clock (durasi detik riil).
+  // loop play: rAF + wall-clock (durasi detik riil). D238: kecepatan
+  // 0.5x/1x/2x (multiplier wall→t; scrub saat play me-reset acuan) +
+  // loop: di ujung → kembali ke 0 dan lanjut (bukan berhenti).
   useEffect(() => {
     if (!playing || !doc) return;
     playStartRef.current = { wall: performance.now(), t0: tRef.current };
+    let speedNow = speedRef.current;
+    const sync = () => {
+      speedNow = speedRef.current;
+      // kecepatan berganti mid-play: reset acuan dari posisi sekarang.
+      playStartRef.current = { wall: performance.now(), t0: tRef.current };
+    };
+    const iv = setInterval(sync, 250);
     const step = () => {
       const st = playStartRef.current;
       if (st) {
-        const nt = st.t0 + (performance.now() - st.wall) / 1000;
+        const nt = st.t0 + ((performance.now() - st.wall) / 1000) * speedNow;
         if (nt >= duration) {
+          if (loopRef.current) {
+            tRef.current = 0;
+            setT(0);
+            playStartRef.current = { wall: performance.now(), t0: 0 };
+            rafRef.current = requestAnimationFrame(step);
+            return;
+          }
           tRef.current = 0;
           setT(0);
           setPlaying(false);
@@ -276,6 +305,7 @@ export function VideoTab({
     };
     rafRef.current = requestAnimationFrame(step);
     return () => {
+      clearInterval(iv);
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       playStartRef.current = null;
     };
@@ -283,6 +313,17 @@ export function VideoTab({
 
   // scrub manual: set t langsung (juga reset acuan play).
   const scrub = (nt: number): void => {
+    tRef.current = nt;
+    setT(nt);
+    if (playing) playStartRef.current = { wall: performance.now(), t0: nt };
+  };
+
+  // D238: frame-step — maju/mundur SATU frame (1/fps, clamp 0..durasi);
+  // per frame render deterministik function-of-t (scrub-safe).
+  const stepFrame = (dir: 1 | -1): void => {
+    if (!doc) return;
+    const f = 1 / Math.max(8, doc.fps);
+    const nt = Math.min(duration, Math.max(0, tRef.current + dir * f));
     tRef.current = nt;
     setT(nt);
     if (playing) playStartRef.current = { wall: performance.now(), t0: nt };
@@ -372,7 +413,7 @@ export function VideoTab({
               />
             </div>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <Button
               size="sm"
               variant="ghost"
@@ -380,6 +421,34 @@ export function VideoTab({
               aria-label={playing ? "Pause" : "Play"}
             >
               {playing ? <Pause size={16} weight="fill" /> : <Play size={16} weight="fill" />}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => stepFrame(-1)}
+              aria-label="Step back 1 frame"
+              title="Step back 1 frame"
+            >
+              <CaretLeft size={16} weight="bold" />
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => stepFrame(1)}
+              aria-label="Step forward 1 frame"
+              title="Step forward 1 frame"
+            >
+              <CaretRight size={16} weight="bold" />
+            </Button>
+            <Button
+              size="sm"
+              variant={loop ? "primary" : "ghost"}
+              onClick={() => setLoop((v) => !v)}
+              aria-pressed={loop}
+              aria-label="Loop playback"
+              title="Loop playback"
+            >
+              <Repeat size={14} weight={loop ? "fill" : "regular"} />
             </Button>
             <input
               type="range"
@@ -391,13 +460,27 @@ export function VideoTab({
               className="h-1 flex-1 accent-[var(--accent)]"
               aria-label="Timeline"
             />
-            <span className="w-20 text-right text-caption font-medium tabular-nums text-dim">
+            <Select
+              value={String(speed)}
+              onChange={(e) => setSpeed(Number(e.target.value))}
+              className="w-[74px]"
+              aria-label="Playback speed"
+            >
+              <option value="0.5">0.5x</option>
+              <option value="1">1x</option>
+              <option value="2">2x</option>
+            </Select>
+            <span className="w-24 text-right text-caption font-medium tabular-nums text-dim">
               {formatTime(t)} / {formatTime(duration)}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5" aria-label="Scenes">
             {doc.scenes.map((sc) => {
               const on = selectedIds.includes(sc.id);
+              // D238: scene AKTIF (jam player ada di dalamnya) di-highlight
+              // tipis — indikasi posisi scrub di strip (terpisah dari
+              // seleksi attach yang memakai accent).
+              const act = activeScene?.id === sc.id;
               return (
                 <button
                   key={sc.id}
@@ -406,7 +489,11 @@ export function VideoTab({
                   aria-label={`Select scene ${sc.id}`}
                   onClick={(e) => clickScene(sc.id, e.shiftKey)}
                   className={`rounded-md2 border px-2 py-1 text-caption transition-colors ${
-                    on ? "border-accent/60 bg-accent/10 text-primary" : "border-line bg-inset text-dim hover:text-primary"
+                    on
+                      ? "border-accent/60 bg-accent/10 text-primary"
+                      : act
+                        ? "border-primary/50 bg-inset text-primary"
+                        : "border-line bg-inset text-dim hover:text-primary"
                   }`}
                 >
                   {sc.id} · {sc.visual.kind} · {formatTime(sc.t0)}-{formatTime(sc.t1)}

@@ -2735,3 +2735,34 @@ button opens the Diagram tab.
 
 Verification: core 957 + 16 skipped, web 72, tsc core/web, biome,
 e2e video 5/5. F8 50%.
+
+### Batch D238 - Video Studio D1: player craft + artifact card (2026-12-22)
+
+User request (F8 plan, item kecil): frame-step/speed/loop player,
+scrubber scene label, video doc artifact card di chat.
+
+- Player craft (VideoTab): frame-step back/forward ±1 frame (1/fps,
+  clamp 0..duration - render stays function-of-t so scrub-safe);
+  speed 0.5x/1x/2x (wall-clock multiplier; sync loop resets the
+  anchor when speed changes mid-play); loop toggle (Repeat icon,
+  aria-pressed; end → restart instead of stop).
+- Scene strip: the ACTIVE scene chip (player clock inside its range)
+  gets a subtle highlight (border-primary) - scrub position made
+  visible in the strip, separate from selection (accent).
+- Artifact card (parity write_file D125): video_write result now
+  includes bytes; useApplyEvent registers video_write in the live
+  write-calls map; isDocArtifact accepts .video.json (hydration via
+  tool rows {path, bytes}). ChatBubbles: FilmSlate icon (accent),
+  "Open in Video tab" button (onOpenVideo -> page setVideoPath +
+  mainTab video - the existing plumbing from Files). Cards dedupe
+  per path with rev bump, same as doc artifacts.
+
+Tests: web messages +1 (.video.json artifact classification); core
+video-tools assert bytes in result (size match). E2E video.spec +1
+(D238): mock turn = video_write (no storyboard) -> artifact card
+(file + path + bytes + rev) -> Open in Video tab from the bubble ->
+canvas player -> frame-step x3 (label rounds to 0.1s, 3 frames =
+0.1s) -> speed select 2x -> loop toggle aria-pressed.
+
+Verification: core 957 + 16 skipped, web 73, tsc core/web, biome,
+e2e video 6/6. F8 60%.

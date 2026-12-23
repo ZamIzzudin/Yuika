@@ -62,6 +62,9 @@ export function isDocArtifact(relPath: string): boolean {
   const norm = relPath.replace(/\\/g, "/").toLowerCase();
   if (norm.startsWith("docs/") || norm.startsWith("reports/")) return true;
   if (norm.startsWith("build/app/outputs/") || norm.startsWith("build/ios/") || norm.startsWith("build/web/")) return true;
+  // D238: dokumen video = artefak (hasil video_write; kartu chat punya
+  // tombol buka tab Video + download).
+  if (norm.endsWith(".video.json")) return true;
   return DOC_ARTIFACT_EXTS.has(norm.split(".").pop() ?? "");
 }
 

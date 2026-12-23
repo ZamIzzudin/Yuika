@@ -146,9 +146,11 @@ describe("video_write storyboard gate (D234)", () => {
       ctx(),
     );
     expect(r.isError).toBeFalsy();
-    const res = r.result as { storyboard?: { path: string; nodes: number; matched: number; missing: string[] } };
+    const res = r.result as { storyboard?: { path: string; nodes: number; matched: number; missing: string[] }; bytes?: number };
     expect(res.storyboard).toEqual({ path: "storyboard/teaser.diagram.json", nodes: 2, matched: 2, missing: [] });
     expect(fs.existsSync(path.join(ws, "videos", "teaser.video.json"))).toBe(true);
+    // D238: bytes di result → kartu artefak chat (hydration {path, bytes}).
+    expect(res.bytes).toBe(fs.statSync(path.join(ws, "videos", "teaser.video.json")).size);
     // D237: refer storyboard di-PERSIST ke doc (dua arah review).
     const written = JSON.parse(fs.readFileSync(path.join(ws, "videos", "teaser.video.json"), "utf-8"));
     expect(written.storyboard).toBe("storyboard/teaser.diagram.json");

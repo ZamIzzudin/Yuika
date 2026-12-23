@@ -97,6 +97,12 @@ describe("isDocArtifact (D125/D145)", () => {
     expect(isDocArtifact("reports/analisis.bin")).toBe(true);
   });
 
+  it("D238: .video.json = artefak (kartu chat + tombol tab Video)", () => {
+    expect(isDocArtifact("videos/teaser.video.json")).toBe(true);
+    expect(isDocArtifact("Videos/UPPER.Video.JSON")).toBe(true);
+    expect(isDocArtifact("videos/notes.json")).toBe(false); // json polos bukan
+  });
+
   it("output build flutter/android/ios/web (D145)", () => {
     expect(isDocArtifact("build/app/outputs/flutter-apk/app.apk")).toBe(true);
     expect(isDocArtifact("build/ios/iphoneos/Runner.app")).toBe(true);

@@ -153,7 +153,13 @@ export function useApplyEvent(
         // D125/D127: catat write_file (result tak membawa nama tool) utk kartu
         // artefak. Hanya event LIVE - hydration membangun kartu dari tool rows
         // messages table (persist), replay ekor tidak (hindari kartu ganda).
-        if (!opts?.replay && (e.name === "write_file" || e.name === "attach_artifact") && typeof e.args?.path === "string") {
+        // D238: + video_write (result membawa bytes sejak D238; kartu
+        // .video.json punya tombol buka tab Video).
+        if (
+          !opts?.replay &&
+          (e.name === "write_file" || e.name === "attach_artifact" || e.name === "video_write") &&
+          typeof e.args?.path === "string"
+        ) {
           writeCalls.current.set(e.callId, e.args.path);
         }
         break;

@@ -170,7 +170,10 @@ export function registerVideoTools(): void {
       }
       const abs = safeProjectPath(ctx.workspacePath, rel);
       await fs.promises.mkdir(path.dirname(abs), { recursive: true });
-      await fs.promises.writeFile(abs, JSON.stringify(doc, null, 1), "utf-8");
+      // D238: bytes di result → kartu artefak di chat (pola write_file;
+      // hydration parses tool row {path, bytes}).
+      const written = JSON.stringify(doc, null, 1);
+      await fs.promises.writeFile(abs, written, "utf-8");
       const issues: VideoLintIssue[] = videoLint(doc);
       log.info({ path: rel, scenes: doc.scenes.length, issues: issues.length }, "video doc written");
       return {
@@ -179,6 +182,7 @@ export function registerVideoTools(): void {
           title: doc.title,
           durationSec: Math.round(videoDuration(doc) * 10) / 10,
           scenes: doc.scenes.length,
+          bytes: Buffer.byteLength(written, "utf-8"),
           storyboard: storyboardSummary,
           sculpts: sculptSummary,
           lint: issues,
