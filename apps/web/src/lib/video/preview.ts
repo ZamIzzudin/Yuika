@@ -133,12 +133,15 @@ function drawImageScene(
  *  D235: `sculptMode` — scene aktif berkind sculpt: visual 3D dirender
  *  layer WebGL DI BAWAH canvas ini → background TIDAK diisi (canvas
  *  transparan) dan konten 2D dilewati; overlay (caption, chip voice,
- *  counter, progress) tetap digambar di sini. */
+ *  counter, progress) tetap digambar di sini.
+ *  D237: `selectedSceneIds` — outline accent pada segmen scene terpilih
+ *  di progress bar (seleksi utk attach ke chat; hanya player, tidak
+ *  pernah masuk file — video doc read-only by design). */
 export function renderVideoFrame(
   ctx: CanvasRenderingContext2D,
   doc: VideoDoc,
   t: number,
-  opts?: { sculptMode?: boolean; loadingText?: string | null },
+  opts?: { sculptMode?: boolean; loadingText?: string | null; selectedSceneIds?: string[] },
 ): void {
   const W = ctx.canvas.width;
   const H = ctx.canvas.height;
@@ -228,5 +231,19 @@ export function renderVideoFrame(
     }
     ctx.fillStyle = C.accent;
     ctx.fillRect(0, y, Math.min(1, t / total) * W, barH);
+    // D237: seleksi scene (attach ke chat) — outline accent di sekitar
+    // segmen scene terpilih (digambar SETELAH bar; murni display player).
+    const selIds = opts?.selectedSceneIds;
+    if (selIds && selIds.length > 0) {
+      const selSet = new Set(selIds);
+      for (const sc of doc.scenes) {
+        if (!selSet.has(sc.id)) continue;
+        const x = (sc.t0 / total) * W;
+        const w = ((sc.t1 - sc.t0) / total) * W;
+        ctx.strokeStyle = C.accent;
+        ctx.lineWidth = Math.max(2, Math.round(barH / 3));
+        ctx.strokeRect(x - ctx.lineWidth / 2, y - ctx.lineWidth / 2, w + ctx.lineWidth, barH + ctx.lineWidth);
+      }
+    }
   }
 }

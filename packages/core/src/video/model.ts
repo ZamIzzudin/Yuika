@@ -126,6 +126,12 @@ export const VideoDoc = z
     version: z.literal(1),
     title: z.string().min(1).max(120),
     description: z.string().max(400).optional(),
+    /** D237: path .diagram.json storyboard yang dipakai saat menulis
+     *  (gate verifikasi video_write) — persist supaya pembaca lanjutan
+     *  (preview, attach, persona lain) bisa menemukan board-nya; dua arah
+     *  review video ↔ storyboard via shared scene id. Tidak diverifikasi
+     *  di level skema (gate tool yang memegang). */
+    storyboard: z.string().min(1).max(300).optional(),
     /** fps hanya metadata (preview render on-demand); 8..60. */
     fps: z.number().int().min(8).max(60).default(30),
     size: z

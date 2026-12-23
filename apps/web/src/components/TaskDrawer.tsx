@@ -31,6 +31,7 @@ import { FileTab } from "./FileTab";
 import { DesignTab } from "./DesignTab";
 import { DiagramTab } from "./DiagramTab";import { VideoTab } from "./VideoTab";
 import type { DiagramRefPayload } from "@/lib/diagram/ref";
+import type { VideoRefPayload } from "@/lib/video/ref";
 import { SculptTab } from "./SculptTab";
 import type { DesignRefPayload } from "@/lib/designRef";
 import type { SculptRefPayload } from "@/lib/sculpt/ref";
@@ -574,6 +575,7 @@ export function ProjectTabs({
   onDesignAttach,
   onSculptAttach,
   onDiagramAttach,
+  onVideoAttach,
   onOpenDiagram,
   diagramPath,
   diagramRev,
@@ -604,6 +606,8 @@ export function ProjectTabs({
   onSculptAttach?: (refs: SculptRefPayload[]) => void;
   /** D229: node diagram terpilih → chip composer (paritas D180). */
   onDiagramAttach?: (refs: DiagramRefPayload[]) => void;
+  /** D237: scene video terpilih → chip composer (paritas D229). */
+  onVideoAttach?: (refs: VideoRefPayload[]) => void;
   /** D172: klik file .diagram.json di tab Files → buka tab Diagram. */
   diagramPath?: string | null;
   /** D172: naik saat file diagram project berganti (poll page.tsx). */
@@ -1123,7 +1127,13 @@ export function ProjectTabs({
       )}
       {/* D233: video code-to-video (.video.json) — preview player function-of-t. */}
       {loaded && activeTab === "video" && (
-        <VideoTab projectId={project.id} initialPath={videoPath} rev={videoRev} />
+        <VideoTab
+          projectId={project.id}
+          initialPath={videoPath}
+          rev={videoRev}
+          onAttachToChat={onVideoAttach}
+          onOpenStoryboard={onOpenDiagram}
+        />
       )}
       {/* ++ (user 2026-11): tab Browser dibongkar, reader dihapus; live screen = floating window via bubble chat; tab = TERMINAL PENUH (Shell shared + Commands). */}
       {loaded && activeTab === "terminal" && (

@@ -29,7 +29,7 @@
 | F5 Publish prep (GERBANG) | 60% | 9/15 gerbang; sisa: PUB-2 lisensi, smoke rutin, sandbox run staging, 10 user, mobile push, analytics, feedback, sec-review |
 | F6 Diagram Maker (visual workspace) | 92% | v2 core selesai (D174); 19 chartKind (D228: radar/histogram/box-plot/treemap/cohort/sankey/network, layout deterministik di core); seleksi node + attach ke chat utk revisi (D229: click/Shift+click/marquee → chip composer, blok JSON node ditanam ke pesan); live reload mid-turn via mtime signature (D230: re-write path sama → tab reload, progres terlihat); geo symbol map chartKind (D231: silhouette dunia stylized embedded + marker sqrt-scaled, tanpa dataset boundary eksternal); rekomendasi chartKind otomatis (D232: tool diagram_recommend — heuristik deterministik dari bentuk data + scaffold node siap pakai); sisa: export SVG/PDF + CSV, interaksi drill-down/expand/legend filter |
 | F7 Sculpt Studio (3D assets) | 100% | v1 + pipeline reference-to-3D (D184-D196) + kernel v2-v4 (D206-D212: dmath, shadow, SSAO, GGX, camera strategy, slope bias, plane-reference AO, alpha skip) + craft rules Angelo (D213) + BAKING fase 6 (D214/D215: bake stylized deterministik + GLB unlit + tool asset3d_bake) + operator parametrik (D216: roundedBox/lathe/tube/sheet) + preset material (D217) + blend organik smin-style (D218) + keyframe tracks glTF (D219) + soft triplanar UV uv box (D221) + tekstur prosedural tex (D222: 7 pattern, 3 jalur konsisten kernel/bake/GLB) + easing keyframe in/out/inout densify-LINEAR (D223) + progressive delivery staged build (D230: blockout → structure → components → materials → QC, save tiap tahap; viewer keep-camera saat reload file sama) + photo comparison vision `asset3d_compare_photo` (D227); CLOSED 2026-12-22 (sisa AOV-lite = fase Nolan, defer terdefinisi) |
-| F8 Video Studio (code-to-video) | 40% | Batch A (D233): dokumen `.video.json` + tool video_write + persona yui-nolan + tab Video preview player. Batch B1 (D234): motion keyframe pan/zoom (grammar sculpt) + gate storyboard mekanis + pipeline crew paralel. Batch B2 (D235): scene 3D sculpt di timeline — visual kind sculpt (path .sculpt + anim + camera), player compositor three.js passif (GLB kernel browser, anim sinkron jam video via mixer.setTime, kamera az/el/dist + motion), gate sculpt cross-file di video_write (file wajib ada + track anim wajib cocok). E2E crew nyata D236 (Nolan: storyboard + 2 delegate_task paralel dalam satu pesan → Pierre+Poe tulis berkas → merge video_write gate storyboard → tab Video). Sisa: section attach dua arah + revisi partial (C), encode + TTS (D) |
+| F8 Video Studio (code-to-video) | 50% | Batch A (D233): dokumen `.video.json` + tool video_write + persona yui-nolan + tab Video preview player. Batch B1 (D234): motion keyframe pan/zoom (grammar sculpt) + gate storyboard mekanis + pipeline crew paralel. Batch B2 (D235): scene 3D sculpt di timeline — visual kind sculpt (path .sculpt + anim + camera), player compositor three.js passif (GLB kernel browser, anim sinkron jam video via mixer.setTime, kamera az/el/dist + motion), gate sculpt cross-file di video_write (file wajib ada + track anim wajib cocok). E2E crew nyata D236 (Nolan: storyboard + 2 delegate_task paralel dalam satu pesan → Pierre+Poe tulis berkas → merge video_write gate storyboard → tab Video). Batch C (D237): seleksi section (scene) → attach ke chat (payload verbatim + chip + persist events; paritas D229) + refer storyboard di-persist → tombol dua arah Video→Diagram. Sisa: encode + TTS (D) |
 
 ```
 F1 [##########] 100%  F2 [##########] 100%  F3 [##########] 100%
@@ -662,7 +662,7 @@ Sisa (tangga lengkap di PLAN-DIAGRAM-3D):
       Skill 3d-quality-control 1.1.0 (workflow step 7 + honesty
       section 8). F7 CLOSED.
 - [ ] AOV-lite (fase Nolan).
-## F8 · Video Studio (code-to-video) — 40%
+## F8 · Video Studio (code-to-video) — 50%
 
 Keputusan arsitektur (diskusi user 2026-12-22):
 - Code-to-video: dokumen deklaratif `.video.json` (bukan timeline editor
@@ -729,8 +729,27 @@ Keputusan arsitektur (diskusi user 2026-12-22):
       merender hasil. FIFO mock antar dua anak paralel = race →
       script anak race-safe (teks final identik; assertion hanya
       keberadaan berkas, bukan attribution persona).
-- [ ] Batch C: seleksi section (range t + komponen) → attach ke chat
-      (paritas D229, shared scene ID dua arah) + revisi partial.
+- [x] **D237 (Batch C)**: seleksi section = scene (range t + komponen:
+      visual kind + caption + voice + storyboardNodeId). Strip scene
+      di tab Video: click = pilih satu, Shift+click = toggle;
+      scene terpilih di-highlight outline accent di progress bar
+      canvas (murni display player; doc tetap read-only by design).
+      Tombol Attach to chat → payload verbatim per scene (kap 2 file
+      × 8 scene) + ringkasan "id t0-t1s (kind [beat])" → chip
+      composer FilmSlate + blok [video sections attached] ditanam ke
+      pesan (persist di riwayat, dirender ulang sebagai chip + JSON
+      collapsed — bukan JSON polos). Revisi partial = scope: user
+      attach HANYA scene yang ingin diubah → persona revisi konteks
+      itu, tulis ulang file utuh (konvensi satu write penuh per
+      revisi — paritas design/diagram/sculpt). Dua arah: payload
+      menyertakan storyboardNodeId + hint baca storyboard; attach
+      diagram D229 (node id) membawa sisi board ke konteks yang
+      sama. UI dua arah: video_write PERSIST arg storyboard ke doc
+      (field optional) → tombol Storyboard di tab Video membuka
+      board di tab Diagram. Skill 0.4.0 (section menerima attach:
+      blok = scope revisi) + PERSONA Nolan step 5.
+- [ ] Batch D: encode (WebCodecs/MediaRecorder client-side) + TTS
+      voice-over (Gemini) + export file video.
 - [ ] Batch D: encode (WebCodecs/MediaRecorder client-side) + TTS
       voice-over (Gemini) + export file video.
 

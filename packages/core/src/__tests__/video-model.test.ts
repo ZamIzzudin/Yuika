@@ -32,6 +32,15 @@ describe("D233 VideoDoc schema", () => {
     expect(d.size).toEqual({ w: 1280, h: 720 });
     expect(d.scenes[0]!.background).toBe("#101418");
     expect(d.scenes[0]!.visual.kind).toBe("kinetic-text");
+    expect(d.storyboard).toBeUndefined();
+  });
+
+  it("D237: storyboard optional di-persist (refer .diagram.json, dua arah)", () => {
+    const d = VideoDoc.parse({ ...doc([scene("a", 0, 2)]), storyboard: "storyboard/teaser.diagram.json" });
+    expect(d.storyboard).toBe("storyboard/teaser.diagram.json");
+    // string kosong ditolak (min 1).
+    expect(() =>
+      VideoDoc.parse({ ...doc([scene("a", 0, 2)]), storyboard: "" })).toThrow(/storyboard/);
   });
 
   it("tolak overlap waktu antar scene (error, bukan lint)", () => {

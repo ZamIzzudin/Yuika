@@ -44,6 +44,7 @@ import {
 import { MAX_DESIGN_REFS, type DesignRefPayload } from "@/lib/designRef";
 import { MAX_SCULPT_REFS, type SculptRefPayload } from "@/lib/sculpt/ref";
 import { MAX_DIAGRAM_REFS, type DiagramRefPayload } from "@/lib/diagram/ref";
+import { MAX_VIDEO_REFS, type VideoRefPayload } from "@/lib/video/ref";
 import { ScreenPip } from "@/components/ScreenPip";
 import { EmulatorPip } from "@/components/EmulatorPip";
 import { DeviceMobile } from "@phosphor-icons/react";
@@ -173,6 +174,14 @@ export default function Home() {
   const [sculptRefs, setSculptRefs] = useState<SculptRefPayload[]>([]);
   // D229: node diagram terpilih di viewer → chip composer (paritas D180).
   const [diagramRefs, setDiagramRefs] = useState<DiagramRefPayload[]>([]);
+  // D237: scene video terpilih di tab Video → chip composer (paritas D229).
+  const [videoRefs, setVideoRefs] = useState<VideoRefPayload[]>([]);
+  const attachVideoToChat = useCallback((refs: VideoRefPayload[]) => {
+    setVideoRefs((prev) => [...prev, ...refs].slice(-MAX_VIDEO_REFS));
+    setMainTab("chat");
+    const n = refs[0]?.sceneIds.length ?? 0;
+    toastOk(n === 1 ? "1 scene attached to chat" : `${n} scenes attached to chat`);
+  }, []);
   const attachDiagramToChat = useCallback((refs: DiagramRefPayload[]) => {
     setDiagramRefs((prev) => [...prev, ...refs].slice(-MAX_DIAGRAM_REFS));
     setMainTab("chat");
@@ -1322,6 +1331,11 @@ export default function Home() {
                             setDiagramRefs((prev) => prev.filter((_, j) => j !== i))
                           }
                           onClearDiagramRefs={() => setDiagramRefs([])}
+                          videoRefs={videoRefs}
+                          onRemoveVideoRef={(i) =>
+                            setVideoRefs((prev) => prev.filter((_, j) => j !== i))
+                          }
+                          onClearVideoRefs={() => setVideoRefs([])}
                           onSend={send}
                           onCancel={cancelTurn}
                           onApprove={approve}
@@ -1415,6 +1429,11 @@ export default function Home() {
                             setDiagramRefs((prev) => prev.filter((_, j) => j !== i))
                           }
                           onClearDiagramRefs={() => setDiagramRefs([])}
+                          videoRefs={videoRefs}
+                          onRemoveVideoRef={(i) =>
+                            setVideoRefs((prev) => prev.filter((_, j) => j !== i))
+                          }
+                          onClearVideoRefs={() => setVideoRefs([])}
                           onSend={send}
                           onCancel={cancelTurn}
                           onApprove={approve}
@@ -1449,6 +1468,7 @@ export default function Home() {
                             onDesignAttach={attachDesignToChat}
                             onSculptAttach={attachSculptToChat}
                             onDiagramAttach={attachDiagramToChat}
+                            onVideoAttach={attachVideoToChat}
                             diagramPath={diagramPath}
                             diagramRev={diagramRev}
                             onOpenDiagram={(path) => {

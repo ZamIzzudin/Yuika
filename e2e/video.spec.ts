@@ -529,3 +529,114 @@ test("D236: Nolan crew paralel - storyboard + Pierre/Poe + video_write merge", a
   });
   expect(accent).toBeGreaterThan(50); // progress bar accent tergambar
 });
+
+// E2E D237: seleksi section video (scene = range t + komponen) → attach ke
+// chat (paritas D229): click chip scene = pilih satu, Shift+click = toggle,
+// outline accent di progress bar canvas (pixel, TANPA scrub — di t=0 lebar
+// accent progress 0, jadi pixel accent murni outline seleksi), tombol
+// Attach to chat → chip composer (remove jalan), kirim → blok
+// [video sections attached] ter-persist di events sesi + bubble chip.
+test("D237: scene video terpilih - attach ke chat + dua arah beat id", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+  const sessionReady = page.waitForResponse((r) => r.url().endsWith("/api/sessions") && r.request().method() === "POST");
+  await page.getByRole("button", { name: "New project" }).click();
+  const nm = `Attach ${Date.now()}`;
+  await page.getByPlaceholder("Project Name").fill(nm);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "Picasso Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByPlaceholder(/Describe a task/)).toBeVisible({ timeout: 30_000 });
+  const API = "http://127.0.0.1:3291";
+  const list = (await (await request.get(`${API}/api/projects`)).json()) as { projects: { id: string; name: string }[] };
+  const pid = list.projects.find((p) => p.name === nm)!.id;
+  const base = path.join(WS, "projects", pid);
+  fs.mkdirSync(path.join(base, "videos"), { recursive: true });
+  fs.mkdirSync(path.join(base, "reports"), { recursive: true });
+  fs.writeFileSync(path.join(base, "videos", "teaser.video.json"), JSON.stringify({ ...doc, storyboard: "reports/teaser-storyboard.diagram.json" }, null, 1));
+  fs.writeFileSync(
+    path.join(base, "reports", "teaser-storyboard.diagram.json"),
+    JSON.stringify(
+      {
+        format: "yui-diagram",
+        version: 1,
+        title: "Teaser storyboard",
+        size: { w: 1200, h: 800 },
+        nodes: [
+          { id: "beat-01", type: "text", x: 40, y: 40, w: 320, h: 120, title: "The problem", text: "hook" },
+          { id: "beat-02", type: "text", x: 40, y: 200, w: 320, h: 120, title: "The answer", text: "reveal" },
+        ],
+        edges: [{ from: "beat-01", to: "beat-02", kind: "arrow" }],
+      },
+      null,
+      1,
+    ),
+  );
+
+  await expect(page.getByRole("tab", { name: "Video" })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("tab", { name: "Video" }).click();
+  await expect(page.locator('canvas[aria-label="Video preview"]')).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(500);
+
+  // t=0: progress accent = lebar 0 → pixel accent di bar = outline seleksi
+  // (bukti wiring selectedSceneIds sampai canvas).
+  const accentAt = async (): Promise<number> =>
+    page.evaluate(() => {
+      const el = document.querySelectorAll('canvas[aria-label="Video preview"]')[0] as HTMLCanvasElement | undefined;
+      if (!el) return -1;
+      const ctx = el.getContext("2d")!;
+      const d = ctx.getImageData(0, el.height - 24, el.width, 24).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 2]! > 150 && d[i + 2]! - d[i]! > 40) n++;
+      }
+      return n;
+    });
+  expect(await accentAt()).toBe(0);
+
+  // pilih satu scene → label jumlah + outline muncul (accent > 0 di t=0).
+  await page.getByRole("button", { name: "Select scene reveal" }).click();
+  await expect(page.getByText("1 scene selected")).toBeVisible();
+  expect(await accentAt()).toBeGreaterThan(30);
+
+  // Shift+click → toggle tambah (2 scene).
+  await page.getByRole("button", { name: "Select scene hook" }).click({ modifiers: ["Shift"] });
+  await expect(page.getByText("2 scenes selected")).toBeVisible();
+
+  // attach → pindah tab chat + chip composer (label memuat ringkasan scene).
+  await page.getByRole("button", { name: "Attach to chat" }).click();
+  const chip = page.getByTitle(/teaser\.video\.json/);
+  await expect(chip).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/scenes attached to chat/)).toBeVisible();
+
+  // remove chip jalan (bug D229: dulu onRemove tidak ter-wire).
+  await page.getByRole("button", { name: "Remove video scenes teaser.video.json" }).click();
+  await expect(chip).toHaveCount(0);
+
+  // re-attach lalu kirim: blok attachment ter-persist di events sesi
+  // (user.message) — dua arah: storyboardNodeId ikut dalam payload.
+  await page.getByRole("tab", { name: "Video" }).click();
+  await page.getByRole("button", { name: "Select scene hook" }).click();
+  await page.getByRole("button", { name: "Attach to chat" }).click();
+  await expect(chip).toBeVisible({ timeout: 10_000 });
+  await page.getByPlaceholder(/Describe a task/).fill("Perketat hook-nya lalu tulis ulang videonya.");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(1200);
+
+  const sess = (await (await sessionReady).json()) as { sessionId: string };
+  const r = await request.get(`${API}/api/sessions/${sess.sessionId}/events`);
+  const body = await r.text();
+  expect(body).toContain("[video sections attached]");
+  expect(body).toContain("hook 0-4s (kinetic-text [beat-01])"); // dua arah: beat id ikut
+  expect(body).toContain("```json");
+
+  // bubble user merender chip (bukan JSON polos) — title label chip.
+  await expect(page.getByTitle(/teaser\.video\.json/).first()).toBeVisible({ timeout: 10_000 });
+
+  // dua arah DI UI: doc.storyboard (persist gate video_write) → tombol
+  // Storyboard membuka board di tab Diagram (shared scene id).
+  await page.getByRole("tab", { name: "Video" }).click();
+  await page.getByRole("button", { name: "Open storyboard" }).click();
+  await expect(page.locator('canvas[aria-label="Diagram preview (read only)"]')).toBeVisible({ timeout: 10_000 });
+});

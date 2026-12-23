@@ -4,6 +4,7 @@ import { uploadFile } from "@/lib/upload";
 import { buildDesignAttachmentText, type DesignRefPayload } from "@/lib/designRef";
 import { buildSculptAttachmentText, type SculptRefPayload } from "@/lib/sculpt/ref";
 import { buildDiagramAttachmentText, type DiagramRefPayload } from "@/lib/diagram/ref";
+import { buildVideoAttachmentText, type VideoRefPayload } from "@/lib/video/ref";
 /**
  * ChatView, pola visual OpenBot (D:\projects\openbot):
  * pesan agent = teks polos + gutter wajah + nama muted; user = bubble terang rata kanan;
@@ -166,6 +167,9 @@ export function ChatView({
   diagramRefs,
   onRemoveDiagramRef,
   onClearDiagramRefs,
+  videoRefs,
+  onRemoveVideoRef,
+  onClearVideoRefs,
   projectId,
 }: {
   items: ChatItem[];
@@ -218,6 +222,10 @@ export function ChatView({
   onRemoveSculptRef?: (idx: number) => void;
   onClearSculptRefs?: () => void;
   onClearDiagramRefs?: () => void;
+  /** D237: scene video terpilih → blok JSON ditanam ke pesan (paritas D229). */
+  videoRefs?: VideoRefPayload[];
+  onRemoveVideoRef?: (idx: number) => void;
+  onClearVideoRefs?: () => void;
   /** D201: VIEW (PNG user-captured: model/rig/UV) dari tab Sculpt — path
    *  di-upload ke uploads/ sesi, ditanam ke pesan saat dikirim. */
   /** D125: project scope utk download artefact (kartu file dok/report).
@@ -461,6 +469,12 @@ export function ChatView({
     const dgrefs = diagramRefs ?? [];
     if (dgrefs.length > 0)
       text = `${text}${text ? "\n\n" : ""}${buildDiagramAttachmentText(dgrefs)}`;
+    // D237: JSON scene video ditanam setelahnya (bubble chip via
+    // parseVideoAttachment; storyboardNodeId = jembatan dua arah ke
+    // attach diagram D229 di konteks yang sama).
+    const vrefs = videoRefs ?? [];
+    if (vrefs.length > 0)
+      text = `${text}${text ? "\n\n" : ""}${buildVideoAttachmentText(vrefs)}`;
     // Workflow Mode nyala → brief; selain itu turn chat biasa.
     if (workflow) {
       if (workflow.activeRun) {
@@ -479,6 +493,7 @@ export function ChatView({
         onClearDesignRefs?.();
         onClearSculptRefs?.();
         onClearDiagramRefs?.();
+        onClearVideoRefs?.();
         return;
       }
     }
@@ -488,6 +503,7 @@ export function ChatView({
     onClearDesignRefs?.();
     onClearSculptRefs?.();
     onClearDiagramRefs?.();
+    onClearVideoRefs?.();
   }
 
   return (
@@ -652,6 +668,8 @@ export function ChatView({
             onRemoveSculptRef={onRemoveSculptRef}
             diagramRefs={diagramRefs}
             onRemoveDiagramRef={onRemoveDiagramRef}
+            videoRefs={videoRefs}
+            onRemoveVideoRef={onRemoveVideoRef}
             attachments={attachments}
             onRemoveAttachment={(i) =>
               setAttachments((prev) => prev.filter((_, j) => j !== i))

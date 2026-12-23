@@ -164,6 +164,9 @@ export function registerVideoTools(): void {
           matched: referenced.length,
           missing,
         };
+        // D237: persist referensi storyboard ke doc — dua arah review
+        // (preview/attach bisa membuka board via shared scene id).
+        doc.storyboard = sbRel;
       }
       const abs = safeProjectPath(ctx.workspacePath, rel);
       await fs.promises.mkdir(path.dirname(abs), { recursive: true });

@@ -149,6 +149,15 @@ describe("video_write storyboard gate (D234)", () => {
     const res = r.result as { storyboard?: { path: string; nodes: number; matched: number; missing: string[] } };
     expect(res.storyboard).toEqual({ path: "storyboard/teaser.diagram.json", nodes: 2, matched: 2, missing: [] });
     expect(fs.existsSync(path.join(ws, "videos", "teaser.video.json"))).toBe(true);
+    // D237: refer storyboard di-PERSIST ke doc (dua arah review).
+    const written = JSON.parse(fs.readFileSync(path.join(ws, "videos", "teaser.video.json"), "utf-8"));
+    expect(written.storyboard).toBe("storyboard/teaser.diagram.json");
+  });
+
+  it("D237: tanpa arg storyboard → doc tanpa field storyboard (payload bersih)", async () => {
+    await registry.dispatch("video_write", { path: "videos/plain.video.json", doc: validDoc }, ctx());
+    const written = JSON.parse(fs.readFileSync(path.join(ws, "videos", "plain.video.json"), "utf-8"));
+    expect(written.storyboard).toBeUndefined();
   });
 
   it("storyboardNodeId tidak ada di storyboard → DITOLAK (gate), file tidak tertulis", async () => {

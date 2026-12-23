@@ -11,12 +11,14 @@ import { toastErr } from "../ui/toast";
 import { parseDesignAttachment } from "@/lib/designRef";
 import { parseSculptAttachment } from "@/lib/sculpt/ref";
 import { parseDiagramAttachment } from "@/lib/diagram/ref";
+import { parseVideoAttachment } from "@/lib/video/ref";
 import {
   CaretDown,
   ChartPie,
   ChatTeardropText,
   Cube,
   DownloadSimple,
+  FilmSlate,
   FrameCorners,
   ArrowsInLineVertical,
   PaperPlaneTilt,
@@ -106,6 +108,9 @@ export function ChatBubbles({
                       // D229: blok [diagram nodes attached] dirender sebagai chip
                       // + JSON collapsed (paritas design/sculpt).
                       const datt = parseDiagramAttachment(it.text ?? "");
+                      // D237: blok [video sections attached] dirender sebagai chip
+                      // + JSON collapsed (paritas D229; dua arah via beat id).
+                      const vatt = parseVideoAttachment(it.text ?? "");
                       return (
                         <>
                           {satt?.labels.map((l, k) => (
@@ -128,6 +133,22 @@ export function ChatBubbles({
                               <span className="max-w-[280px] truncate">{l}</span>
                             </span>
                           ))}
+                          {vatt?.labels.map((l, k) => (
+                            <span
+                              key={`v${k}`}
+                              className="mb-1 flex items-center gap-1.5 rounded-md2 bg-black/10 px-2 py-1 text-caption text-onlight"
+                              title={l}
+                            >
+                              <FilmSlate size={11} className="shrink-0" aria-hidden />
+                              <span className="max-w-[280px] truncate">{l}</span>
+                            </span>
+                          ))}
+                          {vatt?.source ? (
+                            <details className="mb-1">
+                              <summary className="cursor-pointer text-caption text-onlight/70">Scene data</summary>
+                              <pre className="mt-1 max-h-48 overflow-auto rounded-md2 bg-black/10 p-2 text-caption whitespace-pre-wrap">{vatt.source}</pre>
+                            </details>
+                          ) : null}
                           {datt?.source ? (
                             <details className="mb-1">
                               <summary className="cursor-pointer text-caption text-onlight/70">Node data</summary>

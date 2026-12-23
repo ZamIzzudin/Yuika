@@ -28,9 +28,13 @@ until its story flow survived review as a diagram.
    rejected, not warned. The video is a rendering of an approved story,
    not a place to discover the story.
 5. Fix lint (gaps, rapid cuts, static scenes, voice pacing, motion
-   overflow). Rewrite the same file until lint is clean. The user watches
-   the preview build up live in the Video tab; do not make them wait for
-   a final dump.
+   overflow). Rewrite the same file until lint is clean. The user
+   watches the preview build up live in the Video tab; they review by
+   SELECTING scenes there and attaching them to their message
+   ("Attach to chat") - the message then carries the verbatim scene
+   JSON as a [video sections attached] block. That block is your
+   revision scope: change what it points at, rewrite the whole file,
+   iterate. Do not make them wait for a final dump.
 
 ## Delegation (your crew)
 

@@ -1,7 +1,7 @@
 ---
 name: video-director
 description: "Direct code-to-video documents: storyboard-first flow (diagram beats + mechanical gate), scene grammar with time ranges, kinetic text timing, motion keyframes (pan/zoom), sculpt 3D scenes with anim tracks and camera shots, voice-over pacing, and the Nolan crew pipeline (research + script + 3D assets in parallel). Use when planning or writing .video.json files."
-version: 0.3.0
+version: 0.4.0
 metadata:
   yui:
     category: film
@@ -137,6 +137,19 @@ The quaternion trap: a two-key `rot` track from 0 to 360 degrees is a
 NO-OP (a full turn is the identity rotation; the interpolation never
 leaves the start pose). End at 300, or break the turn into multiple
 keys (0 / 120 / 240 / 360) so every segment is a real rotation.
+
+## Receiving attached sections (review scope)
+
+The user can select scenes in the Video tab and attach them to their
+message as a `[video sections attached]` block: verbatim scene JSON
+plus a hint. That block IS the review scope - they care about those
+scenes. Read the attached JSON as the CURRENT state of those scenes,
+apply their notes, then rewrite the whole file with video_write (one
+full write per revision - same convention as design/diagram). The
+attached scenes carry `storyboardNodeId`; when the user asks whether
+the cut still matches the board, read the storyboard .diagram.json
+and compare beats before rewriting. Answer about the attached
+scenes, not the whole doc, unless they ask.
 
 ## Timing craft
 

@@ -3,10 +3,11 @@
 // diekstrak dari ChatView.tsx supaya file itu kembali < 800 baris
 // (rule boundary P2-QUA-1: daftar pengecualian ukuran harus menyusut).
 // Murni presentasional: state + upload tetap di ChatView.
-import { ChartPie, Cube, FrameCorners, Paperclip, WarningCircle, X } from "@phosphor-icons/react";
+import { ChartPie, Cube, FilmSlate, FrameCorners, Paperclip, WarningCircle, X } from "@phosphor-icons/react";
 import { designRefLabel, type DesignRefPayload } from "@/lib/designRef";
 import { sculptRefLabel, type SculptRefPayload } from "@/lib/sculpt/ref";
 import { diagramRefLabel, type DiagramRefPayload } from "@/lib/diagram/ref";
+import { videoRefLabel, type VideoRefPayload } from "@/lib/video/ref";
 
 export interface ComposerAttachChipsProps {
   /** D93: komponen desain dari canvas (klik kanan → Attach to chat). */
@@ -18,6 +19,9 @@ export interface ComposerAttachChipsProps {
   /** D229: node diagram terpilih dari viewer Diagram (tombol Attach to chat). */
   diagramRefs?: DiagramRefPayload[];
   onRemoveDiagramRef?: (idx: number) => void;
+  /** D237: scene video terpilih dari tab Video (tombol Attach to chat). */
+  videoRefs?: VideoRefPayload[];
+  onRemoveVideoRef?: (idx: number) => void;
   /** D201: VIEW (PNG user-captured: model/rig/UV) dari tab Sculpt. */
   /** Lampiran dokumen (upload → uploads/ sesi). D183: progress = persen
    *  upload (0-100) saat busy — chip menampilkan bar progres. */
@@ -32,6 +36,8 @@ export function ComposerAttachChips({
   onRemoveSculptRef,
   diagramRefs,
   onRemoveDiagramRef,
+  videoRefs,
+  onRemoveVideoRef,
   attachments,
   onRemoveAttachment,
 }: ComposerAttachChipsProps) {
@@ -106,6 +112,31 @@ export function ComposerAttachChips({
                 className="cursor-pointer text-dim transition-colors hover:text-primary"
                 aria-label={`Remove diagram nodes ${r.fileName}`}
                 onClick={() => onRemoveDiagramRef?.(i)}
+              >
+                <X size={12} weight="bold" aria-hidden />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      {/* D237: chip scene video (attach dari tab Video via tombol
+          "Attach to chat"; paritas D93/D180/D229) */}
+      {(videoRefs ?? []).length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          {videoRefs!.map((r, i) => (
+            <div
+              key={`${r.relPath}-${i}`}
+              className="flex items-center gap-2 rounded-md2 border border-accent/40 bg-accent/5 px-2.5 py-1.5 text-caption"
+            >
+              <FilmSlate size={12} className="shrink-0 text-accent" aria-hidden />
+              <span className="min-w-0 flex-1 truncate text-primary" title={videoRefLabel(r)}>
+                {videoRefLabel(r)}
+              </span>
+              <button
+                type="button"
+                className="cursor-pointer text-dim transition-colors hover:text-primary"
+                aria-label={`Remove video scenes ${r.fileName}`}
+                onClick={() => onRemoveVideoRef?.(i)}
               >
                 <X size={12} weight="bold" aria-hidden />
               </button>

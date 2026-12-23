@@ -1,11 +1,15 @@
 "use client";
 // D233: tab Video — preview player utk file .video.json (hasil
 // video_write persona Nolan). Read-only by design (persona = sumber
-// kebenaran; revisi via attach section = Batch C). Player: play/pause
-// rAF + scrub manual; render = renderVideoFrame (function-of-t
-// deterministik). Lint video tampil sebagai bar amber (pola Diagram).
+// kebenaran). Player: play/pause rAF + scrub manual; render =
+// renderVideoFrame (function-of-t deterministik). Lint video tampil
+// sebagai bar amber (pola Diagram).
+// D237: seleksi section (scene = range t + komponen) utk attach ke chat
+// (paritas D229): click chip scene = pilih satu, Shift+click = toggle,
+// tombol Attach to chat → chip composer (payload verbatim + dua arah
+// via storyboardNodeId).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pause, Play, Warning } from "@phosphor-icons/react";
+import { ChartPie, ChatCircleText, Pause, Play, Warning } from "@phosphor-icons/react";
 import type { FileNode } from "@yuika/contracts";
 import type { VideoDoc } from "@yuika/core/video";
 import { parseVideoDoc, videoDuration } from "@yuika/core/video";
@@ -15,6 +19,7 @@ import { Button, EmptyState, Select } from "./ui";
 import { useAssetNotify } from "@/lib/designAssets";
 import { formatTime, preloadVideoImages, renderVideoFrame } from "@/lib/video/preview";
 import { createSculptLayer, type SculptLayer, type SculptLayerState } from "@/lib/video/sculptLayer";
+import { makeVideoRefs, type VideoRefPayload } from "@/lib/video/ref";
 import { sceneAt } from "@yuika/core/video";
 
 interface Row {
@@ -36,12 +41,19 @@ export function VideoTab({
   projectId,
   initialPath,
   rev,
+  onAttachToChat,
+  onOpenStoryboard,
 }: {
   projectId: string;
   /** dari klik file .video.json di tab Files. */
   initialPath?: string | null;
   /** naik saat tree berubah (page.tsx poll) → refresh daftar file. */
   rev?: number;
+  /** D237: scene terpilih → chip composer chat (paritas D229). */
+  onAttachToChat?: (refs: VideoRefPayload[]) => void;
+  /** D237: doc.storyboard (persist dari gate video_write) → buka tab
+   *  Diagram di file board-nya (dua arah review via shared scene id). */
+  onOpenStoryboard?: (path: string) => void;
 }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [sel, setSel] = useState<string>("");
@@ -64,6 +76,9 @@ export function VideoTab({
   const layerRef = useRef<SculptLayer | null>(null);
   const [sculptState, setSculptState] = useState<SculptLayerState>({ state: "idle" });
   const [frame, setFrame] = useState({ w: 0, h: 0 });
+  // D237: scene terpilih utk attach (click / Shift+click; pola D229 —
+  // read-only viewer + seleksi sebagai context revisi).
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const duration = useMemo(() => (doc ? videoDuration(doc) : 0), [doc]);
   const issues = useMemo(() => (doc ? videoLint(doc) : []), [doc]);
@@ -184,6 +199,7 @@ export function VideoTab({
     renderVideoFrame(ctx, doc, t, {
       sculptMode: sculptActive !== null,
       loadingText: loading,
+      selectedSceneIds: selectedIds,
     });
     // layer 3D: tampil hanya saat scene sculpt aktif + sudah siap.
     const gl = glRef.current;
@@ -192,7 +208,7 @@ export function VideoTab({
       layerRef.current.resize(cssW, cssH, dpr);
       layerRef.current.render(activeScene!, t);
     }
-  }, [doc, t, assetTick, box.w, box.h, sculptActive, sculptState, activeScene]);
+  }, [doc, t, assetTick, box.w, box.h, sculptActive, sculptState, activeScene, selectedIds]);
 
   // D235: muat source .sculpt scene aktif (kernel browser — invariant
   // preview = export) → layer three.js passif. Reload saat rev naik
@@ -272,6 +288,22 @@ export function VideoTab({
     if (playing) playStartRef.current = { wall: performance.now(), t0: nt };
   };
 
+  // D237: seleksi scene (pola D229): click = pilih satu; Shift+click =
+  // toggle; dokumen berganti → seleksi direset (id lama tidak valid).
+  useEffect(() => {
+    setSelectedIds([]);
+  }, [sel]);
+  const clickScene = (id: string, shift: boolean): void => {
+    setSelectedIds((prev) => {
+      if (!shift) return [id];
+      return prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+    });
+  };
+  const attach = (): void => {
+    if (!doc || selectedIds.length === 0) return;
+    onAttachToChat?.(makeVideoRefs(sel, doc, selectedIds));
+  };
+
   if (rows && rows.length === 0) {
     return (
       <EmptyState
@@ -302,6 +334,11 @@ export function VideoTab({
           <span className="ml-auto text-caption text-dim">
             {doc.title} · {doc.scenes.length} scenes · {formatTime(duration)}
           </span>
+        )}
+        {doc?.storyboard && onOpenStoryboard && (
+          <Button size="sm" variant="ghost" onClick={() => onOpenStoryboard(doc.storyboard!)} aria-label="Open storyboard">
+            <ChartPie size={14} /> Storyboard
+          </Button>
         )}
       </div>
 
@@ -358,6 +395,38 @@ export function VideoTab({
               {formatTime(t)} / {formatTime(duration)}
             </span>
           </div>
+          <div className="flex flex-wrap items-center gap-1.5" aria-label="Scenes">
+            {doc.scenes.map((sc) => {
+              const on = selectedIds.includes(sc.id);
+              return (
+                <button
+                  key={sc.id}
+                  type="button"
+                  aria-pressed={on}
+                  aria-label={`Select scene ${sc.id}`}
+                  onClick={(e) => clickScene(sc.id, e.shiftKey)}
+                  className={`rounded-md2 border px-2 py-1 text-caption transition-colors ${
+                    on ? "border-accent/60 bg-accent/10 text-primary" : "border-line bg-inset text-dim hover:text-primary"
+                  }`}
+                >
+                  {sc.id} · {sc.visual.kind} · {formatTime(sc.t0)}-{formatTime(sc.t1)}
+                </button>
+              );
+            })}
+          </div>
+          {selectedIds.length > 0 && (
+            <div className="flex items-center gap-2">
+              <span className="text-caption text-dim">
+                {selectedIds.length} scene{selectedIds.length > 1 ? "s" : ""} selected
+              </span>
+              <Button size="sm" variant="primary" onClick={attach} aria-label="Attach to chat">
+                <ChatCircleText size={14} /> Attach to chat
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setSelectedIds([])}>
+                Clear
+              </Button>
+            </div>
+          )}
           {issues.length > 0 && (
             <div className="rounded-lg border border-warn-soft bg-warn-soft p-2 text-caption text-warn">
               <b className="flex items-center gap-1 font-semibold">

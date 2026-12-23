@@ -2678,3 +2678,60 @@ is now proven END-TO-END in e2e, not just unit mechanics.
   (pattern D233).
 
 Verification: e2e video 4/4 (D233, D234, D235, D236). F8 40%.
+
+### Batch D237 - Video Studio C: section attach + storyboard dua arah (2026-12-22)
+
+User request (F8 plan Batch C): select a video section (time range
++ components) and attach it to chat for revision, with the
+storyboard link working both ways (shared scene id).
+
+- Selection = SCENE (the document's atomic unit: a time range plus
+  its components - visual kind, caption, voice, storyboardNodeId).
+  VideoTab gets a scene strip: click = select one, Shift+click =
+  toggle. Selected scenes draw an accent outline around their
+  progress-bar segments (opts.selectedSceneIds in renderVideoFrame,
+  player-only display; the doc never changes - video stays
+  read-only by design, persona = source of truth).
+- lib/video/ref.ts (NEW, parity D229 diagram ref): makeVideoRefs
+  (cap 2 files x 8 scenes), scene summaries "id t0-t1s (kind
+  [beat])", verbatim scene JSON, chip label, marker [video
+  sections attached], build text (fenced json + two-way hint),
+  parse back for bubbles.
+- Wiring parity: TaskDrawer onVideoAttach -> page state + toast ->
+  ChatView embeds the block on ALL send paths (chat, workflow
+  brief, steer) -> ComposerAttachChips chip (FilmSlate) ->
+  ChatBubbles renders chip + collapsed "Scene data".
+- Revisi partial = SCOPE, not a sparse-write tool: the user
+  attaches only the scenes they want changed; the persona revises
+  that context and rewrites the full file - the same one-full-write
+  convention as design (D93) / sculpt (D180) / diagram (D229). No
+  new write semantics invented.
+- Dua arah (payload): attached scenes carry storyboardNodeId; the
+  hint tells the persona to read the storyboard .diagram.json and
+  compare board vs cut. Combined with D229 (diagram nodes carry
+  the same ids), both sides meet in ONE chat context.
+- Dua arah (UI): video_write now PERSISTS the storyboard arg into
+  the doc (optional field, min 1 - schema-level only; the
+  cross-file gate stays in the tool). VideoTab shows an "Open
+  storyboard" button when doc.storyboard exists -> jumps to the
+  Diagram tab at that file (existing onOpenDiagram plumbing).
+  Before this, the doc did not record which board it was cut
+  against - later readers could not find it.
+- Skill video-director 0.4.0: "Receiving attached sections" -
+  the block is the revision scope; storyboardNodeId questions
+  answered by reading the board. PERSONA Nolan step 5 updated.
+
+Tests: web lib/video/ref 5 (payload order/summary/verbatim, cap +
+unknown + empty, truncated label, build/parse roundtrip split
+multi-scene source, no marker -> null); core video-model +1
+(storyboard field), video-tools +2 (persisted when arg given;
+absent without). E2E video.spec +1 (D237): select 1 -> Shift+2 ->
+accent outline pixels at t=0 WITHOUT scrub (progress accent width
+is 0 at t=0, so any accent = selection outline) -> attach -> chip
++ toast -> REMOVE chip works (the D229 bug class) -> re-attach ->
+send -> user.message event persists [video sections attached] +
+beat-01 summary + fenced json -> bubble chip -> Open storyboard
+button opens the Diagram tab.
+
+Verification: core 957 + 16 skipped, web 72, tsc core/web, biome,
+e2e video 5/5. F8 50%.
