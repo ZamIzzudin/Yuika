@@ -9,6 +9,8 @@ export interface FileNode {
   relPath: string;
   dir: boolean;
   size: number;
+  /** D230: mtime epoch ms — re-write path sama terdeteksi (live reload). */
+  mtime?: number;
   children?: FileNode[];
   /** D126: children direktori ini TIDAK lengkap (cap per-dir atau global).
    *  UI menampilkan indikator "first N" di bawah barisnya. */
@@ -113,12 +115,17 @@ function walkBfs(root: string, counter: TreeCounter): FileNode[] {
         }
       } else {
         let size = 0;
+        // D230: mtime (epoch ms) ikut node — re-write path sama dengan
+        // ukuran identik tetap terdeteksi (live reload progressive).
+        let mtime: number | undefined;
         try {
-          size = fs.statSync(absChild).size;
+          const st = fs.statSync(absChild);
+          size = st.size;
+          mtime = Math.round(st.mtimeMs);
         } catch {
           /* file hilang di tengah scan → 0 */
         }
-        into.push({ name: e.name, relPath, dir: false, size });
+        into.push({ name: e.name, relPath, dir: false, size, mtime });
         counter.n++;
       }
     }

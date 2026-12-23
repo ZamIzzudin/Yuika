@@ -41,6 +41,9 @@ describe("prompt stack frozen per sesi (W2-C2)", () => {
     expect(CORE_SYSTEM_PROMPT).toMatch(/NEVER output emojis, anywhere/i);
     expect(CORE_SYSTEM_PROMPT).toContain("NEVER use the em dash (U+2014)");
     expect(CORE_SYSTEM_PROMPT).toMatch(/icon pack/i);
+    // D230: progressive delivery — semua persona bekerja bertahap terlihat
+    expect(CORE_SYSTEM_PROMPT).toMatch(/Progressive delivery/i);
+    expect(CORE_SYSTEM_PROMPT).toMatch(/Stage 2\/4/i);
     // prompt inti sendiri tidak boleh mengandung karakter em dash
     expect(CORE_SYSTEM_PROMPT.includes(String.fromCharCode(0x2014))).toBe(false);
     expect(stored).toContain("Kamu persona fixture, selalu menjawab singkat.");

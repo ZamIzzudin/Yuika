@@ -1,6 +1,7 @@
 "use client";
 
 import { apiUrl, authFetch, authTokenQuery } from "@/lib/api";
+import { artifactSizesChanged, collectArtifactSizes } from "@/lib/artifactWatch";
 import { backToDesktopWelcome, isDesktopShell } from "@/lib/desktop";
 /**
  * Yuika demo shell, orchestrator UI (DEMO-WEEK-1 §2):
@@ -443,21 +444,20 @@ export default function Home() {
       return;
     }
     let alive = true;
+    // D230: signature size per-kind — persona menulis ulang path sama
+    // mid-turn (kerja bertahap) → rev naik → tab Sculpt/Diagram reload
+    // isi + viewer me-render ulang (progres terlihat, bukan jebret akhir).
+    let prevDiag = new Map<string, number>();
+    let prevSculpt = new Map<string, number>();
     const scan = async () => {
       try {
         const r = await authFetch(apiUrl(`/api/projects/${activeProjectId}/files`));
         if (!r.ok || !alive) return;
         const j = (await r.json()) as { tree: FileNode[] };
-        let found = 0;
-        let foundSculpt = 0;
-        const walk = (nodes: FileNode[] | undefined): void => {
-          for (const n of nodes ?? []) {
-            if (n.dir) walk(n.children);
-            else if (n.relPath.toLowerCase().endsWith(".diagram.json")) found++;
-            else if (n.relPath.toLowerCase().endsWith(".sculpt")) foundSculpt++;
-          }
-        };
-        walk(j.tree);
+        const diag = collectArtifactSizes(j.tree, ".diagram.json");
+        const sculpt = collectArtifactSizes(j.tree, ".sculpt");
+        const found = diag.size;
+        const foundSculpt = sculpt.size;
         if (!alive) return;
         setHasDiagrams((prev) => {
           if (found > 0 && !prev) setDiagramRev((v) => v + 1); // file baru muncul
@@ -467,6 +467,15 @@ export default function Home() {
           if (foundSculpt > 0 && !prev) setSculptRev((v) => v + 1); // aset baru muncul
           return foundSculpt > 0;
         });
+        // D230: konten berubah di path yang sama (draft → tahap lanjut).
+        if (artifactSizesChanged(prevDiag, diag)) {
+          if (prevDiag.size > 0) setDiagramRev((v) => v + 1);
+          prevDiag = diag;
+        }
+        if (artifactSizesChanged(prevSculpt, sculpt)) {
+          if (prevSculpt.size > 0) setSculptRev((v) => v + 1);
+          prevSculpt = sculpt;
+        }
       } catch {
         /* poll berikutnya */
       }

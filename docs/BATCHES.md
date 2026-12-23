@@ -2356,3 +2356,54 @@ ChatView sites.
 
 Verification: web 63/63 (6 files), tsc web, biome clean, e2e D229
 green (44.8s).
+
+### Batch D230 - progressive delivery (staged output, watchable) (2026-12-22)
+
+User request: personas should not accumulate a whole deliverable and
+dump it at the end. Picasso should create the design file first then
+grow it; Angelo should build the basic blockout first, then polish,
+then analyze. The user wants to monitor output as it builds.
+
+Three layers landed:
+
+1. Universal rule in CORE_SYSTEM_PROMPT (prompt/builder.ts):
+   progressive delivery - split work into visible stages, create the
+   file early at its final path, save again after every meaningful
+   increment (same path, never versioned copies), one-line status
+   between stages ("Stage 2/4: ..."). A long silent stretch followed
+   by one final drop is a quality failure. Applies to every persona
+   (new sessions; the prompt is frozen per session by design).
+   Covered by prompt-stack.test assertions.
+2. Studio skills: sculpt-studio 1.7.0 replaces "save exactly once" with
+   a staged build pipeline (blockout / structure / components /
+   materials / QC, save + status line each stage; probes are for
+   between-stage checks, not a replacement for saving). diagram-maker
+   2.2.0 adds staged delivery: write the draft early, grow it in
+   visible stages, lint loop inside the last stage. The asset3d_eval
+   tool description now pushes staged saves instead of one final save.
+3. Live reload of rewritten files: the page scan now tracks a per-file
+   signature (mtime, fallback size) for .sculpt and .diagram.json, so
+   re-writing the SAME path mid-turn bumps the tab rev and SculptTab /
+   DiagramTab reload their content while the turn is still running.
+   FileNode (core + contracts) carries an optional mtime; same-size
+   rewrites are caught via mtime (found by the e2e: a moved node kept
+   the exact byte size). The sculpt viewer keeps the user's camera on
+   same-file reloads (keepCamera opt in setGlb) so the asset visibly
+   grows from the same angle; switching files still auto-frames.
+
+The design canvas already live-polls (12s revn), so Picasso stages were
+already watchable; the core rule now makes the behavior explicit for
+every persona.
+
+Tests: artifactWatch.test.ts 4 cases (suffix collection case-
+insensitive + nested, mtime preferred over size, same-size rewrite
+detected, appear/disappear). prompt-stack assertions. E2E diagram.spec
+D230: mock provider scripts write the same path twice in one turn
+(draft with overlap, then fixed layout) with a 12s monitoring window -
+asserts the lint bar appears mid-turn and disappears after the second
+write (tab really reloads). Fixed a pre-existing D228 tsc error in
+diagram-advanced.test.ts (node narrowing) found by the full core tsc
+run.
+
+Verification: core 887+16 skip (135 files), contracts 38, web 67, api
+88, tsc core/web/api, biome, e2e diagram.spec 5/5 (1.7m).

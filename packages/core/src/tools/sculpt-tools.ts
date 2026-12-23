@@ -94,7 +94,7 @@ function fmtDur(ms: number): string {
 registry.register({
     name: "asset3d_eval",
     description:
-      "Bangun aset 3D dari source DSL yui-sculpt v1 (clean-room Yuika, in-process). Menulis 3 file di workspace: source .sculpt (teks, bisa di-edit ulang), .glb (glTF 2.0 Y-up, PBR factors — siap dipakai kode three.js/game/web), .png (render studio deterministik, zero-GPU — thumbnail/kartu artefak). probe=true (D198): validasi+eval TANPA menulis file — iterasi cepat, workspace tetap bersih; simpan final sekali saja di SATU path per aset (menyimpan otomatis membersihkan _probes/ dan PNG sudut basi, D209). Grammar: part NAME = prim(...) + prim(...) - prim(...) dengan postfix .move(x,y,z) .rot(deg) .scale(s) .mirror(x=1) .on(part, face, gap=) .repeat(n, r=) ; primitif: box(w,h,d) cyl(r,h,r2,seg) sphere(r,seg) torus(R,r,seg) revolve(pts,deg,seg) extrude(pts,h) ; atribut part: mat color=#rrggbb metal=0..1 rough=0..1 emissive= alpha= name=, pivot x y z, parent otherPart. Konvensi: Y-up, satuan METER, primitif bottom-anchored (berdiri di lantai). Response menyertakan facts (volume, bbox, tris) + warning — perbaiki lalu tulis ulang bila ada warning. Satuan meter: objek stylized biasanya 0.2-3 m.",
+      "Bangun aset 3D dari source DSL yui-sculpt v1 (clean-room Yuika, in-process). Menulis 3 file di workspace: source .sculpt (teks, bisa di-edit ulang), .glb (glTF 2.0 Y-up, PBR factors — siap dipakai kode three.js/game/web), .png (render studio deterministik, zero-GPU — thumbnail/kartu artefak). probe=true (D198): validasi+eval TANPA menulis file — iterasi cepat, workspace tetap bersih; kerja BERTAHAP: simpan aset di SATU path stabil sejak blockout lalu tulis ulang path sama di tiap tahap (tab Sculpt me-render ulang otomatis, user memantau progresnya; menyimpan otomatis membersihkan _probes/ dan PNG sudut basi, D209). Grammar: part NAME = prim(...) + prim(...) - prim(...) dengan postfix .move(x,y,z) .rot(deg) .scale(s) .mirror(x=1) .on(part, face, gap=) .repeat(n, r=) ; primitif: box(w,h,d) cyl(r,h,r2,seg) sphere(r,seg) torus(R,r,seg) revolve(pts,deg,seg) extrude(pts,h) ; atribut part: mat color=#rrggbb metal=0..1 rough=0..1 emissive= alpha= name=, pivot x y z, parent otherPart. Konvensi: Y-up, satuan METER, primitif bottom-anchored (berdiri di lantai). Response menyertakan facts (volume, bbox, tris) + warning — perbaiki lalu tulis ulang bila ada warning. Satuan meter: objek stylized biasanya 0.2-3 m.",
     parameters: evalSchema,
     approvalPolicy: (args: z.infer<typeof evalSchema>) =>
       // D198: probe tak menulis apa pun — bebas-approval; path kosong
@@ -157,7 +157,7 @@ registry.register({
               )
             : undefined,
           note: probe
-            ? "probe: tidak ada file yang ditulis — panggil lagi tanpa probe (path tetap) untuk menyimpan aset final"
+            ? "probe: tidak ada file yang ditulis — panggil tanpa probe (path tetap) untuk menyimpan; simpan di tiap tahap (bukan hanya final) agar user melihat progres di tab Sculpt"
             : q.gate === "fail"
               ? `aset tersimpan (tab Files: .glb/.png/.sculpt) TAPI quality gate FAIL (${q.critical} critical): perbaiki dulu sebelum dipakai`
               : res.eval.warnings.length

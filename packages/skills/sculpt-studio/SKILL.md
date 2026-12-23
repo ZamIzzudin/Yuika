@@ -1,7 +1,7 @@
 ---
 name: sculpt-studio
 description: "Build 3D assets with the in-process Sculpt Studio kernel: write .sculpt DSL, evaluate to .glb + .png render + geometry facts. Stylized static assets for web, game and video projects (robots, mascots, props, product mockups). Y-up meters, bottom-anchored primitives, deterministic zero-GPU rendering."
-version: 1.6.0
+version: 1.7.0
 author: Yuika Team
 license: MIT
 metadata:
@@ -44,9 +44,11 @@ engine cleans up automatically:
   purges `_probes/` and deletes stale multi-angle PNGs rendered from
   the old geometry. You do not need to clean probes yourself.
 
-Save exactly once per asset at ONE stable path (e.g.
-`assets/robot.sculpt`) when the result is good: re-evaluating the
-same path overwrites the three files in place. Never create versioned
+Save IN STAGES at ONE stable path (e.g.
+`assets/robot.sculpt`) - this is the progressive delivery rule. Every
+save rewrites the three files in place and the Sculpt tab re-renders
+automatically, so the user watches the asset grow stage by stage
+instead of waiting for one silent final drop. Never create versioned
 copies (`robot-v2.sculpt`, `probe-*.png`). If stale files from
 earlier work exist, remove them with `delete_file` (old text content
 is snapshotted to revisions, so it stays recoverable from the Files
@@ -304,6 +306,31 @@ leak to solid children.
 - [ ] material families contrast (fabric rough >= 0.85, metal >= 0.85)
 - [ ] alpha only on transparent parts; facts carry zero warnings
 
+## Staged build (progressive delivery, D230)
+
+Work like a sculptor, not a batch renderer. The default pipeline for
+any asset above Tier 1:
+
+1. **Blockout** - base masses and proportions only (a few primitives).
+   Save immediately. Send a one-line status naming the stage.
+2. **Structure** - contact stacking, pivots, parents, silhouette
+   refinement. Save again at the same path.
+3. **Components** - arms, panels, features, greebles. Save again after
+each meaningful cluster (do not go silent for ten parts).
+4. **Materials** - one `mat` pass over all parts. Save again.
+5. **QC + final** - read the facts and warnings, fix once, re-save,
+   then (only now) render multi-angle PNGs without `probe` if the
+   angles are part of the deliverable.
+
+Between every save send a short status line, e.g.
+`Stage 2/4: structure, contact checked`. Probes
+(`asset3d_eval` `probe: true`, `asset3d_render` `probe: true`)
+are for quick grammar and angle checks BETWEEN stages, not a
+replacement for saving: a probe writes nothing, so a user watching
+the Sculpt tab sees no progress while you only probe. Budget guard:
+still at most one repair loop per asset; staged saving does not
+mean unlimited iterations.
+
 ## Where users see the result (D174)
 
 Assets land in the project Files tree. The web UI shows a Sculpt tab
@@ -311,7 +338,8 @@ Assets land in the project Files tree. The web UI shows a Sculpt tab
 re-evaluates the SAME kernel in the browser (live preview = export),
 plus a facts panel and the read-only source. Clicking a .sculpt or
 .glb file in Files opens that tab. Iterate through chat - the tab is
-a viewer, not an editor.
+a viewer, not an editor. Re-saving the same path mid-turn reloads
+the viewer (D230), so the user can watch every stage land.
 ## Pose & variants (D200)
 
 The `pose` statement sets a static joint angle in degrees:

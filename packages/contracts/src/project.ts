@@ -221,6 +221,8 @@ export interface FileNode {
   relPath: string;
   dir: boolean;
   size: number;
+  /** D230: mtime epoch ms (deteksi re-write file sama utk live reload). */
+  mtime?: number;
   children?: FileNode[];
   truncated?: boolean;
 }
@@ -230,6 +232,7 @@ export const FileNode: z.ZodType<FileNode> = z.lazy(() =>
     relPath: z.string(),
     dir: z.boolean(),
     size: z.number().int(),
+    mtime: z.number().int().optional(),
     children: z.array(FileNode).optional(),
     truncated: z.boolean().optional(),
   }),

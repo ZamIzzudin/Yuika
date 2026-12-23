@@ -451,3 +451,79 @@ test("D229: seleksi node (click/Shift+click/marquee) + attach ke chat", async ({
   await page.getByRole("button", { name: /Remove diagram nodes/ }).click();
   await expect(chip.first()).toHaveCount(0);
 });
+// E2E D230: progressive delivery — persona menulis diagram di path sama
+// DUA KALI dalam satu turn (draft overlap → perbaikan); tab Diagram harus
+// me-render ulang mid-turn (bukan jebret final di akhir). Jendela 12s
+// (delayMs script ke-2) = waktu user memantau draft bertahap.
+test("D230: re-write path sama mid-turn → tab Diagram reload bertahap", async ({ page, request }) => {
+  test.setTimeout(150_000);
+  const MOCK = "http://127.0.0.1:3299";
+  const v1 = {
+    format: "yui-diagram",
+    version: 1,
+    title: "Staged demo",
+    size: { w: 800, h: 480 },
+    nodes: [
+      { id: "a", type: "shape", x: 100, y: 100, w: 150, h: 80, shapeKind: "rect", label: "draft a" },
+      { id: "b", type: "shape", x: 130, y: 120, w: 150, h: 80, shapeKind: "rect", label: "draft b" },
+    ],
+    edges: [],
+  };
+  const v2 = {
+    ...v1,
+    nodes: [
+      v1.nodes[0]!,
+      { ...v1.nodes[1]!, x: 420, y: 100 },
+    ],
+  };
+  const r = await request.post(`${MOCK}/__script`, {
+    data: [
+      {
+        text: "Stage 1/2: draft skeleton (two nodes).",
+        toolCalls: [
+          { id: "call_d230a", name: "diagram_write", args: { path: "reports/staged.diagram.json", doc: v1 } },
+        ],
+      },
+      // jendela pemantauan: 12s sebelum tahap 2 dikirim.
+      {
+        delayMs: 12_000,
+        text: "Stage 2/2: layout fixed.",
+        toolCalls: [
+          { id: "call_d230b", name: "diagram_write", args: { path: "reports/staged.diagram.json", doc: v2 } },
+        ],
+      },
+      { text: "Staged diagram complete: two visible saves." },
+    ],
+  });
+  expect(r.ok()).toBeTruthy();
+
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).click();
+  const nm = `DiagramStaged ${Date.now()}`;
+  await page.getByPlaceholder("Project Name").fill(nm);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "Picasso Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByPlaceholder(/Describe a task/)).toBeVisible({ timeout: 30_000 });
+
+  // MID-TURN: kirim lalu buka tab Diagram saat draft pertama muncul.
+  const ta = page.getByPlaceholder(/Describe a task/);
+  await ta.click();
+  await ta.fill("buat diagram bertahap");
+  await ta.press("Enter");
+  await expect(page.getByText("Stage 1/2: draft skeleton (two nodes).")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("tab", { name: "Diagram" })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("tab", { name: "Diagram" }).click();
+
+  // draft v1 terlihat: bar lint overlap (bukti tahap 1 LIVE, bukan final).
+  const lint = page.locator("div.bg-warn-soft");
+  await expect(lint).toContainText(/Nodes overlap: a, b/, { timeout: 15_000 });
+
+  // tahap 2 (setelah jendela 12s) → file di-rewrite → tab reload →
+  // bar lint hilang + turn selesai. (Chat kolom tetap ter-mount tapi
+  // tersembunyi saat tab Diagram aktif → assert attached, bukan visible.)
+  const finalMsg = page.getByText("Staged diagram complete: two visible saves.");
+  await expect(finalMsg).toBeAttached({ timeout: 40_000 });
+  await expect(lint).toHaveCount(0, { timeout: 25_000 });
+});

@@ -327,7 +327,7 @@ describe("D228 prepareDiagramDoc/lint kind baru", () => {
     expect(doc.ok).toBe(true);
     if (doc.ok) {
       const prepared = prepareDiagramDoc(doc.doc);
-      expect(prepared.nodes[0]!.w).toBe(520);
+      expect((prepared.nodes[0] as { w?: number }).w).toBe(520);
       expect(() => diagramLint(prepared)).not.toThrow();
     }
     const nd = parseDiagramDoc(
@@ -341,7 +341,7 @@ describe("D228 prepareDiagramDoc/lint kind baru", () => {
     expect(nd.ok).toBe(true);
     if (nd.ok) {
       const prepared = prepareDiagramDoc(nd.doc);
-      expect(prepared.nodes[0]!.w).toBe(460);
+      expect((prepared.nodes[0] as { w?: number }).w).toBe(460);
       expect(() => diagramLint(prepared)).not.toThrow();
     }
   });

@@ -210,6 +210,9 @@ export function SculptTab({
     setCanvasElState(cv);
   };
   const viewerPRef = useRef<Promise<SculptViewer> | null>(null);
+  // D230: true saat load ini = re-load file yang sama (bukan ganti file).
+  const sameFileRef = useRef(true);
+  const prevSelRef = useRef("");
 
   const current = rows?.find((r) => r.relPath === sel) ?? null;
   const baseName = current ? current.name.replace(/\.sculpt$/i, "") : "sculpt";
@@ -367,6 +370,8 @@ export function SculptTab({
       setWarnings([]);
       return;
     }
+    sameFileRef.current = prevSelRef.current === sel;
+    prevSelRef.current = sel;
     let alive = true;
     void (async () => {
       setBusy(true);
@@ -400,7 +405,11 @@ export function SculptTab({
           if (viewerPRef.current) {
             const v = await viewerPRef.current;
             if (!alive) return;
-            await v.setGlb(prev.glb, prev.facts, prev.lights);
+            // D230: reload file yang sama (persona re-save bertahap) →
+            // pertahankan kamera user; ganti file → frame baru.
+            await v.setGlb(prev.glb, prev.facts, prev.lights, {
+              keepCamera: sameFileRef.current,
+            });
           }
         } else {
           setIssues(prev.issues);

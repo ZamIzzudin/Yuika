@@ -1,7 +1,7 @@
 ---
 name: diagram-maker
 description: "Create visual diagrams and visual reports as .diagram.json files the user views in the Diagram tab (read-only canvas, PNG export): flows, concept maps, stats charts, tables, screenshots, metrics, timelines, strategy maps - for pitching and handoffs. Works for every persona via the diagram_write tool."
-version: 2.1.0
+version: 2.2.0
 author: Yuika Team
 license: MIT
 metadata:
@@ -146,6 +146,18 @@ shows the same warnings to the user. When the result contains lint:
 
 A diagram is done when the lint list is empty or only "info" suggestions
 you deliberately accept.
+
+## Staged delivery (D230)
+
+Do not hold the whole diagram until the end. Write the draft EARLY: as
+soon as the skeleton exists (title, the main 3-5 nodes, rough edges),
+save it to its final path and tell the user "draft visible in the Diagram
+tab". Then grow it in visible stages (layout pass, then charts and
+detail, then legend and annotations), re-writing the same path after each
+stage with a one-line status ("Stage 2/3: charts added"). The Diagram tab
+reloads the file on every save, so the user watches the diagram build
+instead of staring at a silent turn that ends in one big dump. Keep the
+lint loop running inside the last stage.
 
 ## Limits
 

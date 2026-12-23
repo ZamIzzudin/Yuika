@@ -27,8 +27,8 @@
 | F3 Design-to-code (embedded canvas) | 100% | SELESAI (D86): draw loop live + generate acceptance + golden path |
 | F4 Persona training & QA | 100% | CLOSED 2026-11-14: blind test dihapus (konsep), Forge v2 + share jadi penutup |
 | F5 Publish prep (GERBANG) | 60% | 9/15 gerbang; sisa: PUB-2 lisensi, smoke rutin, sandbox run staging, 10 user, mobile push, analytics, feedback, sec-review |
-| F6 Diagram Maker (visual workspace) | 85% | v2 core selesai (D174); 19 chartKind (D228: radar/histogram/box-plot/treemap/cohort/sankey/network, layout deterministik di core); seleksi node + attach ke chat utk revisi (D229: click/Shift+click/marquee → chip composer, blok JSON node ditanam ke pesan); sisa: geo map (defer data), export SVG/PDF + CSV, interaksi drill-down/expand/legend filter, rekomendasi chart otomatis |
-| F7 Sculpt Studio (3D assets) | 100% | v1 + pipeline reference-to-3D (D184-D196) + kernel v2-v4 (D206-D212: dmath, shadow, SSAO, GGX, camera strategy, slope bias, plane-reference AO, alpha skip) + craft rules Angelo (D213) + BAKING fase 6 (D214/D215: bake stylized deterministik + GLB unlit + tool asset3d_bake) + operator parametrik (D216: roundedBox/lathe/tube/sheet) + preset material (D217) + blend organik smin-style (D218) + keyframe tracks glTF (D219) + soft triplanar UV uv box (D221) + tekstur prosedural tex (D222: 7 pattern, 3 jalur konsisten kernel/bake/GLB) + easing keyframe in/out/inout densify-LINEAR (D223) + photo comparison vision `asset3d_compare_photo` (D227); CLOSED 2026-12-22 (sisa AOV-lite = fase Nolan, defer terdefinisi) |
+| F6 Diagram Maker (visual workspace) | 85% | v2 core selesai (D174); 19 chartKind (D228: radar/histogram/box-plot/treemap/cohort/sankey/network, layout deterministik di core); seleksi node + attach ke chat utk revisi (D229: click/Shift+click/marquee → chip composer, blok JSON node ditanam ke pesan); live reload mid-turn via mtime signature (D230: re-write path sama → tab reload, progres terlihat); sisa: geo map (defer data), export SVG/PDF + CSV, interaksi drill-down/expand/legend filter, rekomendasi chart otomatis |
+| F7 Sculpt Studio (3D assets) | 100% | v1 + pipeline reference-to-3D (D184-D196) + kernel v2-v4 (D206-D212: dmath, shadow, SSAO, GGX, camera strategy, slope bias, plane-reference AO, alpha skip) + craft rules Angelo (D213) + BAKING fase 6 (D214/D215: bake stylized deterministik + GLB unlit + tool asset3d_bake) + operator parametrik (D216: roundedBox/lathe/tube/sheet) + preset material (D217) + blend organik smin-style (D218) + keyframe tracks glTF (D219) + soft triplanar UV uv box (D221) + tekstur prosedural tex (D222: 7 pattern, 3 jalur konsisten kernel/bake/GLB) + easing keyframe in/out/inout densify-LINEAR (D223) + progressive delivery staged build (D230: blockout → structure → components → materials → QC, save tiap tahap; viewer keep-camera saat reload file sama) + photo comparison vision `asset3d_compare_photo` (D227); CLOSED 2026-12-22 (sisa AOV-lite = fase Nolan, defer terdefinisi) |
 
 ```
 F1 [##########] 100%  F2 [##########] 100%  F3 [##########] 100%
@@ -461,6 +461,13 @@ Sisa (roadmap, prioritas rendah sampai ada permintaan):
       composer → blok JSON node verbatim ditanam ke pesan user
       (paritas D93 design / D180 sculpt: transparan, ter-persist,
       bubble merender chip + JSON collapsed).
+- [x] **D230**: progressive delivery — aturan prompt inti universal
+      (semua persona bekerja bertahap: file dibuat dini, save tiap
+      inkremen, status satu baris antar tahap) + skill diagram-maker
+      staged draft + live reload konten: page scan pakai mtime per
+      file (bukan hanya munculnya file) → rev naik saat path sama
+      di-rewrite mid-turn → tab reload. FileNode kini membawa
+      `mtime` (contract + core).
 - [ ] Export SVG/PDF (PNG 2x saat ini) + CSV data chart.
 - [ ] Interaksi output lanjutan: drill-down, expand/collapse branch,
       legend filtering (hover tooltip D176 + seleksi+attach D229 sudah ada;
@@ -470,6 +477,14 @@ Sisa (roadmap, prioritas rendah sampai ada permintaan):
 
 
 ## F7 · Sculpt Studio (3D assets) — 100% (CLOSED)
+
+- [x] **D230**: progressive delivery — sculpt-studio 1.7.0: save IN
+      STAGES di satu path stabil (bukan "simpan sekali di akhir");
+      pipeline blockout → structure → components → materials → QC
+      dengan status satu baris tiap tahap; tool asset3d_eval ikut
+      mendorong staged saves; viewer me-render ulang tiap re-save
+      dengan kamera user dipertahankan (keepCamera) sehingga aset
+      terlihat tumbuh dari sudut yang sama.
 
 Aset 3D stylized statis untuk project web/game/video, ditulis
 persona lewat DSL dan dihasilkan in-process (deterministik,

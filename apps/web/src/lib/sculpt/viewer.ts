@@ -11,7 +11,12 @@ export interface SculptViewer {
   /** Ganti aset: GLB bytes (dari kernel browser) → scene + auto-frame.
    *  D182: lights ter-resolusi kernel (slot yang dioverride source) —
    *  null = tampilan studio default viewer. */
-  setGlb(glb: Uint8Array, facts: SceneFacts, lights?: ResolvedLights | null): Promise<void>;
+  setGlb(
+    glb: Uint8Array,
+    facts: SceneFacts,
+    lights?: ResolvedLights | null,
+    opts?: { keepCamera?: boolean },
+  ): Promise<void>;
   /** Kembalikan kamera ke framing default (tombol Recenter). */
   resetView(): void;
   /** Part terpilih saat ini (D180: multi-select viewer). */
@@ -628,7 +633,7 @@ export async function createSculptViewer(
   }
 
   return {
-    async setGlb(glb, facts, lights) {
+    async setGlb(glb, facts, lights, opts) {
       const buf = glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer;
       const gltf = await new Promise<
         import("three").Group & { animations: import("three").AnimationClip[] }
@@ -668,7 +673,10 @@ export async function createSculptViewer(
       rebuildPartMap();
       applyHighlight();
       emitSel();
-      frame(facts);
+      // D230: reload progressif (file sama di-rewrite persona mid-turn)
+      // → kamera user dipertahankan supaya aset terlihat TUMBUH dari
+      // sudut yang sama; ganti file (sel lain) tetap auto-frame.
+      if (opts?.keepCamera !== true) frame(facts);
       // D201: mode rig aktif → ghost + helper dibangun ulang.
       if (ctx.mode === "rig") {
         ghost(true);
