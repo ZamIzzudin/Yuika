@@ -1,7 +1,7 @@
 ---
 name: diagram-maker
 description: "Create visual diagrams and visual reports as .diagram.json files the user views in the Diagram tab (read-only canvas, PNG export): flows, concept maps, stats charts, tables, screenshots, metrics, timelines, strategy maps - for pitching and handoffs. Works for every persona via the diagram_write tool."
-version: 2.0.0
+version: 2.1.0
 author: Yuika Team
 license: MIT
 metadata:
@@ -43,6 +43,13 @@ default everything to bar charts or text cards.
 | Matrix / correlation | `heatmap` | table |
 | Stage-to-stage conversion | `funnel` | bar |
 | Target vs actual | `bullet`, `metric` + status | bar |
+| Multivariate profile (3-8 axes) | `radar` (<=8 axes, 1-3 series) | bar |
+| Distribution of raw samples | `histogram` (raw `values`, auto bins) | bar of counts |
+| Spread/outliers per group | `box-plot` (`boxes`: raw values per label) | bar |
+| Part-to-whole hierarchy (flat) | `treemap` (`items`: label+value) | nested pies |
+| Retention by cohort period | `cohort` (`cohort`: periods+rows, null = absent) | line soup |
+| Flow of quantities between stages | `sankey` (`sankey`: nodes+links by index) | arrows with numbers |
+| Relations/network structure | `network` (`graph`: nodes+edges; deterministic layout) | table of pairs |
 | Process / decision flow | `shape` nodes + edges + `layout: flow-lr` | text cards |
 | Hierarchy / org / goals | `shape` nodes + `layout: tree-td` | nested boxes |
 | Plan over time | `timeline` (gantt: start/end/progress) | table |
@@ -80,6 +87,14 @@ Every node may carry `title`, `subtitle` (small context line: unit, period),
 - `scatter`: `points: [{ x, y, label? }]` (not series).
 - `heatmap`: `matrix: { cols, rows, values }`.
 - `bullet`: `bullet: { value, target, max?, bands? }`.
+- `radar`: `categories` (3-8 axes) + `series` (values per axis).
+- `histogram`: `values` (raw numbers) + optional `bins` (default sqrt(n), 3-12).
+- `box-plot`: `boxes: [{ label?, values }]` (raw data; quartiles/outliers computed).
+- `treemap`: `items: [{ label, value, color? }]` (flat one level; nested is not supported yet).
+- `cohort`: `cohort: { periods: ["w1",...], rows: [{ label, values }] }`, values 0-100 or null for absent periods.
+- `sankey`: `sankey: { nodes: [{label}], links: [{ from, to, value }] }` (indices, no self-loops).
+- `network`: `graph: { nodes: [{label, size?}], edges: [{ a, b, weight? }] }` (layout is deterministic: same input, same picture).
+- No geo map kind yet - use `shape` nodes or a `network`/`sankey` structure instead of maps.
 
 ## Edges and relationships
 
@@ -135,7 +150,7 @@ you deliberately accept.
 ## Limits
 
 80 nodes, 120 edges, 20 annotations, 12 legend items, 30 timeline rows,
-24 values per series, 60 scatter points, 12x12 heatmap, table 8 cols x 20
+24 values per series, 60 scatter points, 12x12 heatmap, 400 histogram samples, 12 box-plot groups, 36 treemap items, 12x14 cohort, 16 sankey nodes / 60 links, 48 network nodes / 96 edges, table 8 cols x 20
 rows. Labels wrap inside node boxes, but keep them short on purpose (one
 glanceable phrase; sentences go in `text` nodes).
 

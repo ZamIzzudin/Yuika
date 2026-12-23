@@ -3,3 +3,4 @@
 export * from "./model.js";
 export * from "./layout.js";
 export * from "./lint.js";
+export * from "./advanced.js";

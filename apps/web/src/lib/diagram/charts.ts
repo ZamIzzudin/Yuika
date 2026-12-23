@@ -1,5 +1,5 @@
 "use client";
-// D174: renderer chart — 12 chartKind (bar, line, pie, donut, area,
+// D174/D228: renderer chart — 19 chartKind (bar, line, pie, donut, area,
 // stacked-bar, waterfall, lollipop, scatter, heatmap, funnel, bullet).
 // Semua di area kartu (cardChrome). Pilihan semantik mengikuti spec 2.1
 // (bentuk visual mengikuti makna informasi): perbandingan → bar/lollipop/
@@ -9,6 +9,9 @@
 import type { DiagramNode } from "@yuika/core/diagram";
 import { C, CHART_COLORS, SANS, fmtValue, wrapLines } from "./shared";
 import { cardChrome } from "./nodes";
+// D228: kind baru dipisah file (boundary P2-QUA-1 <800 baris).
+import { drawStatsChart } from "./charts-stats";
+import { drawFlowChart } from "./charts-flow";
 
 type ChartNode = Extract<DiagramNode, { type: "chart" }>;
 
@@ -46,6 +49,17 @@ export function drawChart(ctx: CanvasRenderingContext2D, n: ChartNode): void {
       break;
     case "stacked-bar":
       drawStackedBar(ctx, n, tx, ty, tw, h, unit);
+      break;
+    case "radar":
+    case "histogram":
+    case "box-plot":
+    case "treemap":
+    case "cohort":
+      drawStatsChart(ctx, n, tx, ty, tw, h, unit);
+      break;
+    case "sankey":
+    case "network":
+      drawFlowChart(ctx, n, tx, ty, tw, h, unit);
       break;
     default: // bar
       drawBar(ctx, n, tx, ty, tw, h, unit, Math.max(0.001, ...seriesVals(n)));

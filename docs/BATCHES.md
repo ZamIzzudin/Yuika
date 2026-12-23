@@ -2283,3 +2283,37 @@ provider failure, registry dispatch with real kernel render bytes and
 base64 roundtrip, vision slot absent, traversal/non-image/missing-file
 guards).
 
+### Batch D228 - chart kinds wave: 7 kind baru (2026-12-22)
+
+Point 1 dari roadmap F6 dieksekusi: katalog chart 12 -> 19 kind.
+radar (axes = categories 3-8, 1-3 series polygon), histogram (raw
+values + bins default sqrt(n) clamp 3-12), box-plot (boxes per
+kategori, kuartil interpolasi linear, whisker fence 1.5*IQR, outlier
+titik), treemap (squarified Bruls, item flat 1-level, color opsional),
+cohort (periods + rows, nilai 0-100, null = periode absent), sankey
+(nodes + links by indeks; kolom = layer jalur-terpanjang, tinggi band
+proporsional magnitudo dengan skala global, offset link berurutan
+tanpa tumpang tindih, siklus ditoleransi), network (nodes + edges;
+force-directed deterministik: PRNG mulberry32 ber-seed hash konten
+graph, 240 iterasi pendingin, clamp margin).
+
+Keputusan arsitektur: statistik (histogramBins, boxStats) dan layout
+(squarifyTreemap, sankeyLayout, networkLayout, hashSeed) ditaruh di
+packages/core/src/diagram/advanced.ts — murni, isomorphic,
+unit-testable; renderer web memanggil layout itu (bukan menghitung
+sendiri) sehingga invariant preview = export tetap satu jalur
+kebenaran. Renderer dipecah charts-stats.ts + charts-flow.ts supaya
+charts.ts tetap < 800 baris (boundary P2-QUA-1). Model zod +
+superRefine per kind (data wajib, indeks terjangkau, tanpa self-loop,
+cohort values sejajar periods, radar maks 8 axes). Default size per
+kind di layout.ts (sankey 520x340, network 460x320, dst). Lint
+readability: histogram tipis (info), treemap/network/sankey padat
+(warn). Skill diagram-maker 2.1.0: tabel semantik + fields + batas +
+catatan geo belum tersedia.
+
+Tests: diagram-advanced.test.ts 30 kasus (model happy path 7 kind +
+error kontrak, histogram bins/box kuartil/outlier, squarify area +
+bounds + non-overlap + deterministik, sankey kolom/tinggi/offset/
+siklus, network determinisme + bounds + node tunggal, hashSeed,
+prepareDiagramDoc + lint kind baru + default size). Full suite: core
+887 passed + 16 skipped, web 58, tsc + biome bersih.

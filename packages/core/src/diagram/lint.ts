@@ -232,6 +232,39 @@ export function diagramLint(doc: DiagramDoc): DiagramIssue[] {
     });
   }
 
+  // D228: readability kind baru.
+  for (const n of doc.nodes) {
+    if (n.type !== "chart") continue;
+    if (n.chartKind === "histogram" && (n.values?.length ?? 0) < 8) {
+      issues.push({
+        code: "histogram-thin",
+        severity: "info",
+        message: `${n.id}: histogram with ${n.values?.length ?? 0} samples — bar/lollipop reads better for few data points`,
+      });
+    }
+    if (n.chartKind === "treemap" && (n.items?.length ?? 0) > 24) {
+      issues.push({
+        code: "treemap-dense",
+        severity: "warn",
+        message: `${n.id}: treemap with ${n.items?.length ?? 0} items — labels stop fitting; group small items or switch to bar`,
+      });
+    }
+    if (n.chartKind === "network" && (n.graph?.nodes.length ?? 0) > 30) {
+      issues.push({
+        code: "network-dense",
+        severity: "warn",
+        message: `${n.id}: network with ${n.graph?.nodes.length ?? 0} nodes — hard to read; cluster or split into two charts`,
+      });
+    }
+    if (n.chartKind === "sankey" && (n.sankey?.links.length ?? 0) > 40) {
+      issues.push({
+        code: "sankey-dense",
+        severity: "warn",
+        message: `${n.id}: sankey with ${n.sankey?.links.length ?? 0} links — ribbons overlap; aggregate minor flows`,
+      });
+    }
+  }
+
   // ── text-overflow: estimasi baris melebihi tinggi kotak ───────────────
   for (const n of doc.nodes) {
     if (!isPositionedNode(n)) continue;

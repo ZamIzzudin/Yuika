@@ -108,6 +108,53 @@ const bulletSpec = z.object({
   bands: z.array(z.number()).max(3).optional(),
 });
 
+/** D228: box-plot — kategori + data mentah (kuartil/fence dihitung). */
+const boxPlotSpec = z.object({
+  label: z.string().max(40).optional(),
+  values: z.array(z.number()).min(4).max(400),
+});
+
+/** D228: treemap item (label + bobot positif). */
+const treemapItem = z.object({
+  label: z.string().max(60),
+  value: z.number().positive(),
+  color: hexColor.optional(),
+});
+
+/** D228: cohort retention — rows.values sejajar periods (null = absent). */
+const cohortSpec = z.object({
+  periods: z.array(z.string().max(24)).min(2).max(14),
+  rows: z
+    .array(
+      z.object({
+        label: z.string().max(60),
+        values: z.array(z.union([z.number().min(0).max(100), z.null()])).min(2).max(14),
+      }),
+    )
+    .min(1)
+    .max(12),
+});
+
+/** D228: sankey — link merujuk indeks nodes (0-based). */
+const sankeySpec = z.object({
+  nodes: z.array(z.object({ label: z.string().max(40) })).min(2).max(16),
+  links: z
+    .array(
+      z.object({ from: z.number().int().min(0), to: z.number().int().min(0), value: z.number().positive() }))
+    .min(1)
+    .max(60),
+});
+
+/** D228: network graph — node + edge by indeks (a != b). */
+const graphSpec = z.object({
+  nodes: z.array(z.object({ label: z.string().max(40), size: z.number().positive().optional() })).min(2).max(48),
+  edges: z
+    .array(
+      z.object({ a: z.number().int().min(0), b: z.number().int().min(0), weight: z.number().positive().optional() }))
+    .min(1)
+    .max(96),
+});
+
 const chartNode = z
   .object({
     ...nodeCommon,
@@ -130,6 +177,13 @@ const chartNode = z
       "heatmap",
       "funnel",
       "bullet",
+      "radar",
+      "histogram",
+      "box-plot",
+      "treemap",
+      "cohort",
+      "sankey",
+      "network",
     ]),
     categories: z.array(z.string().max(200)).max(24).optional(),
     series: z
@@ -155,6 +209,20 @@ const chartNode = z
     points: z.array(scatterPoint).min(1).max(60).optional(),
     matrix: heatMatrix.optional(),
     bullet: bulletSpec.optional(),
+    /** D228: data mentah histogram (bukan series). */
+    values: z.array(z.number()).min(4).max(400).optional(),
+    /** D228: jumlah bin histogram (default sqrt(n) clamp 3..12). */
+    bins: z.number().int().min(2).max(24).optional(),
+    /** D228: box-plot per kategori (data mentah; kuartil dihitung). */
+    boxes: z.array(boxPlotSpec).min(1).max(12).optional(),
+    /** D228: treemap datar 1 level (nested = future). */
+    items: z.array(treemapItem).min(3).max(36).optional(),
+    /** D228: cohort retention (persentase 0..100, null = tidak ada data). */
+    cohort: cohortSpec.optional(),
+    /** D228: alur sankey (node + link by index). */
+    sankey: sankeySpec.optional(),
+    /** D228: graph network (layout force-directed deterministik). */
+    graph: graphSpec.optional(),
   })
   .superRefine((n, add) => {
     const k = n.chartKind;
@@ -185,6 +253,60 @@ const chartNode = z
     }
     if (n.bullet?.max !== undefined && n.bullet.max < n.bullet.value) {
       add.addIssue({ code: "custom", path: ["bullet", "max"], message: "bullet.max must be >= bullet.value" });
+    }
+    const k2 = n.chartKind;
+    if (k2 === "radar") {
+      if (!n.series || !n.categories || n.categories.length < 3) {
+        add.addIssue({ code: "custom", path: ["categories"], message: "chartKind radar requires categories (>=3 axes) and series" });
+      } else if (n.categories.length > 8) {
+        add.addIssue({ code: "custom", path: ["categories"], message: "radar supports at most 8 axes" });
+      }
+    }
+    if (k2 === "histogram" && !n.values) {
+      add.addIssue({ code: "custom", path: ["values"], message: "chartKind histogram requires values (raw numbers)" });
+    }
+    if (k2 === "box-plot" && !n.boxes) {
+      add.addIssue({ code: "custom", path: ["boxes"], message: "chartKind box-plot requires boxes [{label?, values}]" });
+    }
+    if (k2 === "treemap" && !n.items) {
+      add.addIssue({ code: "custom", path: ["items"], message: "chartKind treemap requires items [{label, value}]" });
+    }
+    if (k2 === "cohort") {
+      if (!n.cohort) {
+        add.addIssue({ code: "custom", path: ["cohort"], message: "chartKind cohort requires cohort {periods, rows}" });
+      } else if (n.cohort.rows.some((r) => r.values.length !== n.cohort?.periods.length)) {
+        add.addIssue({ code: "custom", path: ["cohort", "rows"], message: "each cohort row must have as many values as periods (use null for absent)" });
+      }
+    }
+    if (k2 === "sankey") {
+      if (!n.sankey) {
+        add.addIssue({ code: "custom", path: ["sankey"], message: "chartKind sankey requires sankey {nodes, links}" });
+      } else {
+        const nn = n.sankey.nodes.length;
+        for (const [li, l] of n.sankey.links.entries()) {
+          if (l.from >= nn || l.to >= nn) {
+            add.addIssue({ code: "custom", path: ["sankey", "links", String(li)], message: "sankey link index out of range (nodes: 0.." + String(nn - 1) + ")" });
+          }
+          if (l.from === l.to) {
+            add.addIssue({ code: "custom", path: ["sankey", "links", String(li)], message: "sankey link cannot be a self-loop" });
+          }
+        }
+      }
+    }
+    if (k2 === "network") {
+      if (!n.graph) {
+        add.addIssue({ code: "custom", path: ["graph"], message: "chartKind network requires graph {nodes, edges}" });
+      } else {
+        const gn = n.graph.nodes.length;
+        for (const [ei, e] of n.graph.edges.entries()) {
+          if (e.a >= gn || e.b >= gn) {
+            add.addIssue({ code: "custom", path: ["graph", "edges", String(ei)], message: "network edge index out of range (nodes: 0.." + String(gn - 1) + ")" });
+          }
+          if (e.a === e.b) {
+            add.addIssue({ code: "custom", path: ["graph", "edges", String(ei)], message: "network edge cannot be a self-loop" });
+          }
+        }
+      }
     }
   });
 

@@ -27,12 +27,12 @@
 | F3 Design-to-code (embedded canvas) | 100% | SELESAI (D86): draw loop live + generate acceptance + golden path |
 | F4 Persona training & QA | 100% | CLOSED 2026-11-14: blind test dihapus (konsep), Forge v2 + share jadi penutup |
 | F5 Publish prep (GERBANG) | 60% | 9/15 gerbang; sisa: PUB-2 lisensi, smoke rutin, sandbox run staging, 10 user, mobile push, analytics, feedback, sec-review |
-| F6 Diagram Maker (visual workspace) | 70% | v2 core selesai (D174); sisa roadmap: sankey/network/geo/cohort, export SVG/PDF, interaksi hover/drill |
+| F6 Diagram Maker (visual workspace) | 78% | v2 core selesai (D174); 19 chartKind (D228: radar/histogram/box-plot/treemap/cohort/sankey/network, layout deterministik di core); sisa: geo map (defer data), export SVG/PDF + CSV, interaksi hover/drill/legend filter, rekomendasi chart otomatis |
 | F7 Sculpt Studio (3D assets) | 100% | v1 + pipeline reference-to-3D (D184-D196) + kernel v2-v4 (D206-D212: dmath, shadow, SSAO, GGX, camera strategy, slope bias, plane-reference AO, alpha skip) + craft rules Angelo (D213) + BAKING fase 6 (D214/D215: bake stylized deterministik + GLB unlit + tool asset3d_bake) + operator parametrik (D216: roundedBox/lathe/tube/sheet) + preset material (D217) + blend organik smin-style (D218) + keyframe tracks glTF (D219) + soft triplanar UV uv box (D221) + tekstur prosedural tex (D222: 7 pattern, 3 jalur konsisten kernel/bake/GLB) + easing keyframe in/out/inout densify-LINEAR (D223) + photo comparison vision `asset3d_compare_photo` (D227); CLOSED 2026-12-22 (sisa AOV-lite = fase Nolan, defer terdefinisi) |
 
 ```
 F1 [##########] 100%  F2 [##########] 100%  F3 [##########] 100%
-F4 [##########] 100%  F5 [######····] 60%  F6 [#######···] 70%
+F4 [##########] 100%  F5 [######····] 60%  F6 [########··] 78%
 F7 [##########] 100%
 ```
 
@@ -412,7 +412,7 @@ Keputusan sadar, bukan hilang. Dirinci kembali saat masuk fasenya:
 
 ---
 
-## F6 · Diagram Maker (visual workspace) — 70%
+## F6 · Diagram Maker (visual workspace) — 78%
 
 Persona menulis dokumen visual deklaratif (.diagram.json); user melihat
 tab Diagram read-only (canvas Yuika, zoom/pan, export PNG). Semua persona
@@ -441,8 +441,19 @@ Selesai (2):
       (pretty-print; fallback raw utk debug output persona invalid).
 
 Sisa (roadmap, prioritas rendah sampai ada permintaan):
-- [ ] Chart/node lanjutan: sankey, network/force-directed, treemap,
-      histogram/box-plot, radar, geo map, cohort.
+- [x] **D228**: 7 chartKind baru — radar (3-8 axes, 1-3 series),
+      histogram (values mentah + bins auto sqrt clamped), box-plot
+      (kuartil interpolasi linear + fence 1.5*IQR + outlier), treemap
+      (squarified Bruls, flat 1 level), cohort (retention %, null =
+      absent), sankey (layer DAG jalur-terpanjang, band + ribbon,
+      siklus ditoleransi), network (force-directed BER-SEED deterministik
+      — mulberry32 + seed hash konten graph, invariant preview = export
+      tetap utuh). Statistik + layout murni di core (advanced.ts,
+      isomorphic + unit-test), renderer web dipecah charts-stats.ts +
+      charts-flow.ts (boundary <800 baris). Geo map di-DEFER jujur:
+      butuh data boundary (lisensi + ukuran bundle) — alternatif
+      shape/network/sankey.
+- [ ] Geo map (defer terdefinisi: data boundary + lisensi + bundle).
 - [ ] Export SVG/PDF (PNG 2x saat ini) + CSV data chart.
 - [ ] Interaksi output: hover tooltip, drill-down, expand/collapse branch,
       legend filtering (kini read-only murni by design).

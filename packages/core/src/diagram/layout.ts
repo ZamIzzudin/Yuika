@@ -22,8 +22,18 @@ function nodeSizeDefaults(n: DiagramNode): { w: number; h: number } {
       return n.shapeKind === "diamond" ? { w: 180, h: 110 } : { w: 160, h: 90 };
     case "table":
       return { w: 420, h: 58 + 26 * Math.max(1, n.rows.length) };
-    case "chart":
+    case "chart": {
+      // D228: kind alur/tabel butuh kanvas lebih lega.
+      const k = n.chartKind;
+      if (k === "sankey") return { w: 520, h: 340 };
+      if (k === "network") return { w: 460, h: 320 };
+      if (k === "treemap") return { w: 440, h: 300 };
+      if (k === "cohort") return { w: 480, h: 300 };
+      if (k === "box-plot") return { w: 460, h: 280 };
+      if (k === "radar") return { w: 400, h: 320 };
+      if (k === "histogram") return { w: 400, h: 260 };
       return { w: 380, h: 260 };
+    }
     case "image":
       return { w: 320, h: 220 };
     case "metric":
