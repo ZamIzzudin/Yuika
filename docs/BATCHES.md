@@ -2652,3 +2652,29 @@ overlay accent intact, GL canvas hidden again for kinetic scene.
 
 Verification: core 955 passed + 16 skipped (139 files), web 67,
 tsc core/web, biome, e2e video 3/3. F8 35%.
+
+### Batch D236 - Video Studio B2 wrap: crew e2e nyata (2026-12-22)
+
+Closes Batch B: the crew pipeline (D234 conventions, D235 gates)
+is now proven END-TO-END in e2e, not just unit mechanics.
+
+- e2e video.spec.ts +1 (D236): mock provider scripts the whole
+  crew - Nolan turn 1 is ONE message with THREE tool calls
+  (diagram_write storyboard + delegate_task Pierre + delegate_task
+  Poe). The loop runs a message's tool calls concurrently, so both
+  children start together; they write research.md / script.md into
+  the SHARED project workspace (delegation overrides workspacePath
+  to project root), each finishing with a text turn. Nolan then
+  merges with video_write + storyboard gate - the beat ids must
+  match the diagram HE JUST WROTE (real cross-file verification),
+  and the Video tab renders the merged doc (player + progress
+  accent after scrub).
+- Mock FIFO is nondeterministic ACROSS the two parallel children:
+  handled race-safe - final child texts are identical, and file
+  assertions check existence (attribution of which child consumed
+  which script is a mock artifact, not a product property).
+- Assertion detail learned: the progress bar accent has zero
+  width at t=0; the test scrubs to t=4 before sampling pixels
+  (pattern D233).
+
+Verification: e2e video 4/4 (D233, D234, D235, D236). F8 40%.

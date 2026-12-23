@@ -362,3 +362,170 @@ test("D235: sculpt scene 3D - canvas WebGL + anim sinkron scrub", async ({ page 
     .poll(async () => gl.evaluate((el: HTMLCanvasElement) => el.style.display === "none"), { timeout: 10_000 })
     .toBe(true);
 });
+
+// E2E D236: crew multi-persona NYATA lewat mock provider — Nolan menulis
+// storyboard (diagram_write) LALU SATU pesan berisi DUA delegate_task
+// (Pierre + Poe; loop mengeksekusi tool call satu pesan paralel), anak
+// menulis berkas riset/naskah ke workspace project yang sama, Nolan
+// merge via video_write dengan gate storyboard (beat ids harus cocok),
+// lalu tab Video merender hasil. FIFO mock: urutan DUA anak tidak
+// deterministik (paralel) → script anak dipasang agar race-safe
+// (write file beda nama — assert keberadaan, bukan attribution; teks
+// final anak identik).
+test("D236: Nolan crew paralel - storyboard + Pierre/Poe + video_write merge", async ({ page, request }) => {
+  test.setTimeout(150_000);
+  const MOCK = "http://127.0.0.1:3299";
+  const API = "http://127.0.0.1:3291";
+
+  const storyboard = {
+    format: "yui-diagram",
+    version: 1,
+    title: "Teaser storyboard",
+    size: { w: 1200, h: 800 },
+    nodes: [
+      { id: "beat-01", type: "text", x: 40, y: 40, w: 320, h: 120, title: "The problem", text: "hook" },
+      { id: "beat-02", type: "text", x: 40, y: 200, w: 320, h: 120, title: "The answer", text: "reveal" },
+    ],
+    edges: [{ from: "beat-01", to: "beat-02", kind: "arrow" }],
+  };
+
+  const videoDoc = {
+    format: "yui-video",
+    version: 1,
+    title: "Crew teaser",
+    scenes: [
+      {
+        id: "hook",
+        title: "The problem",
+        t0: 0,
+        t1: 4,
+        storyboardNodeId: "beat-01",
+        background: "#101418",
+        visual: { kind: "kinetic-text", lines: ["Studios ship slow"], emphasis: "title" },
+        caption: "The problem",
+        voice: { text: "Studios ship slow when review comes last", tone: "neutral" }, // 8 kata / 4s = 2.0 wps
+      },
+      {
+        id: "reveal",
+        title: "The answer",
+        t0: 4,
+        t1: 8,
+        storyboardNodeId: "beat-02",
+        visual: { kind: "kinetic-text", lines: ["Storyboard review", "ships it faster"] },
+        caption: "The answer",
+        voice: { text: "Storyboard review ships it faster", tone: "calm" }, // 5 kata / 4s
+      },
+    ],
+  };
+
+  // FIFO provider (urutan panggilan):
+  // 1. Nolan turn 1: SATU pesan, TIGA tool call — diagram_write +
+  //    delegate_task(Pierre) + delegate_task(Poe) → paralel.
+  // 2/3. Anak pertama masing-masing: write_file (race antar keduanya).
+  // 4/5. Anak kedua: teks identik (race-safe).
+  // 6. Nolan turn 2: video_write + storyboard gate.
+  // 7. Nolan turn 3: ringkasan final.
+  const r = await request.post(`${MOCK}/__script`, {
+    data: [
+      {
+        reasoning: "storyboard dulu, lalu crew paralel",
+        toolCalls: [
+          { id: "call_sb", name: "diagram_write", args: { path: "reports/teaser-storyboard.diagram.json", doc: storyboard } },
+          {
+            id: "call_pierre",
+            name: "delegate_task",
+            args: { persona: "yui-scholar", goal: "Research the claim that review gates speed up shipping; write short notes with one cited number to reports/research.md" },
+          },
+          {
+            id: "call_poe",
+            name: "delegate_task",
+            args: { persona: "yui-scribe", goal: "Write narration lines for a two-beat 8s teaser; save to reports/script.md" },
+          },
+        ],
+      },
+      {
+        toolCalls: [
+          {
+            id: "c_w1",
+            name: "write_file",
+            args: { path: "reports/research.md", content: "# Research notes\n\nBenchmark: teams with storyboard review gates ship 30% faster (internal study, 2026).\n" },
+          },
+        ],
+      },
+      {
+        toolCalls: [
+          {
+            id: "c_w2",
+            name: "write_file",
+            args: { path: "reports/script.md", content: "# Script\n\nBeat 1 (hook): Studios ship slow.\nBeat 2 (reveal): Storyboard review fixes that.\n" },
+          },
+        ],
+      },
+      { text: "Delivered. File written to reports/." },
+      { text: "Delivered. File written to reports/." },
+      {
+        toolCalls: [
+          { id: "call_vw", name: "video_write", args: { path: "videos/crew-teaser.video.json", storyboard: "reports/teaser-storyboard.diagram.json", doc: videoDoc } },
+        ],
+      },
+      { text: "Cut delivered: two scenes, storyboard verified, crew notes merged. Review it in the Video tab." },
+    ],
+  });
+  expect(r.ok()).toBeTruthy();
+
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).click();
+  const nm = `Crew ${Date.now()}`;
+  await page.getByPlaceholder("Project Name").fill(nm);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "Nolan Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByPlaceholder(/Describe a task/)).toBeVisible({ timeout: 30_000 });
+
+  const ta = page.getByPlaceholder(/Describe a task/);
+  await ta.fill("Buat teaser 8 detik dua beat: riset angka + naskah via crew, lalu potong videonya.");
+  await ta.press("Enter");
+
+  // Kedua kartu delegasi muncul (paralel dalam satu pesan).
+  await expect(page.getByText("Delegation · scholar")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Delegation · scribe")).toBeVisible({ timeout: 60_000 });
+
+  // Ringkasan final Nolan tampil = seluruh pipeline selesai.
+  await expect(page.getByText(/Cut delivered/)).toBeVisible({ timeout: 90_000 });
+
+  // File hasil crew + storyboard + video doc mendarat di workspace project.
+  const list = (await (await request.get(`${API}/api/projects`)).json()) as { projects: { id: string; name: string }[] };
+  const pid = list.projects.find((p) => p.name === nm)!.id;
+  const base = path.join(WS, "projects", pid);
+  expect(fs.existsSync(path.join(base, "reports", "research.md"))).toBe(true);
+  expect(fs.existsSync(path.join(base, "reports", "script.md"))).toBe(true);
+  expect(fs.existsSync(path.join(base, "reports", "teaser-storyboard.diagram.json"))).toBe(true);
+  const written = JSON.parse(fs.readFileSync(path.join(base, "videos", "crew-teaser.video.json"), "utf8"));
+  expect(written.scenes[0].storyboardNodeId).toBe("beat-01"); // gate storyboard lolos nyata
+
+  // Tab Video merender hasil merge (player + counter overlay).
+  await expect(page.getByRole("tab", { name: "Video" })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("tab", { name: "Video" }).click();
+  const cv = page.locator('canvas[aria-label="Video preview"]');
+  await expect(cv).toBeVisible({ timeout: 10_000 });
+  // scrub ke tengah → progress bar accent terisi (di t=0 lebar accent 0).
+  await page.getByLabel("Timeline").evaluate((el: HTMLInputElement) => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set!;
+    setter.call(el, "4");
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.waitForTimeout(600);
+  const accent = await page.evaluate(() => {
+    const el = document.querySelectorAll('canvas[aria-label="Video preview"]')[0] as HTMLCanvasElement | undefined;
+    if (!el) return -1;
+    const ctx = el.getContext("2d")!;
+    const d = ctx.getImageData(0, el.height - 20, el.width, 20).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 2]! > 150 && d[i + 2]! - d[i]! > 40) n++;
+    }
+    return n;
+  });
+  expect(accent).toBeGreaterThan(50); // progress bar accent tergambar
+});
