@@ -11,14 +11,20 @@
 // video resolve ke scene sama; attach section = Batch C).
 //
 // Batch A: scene statis per rentang waktu + kinetic text + image +
-// caption + track voice-over (teks; TTS = Batch D). Keyframe 3D +
-// pipeline multi-persona (delegasi Pierre/Poe) = Batch B.
+// caption + track voice-over (teks; TTS = Batch D).
+// Batch B (D234): motion keyframe per scene (pan/zoom, grammar sama
+// dengan sculpt keys[{t,value,ease}] D219/D223) + gate storyboard di
+// tool (cross-file, lihat video-tools) + pipeline crew paralel
+// (dokumen persona/skill; mekanik = delegate_task + Promise.all loop).
 import { z } from "zod";
 
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,38}$/;
 const HEX_RE = /^#[0-9a-f]{6}$/;
 
 const TEXT_MAX = 240;
+
+/** Mode easing keyframe — identik keluarga sculpt (D223). */
+export const MOTION_EASE_MODES = ["linear", "in", "out", "inout"] as const;
 
 /** Visual sebuah scene — v0: kinetic text / image (chart-ref + 3D = Batch B+). */
 const kineticVisual = z.object({
@@ -40,6 +46,30 @@ const imageVisual = z.object({
 
 const Visual = z.discriminatedUnion("kind", [kineticVisual, imageVisual]);
 
+// ---- D234: motion keyframe (function-of-t, deterministik) ----
+// t = detik LOKAL dari awal scene (key pertama biasanya t:0).
+// value: panX/panY = fraksi ukuran frame (0.1 = 10% lebar); zoom =
+// skala (1 = tanpa zoom). Ease berlaku pada segmen MENUJU key tsb.
+const motionKey = z.object({
+  t: z.number().min(0).max(600),
+  value: z.number(),
+  ease: z.enum(MOTION_EASE_MODES).default("linear"),
+});
+
+const keyTrack = z.object({
+  keys: z.array(motionKey).min(2).max(16),
+});
+
+const Motion = z.object({
+  panX: keyTrack.optional(),
+  panY: keyTrack.optional(),
+  zoom: keyTrack.optional(),
+});
+
+export type MotionKey = z.infer<typeof motionKey>;
+export type KeyTrack = z.infer<typeof keyTrack>;
+export type SceneMotionSpec = z.infer<typeof Motion>;
+
 const Scene = z.object({
   id: z.string().regex(ID_RE, "scene id: lowercase, angka, strip"),
   title: z.string().min(1).max(80),
@@ -50,6 +80,8 @@ const Scene = z.object({
   storyboardNodeId: z.string().min(1).max(60).optional(),
   background: z.string().regex(HEX_RE).default("#101418"),
   visual: Visual,
+  /** D234: gerak kamera 2D deklaratif (pan/zoom) — render di preview. */
+  motion: Motion.optional(),
   /** subtitle bawah (selalu tampil sepanjang scene). */
   caption: z.string().max(120).optional(),
   /** naskah voice-over (TTS Batch D; kini indikator + lint pacing). */
@@ -96,6 +128,39 @@ export const VideoDoc = z
           path: ["scenes", i, "visual"],
           message: `scene ${s.id}: total kinetic text exceeds ${TEXT_MAX} chars`,
         });
+      }
+      // D234: validasi track motion (batas nilai + t strictly increasing).
+      const tracks: [string, KeyTrack | undefined, number, number][] = [
+        ["panX", s.motion?.panX, -0.5, 0.5],
+        ["panY", s.motion?.panY, -0.5, 0.5],
+        ["zoom", s.motion?.zoom, 0.5, 3],
+      ];
+      for (const [name, tr, lo, hi] of tracks) {
+        if (!tr) continue;
+        for (let k = 0; k < tr.keys.length; k++) {
+          const key = tr.keys[k]!;
+          if (key.value < lo || key.value > hi) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["scenes", i, "motion", name, "keys", k, "value"],
+              message: `scene ${s.id}: ${name} value must be within ${lo}..${hi}`,
+            });
+          }
+          if (k > 0 && key.t <= tr.keys[k - 1]!.t) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["scenes", i, "motion", name, "keys", k, "t"],
+              message: `scene ${s.id}: motion ${name} key times must be strictly increasing`,
+            });
+          }
+        }
+        if (tr.keys[0]!.t > 0.001) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["scenes", i, "motion", name, "keys"],
+            message: `scene ${s.id}: motion ${name} must start with a key at t:0 (else the cut snaps mid-motion)`,
+          });
+        }
       }
     }
     // Overlap = error: dua scene di waktu sama → render ambigu.
@@ -154,4 +219,43 @@ export function sceneProgress(s: VideoScene, t: number): number {
   const d = s.t1 - s.t0;
   if (d <= 0) return 0;
   return Math.max(0, Math.min(1, (t - s.t0) / d));
+}
+
+// ---- D234: evaluasi keyframe (murni, dipakai web preview) ----
+
+/** Interpolasi satu track pada waktu lokal t (detik). Clamp di luar
+ *  rentang key (key pertama/terakhir menahan). Ease kuadratik — keluarga
+ *  sama dengan sculpt D223 (linear/in/out/inout). */
+export function evalKeyTrack(track: KeyTrack, tLocal: number): number {
+  const keys = track.keys;
+  const first = keys[0]!;
+  if (tLocal <= first.t) return first.value;
+  for (let i = 1; i < keys.length; i++) {
+    const a = keys[i - 1]!;
+    const b = keys[i]!;
+    if (tLocal >= a.t && tLocal <= b.t) {
+      const span = b.t - a.t;
+      let u = span > 0 ? (tLocal - a.t) / span : 1;
+      if (b.ease === "in") u = u * u;
+      else if (b.ease === "out") u = 1 - (1 - u) * (1 - u);
+      else if (b.ease === "inout") u = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+      return a.value + (b.value - a.value) * u;
+    }
+  }
+  return keys[keys.length - 1]!.value;
+}
+
+/** Gerak scene pada waktu global t (detik video) — default tanpa gerak. */
+export interface SceneMotion {
+  panX: number;
+  panY: number;
+  zoom: number;
+}
+
+export function sceneMotion(s: VideoScene, t: number): SceneMotion {
+  return {
+    panX: s.motion?.panX ? evalKeyTrack(s.motion.panX, t - s.t0) : 0,
+    panY: s.motion?.panY ? evalKeyTrack(s.motion.panY, t - s.t0) : 0,
+    zoom: s.motion?.zoom ? evalKeyTrack(s.motion.zoom, t - s.t0) : 1,
+  };
 }

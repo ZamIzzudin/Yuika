@@ -1,13 +1,25 @@
 // D233: lint video — peringatan KUALITAS (bukan error skema; skema
 // menolak overlap/duplikat saat parse). Bahasa ENGLISH (UI copy rule).
 // Pola diagram lint: { level, rule, message, target? }.
-import type { VideoDoc } from "./model.js";
+import type { VideoDoc, VideoScene } from "./model.js";
 
 export interface VideoLintIssue {
   level: "warn" | "info";
   rule: string;
   message: string;
   target?: string;
+}
+
+/** D234: amplitudo gerak scene (max-min semua track) — 0 = statis. */
+function motionAmplitude(s: VideoScene): number {
+  if (!s.motion) return 0;
+  let amp = 0;
+  for (const tr of [s.motion.panX, s.motion.panY, s.motion.zoom]) {
+    if (!tr) continue;
+    const vals = tr.keys.map((k) => k.value);
+    amp = Math.max(amp, Math.max(...vals) - Math.min(...vals));
+  }
+  return amp;
 }
 
 /** Heuristik timing & pacing; deterministik, urut scene lalu rule. */
@@ -39,6 +51,7 @@ export function videoLint(doc: VideoDoc): VideoLintIssue[] {
 
   for (const s of sorted) {
     const d = s.t1 - s.t0;
+    const amp = motionAmplitude(s);
     if (d < 1.5) {
       out.push({
         level: "warn",
@@ -46,13 +59,45 @@ export function videoLint(doc: VideoDoc): VideoLintIssue[] {
         message: `scene ${s.id} lasts ${d}s; kinetic text needs at least 1.5s to register`,
         target: s.id,
       });
-    } else if (d > 12) {
+    } else if (d > 12 && amp < 0.01) {
       out.push({
         level: "warn",
         rule: "video-static-scene",
-        message: `scene ${s.id} lasts ${d}s with no motion; split it or add motion (Batch B)`,
+        message: `scene ${s.id} lasts ${d}s with no motion; split it or add motion keys (pan/zoom)`,
         target: s.id,
       });
+    }
+    // D234: key ekor track melebihi durasi scene → tak pernah tercapai.
+    if (s.motion) {
+      for (const [name, tr] of [
+        ["panX", s.motion.panX],
+        ["panY", s.motion.panY],
+        ["zoom", s.motion.zoom],
+      ] as const) {
+        if (!tr) continue;
+        const last = tr.keys[tr.keys.length - 1]!;
+        if (last.t > d + 0.01) {
+          out.push({
+            level: "info",
+            rule: "video-motion-keys-overflow",
+            message: `scene ${s.id}: motion ${name} key at t:${last.t}s is beyond the scene end (${d}s) and never plays`,
+            target: s.id,
+          });
+        }
+      }
+      // pan pada image fit=contain membuka tepi kosong.
+      if (
+        s.visual.kind === "image" &&
+        s.visual.fit === "contain" &&
+        (s.motion.panX || s.motion.panY)
+      ) {
+        out.push({
+          level: "warn",
+          rule: "video-motion-contain-pan",
+          message: `scene ${s.id}: panning a contain-fit image exposes background edges; use fit cover or zoom in first`,
+          target: s.id,
+        });
+      }
     }
     if (!s.storyboardNodeId) {
       out.push({

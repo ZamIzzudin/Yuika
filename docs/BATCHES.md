@@ -2529,3 +2529,52 @@ routes to Video tab).
 Verification: core 937 passed + 16 skipped (139 files), web 67,
 api 88, tsc core/web, biome 14 files, e2e video 1/1 + diagram 5/5
 + smoke 1/1. F8 opens at 15% (Batch A).
+
+### Batch D234 - Video Studio B1: motion keyframes + storyboard gate + crew pipeline (2026-12-22)
+
+Batch B split: B1 (this) ships motion + gate + pipeline conventions
+in the 2D compositor; B2 brings sculpt 3D scenes into the video
+timeline (three.js compositor + per-scene camera). Motion grammar is
+the sculpt grammar (keys[{t,value,ease}], D219/D223) so directors and
+sculptors share one mental model.
+
+- core video/model.ts: `motion` optional per scene — panX/panY (value
+  = fraction of frame, -0.5..0.5) + zoom (0.5..3), 2-16 keys, first
+  key must be t:0, times strictly increasing; `evalKeyTrack` (ease
+  linear/in/out/inout quadratic family) + `sceneMotion(s, t)` pure
+  helpers exported for the web player.
+- core video/lint.ts: static-scene rule now respects motion
+  amplitude (moving scene = not static); new rules
+  video-motion-keys-overflow (tail key past scene end, info) and
+  video-motion-contain-pan (panning contain-fit image exposes
+  background edges, warn).
+- tool video_write: new optional arg `storyboard` (.diagram.json
+  path) — the tool reads it, parses with parseDiagramDoc, and
+  REJECTS the write when any scene.storyboardNodeId is not a node
+  id there (storyboard-first enforced mechanically; unreadable or
+  invalid storyboard = honest error). Result carries
+  {path,nodes,matched,missing}; a tip note appears when scenes
+  reference beats but the arg was omitted.
+- web lib/video/preview.ts: motion transform (translate + scale
+  around frame center) wraps ONLY the scene visual; caption, voice
+  chip, scene counter, progress bar stay fixed.
+- skill video-director 0.2.0: motion grammar + craft (slow drift
+  reads as quality; 4-8% pan, zoom 1.0->1.08-1.15; one motion idea
+  per scene; motion needs 4s+), mechanical storyboard gate section,
+  crew pipeline with the PARALLEL rule (both delegate_task calls in
+  the same message - the loop runs a message's tool calls via
+  Promise.all), 4-step pipeline (storyboard -> parallel crew ->
+  merge -> video_write with storyboard).
+- PERSONA.md yui-nolan: step 4 gains the storyboard arg + rejection
+  semantics; crew section gains the same-message parallel rule; new
+  Motion section; honesty updated (2D pan/zoom today, no 3D promise).
+
+Tests: video-model +10 (evalKeyTrack linear/clamp/multi-key/ease
+curvature, sceneMotion global-t vs local keys, motion schema
+violations, lint motion rules) + video-tools +4 (storyboard match
+summary, mismatch rejected + file not written, unreadable/extension
+errors, tip note). E2E video.spec.ts +1 (motion: scrub two points ->
+pixel sum AND white-count differ, scene counter overlay stays put).
+
+Verification: core 948 passed + 16 skipped (139 files), web 67,
+tsc core/web, biome, e2e video 2/2. F8 25%.

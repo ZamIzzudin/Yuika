@@ -9,6 +9,7 @@
 // Deterministik: fungsi ini murni (ctx, doc, t) — tidak membaca waktu
 // riil; player (VideoTab) yang menggerakkan t (rAF / scrub manual).
 import type { VideoDoc, VideoScene } from "@yuika/core/video";
+import { sceneMotion } from "@yuika/core/video";
 import { getAssetImage, loadAsset } from "../designAssets";
 import { C, SANS } from "@/lib/diagram/shared";
 
@@ -141,8 +142,20 @@ export function renderVideoFrame(ctx: CanvasRenderingContext2D, doc: VideoDoc, t
   if (s) {
     const d = s.t1 - s.t0;
     const p = d > 0 ? Math.max(0, Math.min(1, (t - s.t0) / d)) : 0;
+
+    // D234: motion keyframe (pan/zoom) — hanya visual scene yang bergerak;
+    // overlay (caption, chip voice, counter, progress) tetap diam.
+    const m = sceneMotion(s, t);
+    const moving = m.panX !== 0 || m.panY !== 0 || m.zoom !== 1;
+    if (moving) {
+      ctx.save();
+      ctx.translate(W / 2 + m.panX * W, H / 2 + m.panY * H);
+      ctx.scale(m.zoom, m.zoom);
+      ctx.translate(-W / 2, -H / 2);
+    }
     if (s.visual.kind === "image") drawImageScene(ctx, W, H, s);
     else drawKineticText(ctx, W, H, s, p);
+    if (moving) ctx.restore();
 
     // caption bar (subtitle selalu tampil sepanjang scene).
     if (s.caption) {

@@ -2,7 +2,17 @@
 // t1>t0, kinetic-text budget), parse error terstruktur, durasi,
 // sceneAt/sceneProgress, lint pacing/timing.
 import { describe, expect, it } from "vitest";
-import { sceneAt, sceneProgress, videoDuration, VideoDoc, parseVideoDoc, videoLint } from "../video/index.js";
+import {
+  sceneAt,
+  sceneProgress,
+  videoDuration,
+  VideoDoc,
+  parseVideoDoc,
+  videoLint,
+  evalKeyTrack,
+  sceneMotion,
+  type KeyTrack,
+} from "../video/index.js";
 
 const scene = (id: string, t0: number, t1: number, extra: Record<string, unknown> = {}) => ({
   id,
@@ -108,5 +118,131 @@ describe("D233 videoLint", () => {
       doc([scene("a", 0, 4, { storyboardNodeId: "beat-01" }), scene("b", 4, 8, { storyboardNodeId: "beat-02" })]),
     );
     expect(issues).toEqual([]);
+  });
+});
+
+// ---- D234: motion keyframe ----
+const tr = (keys: [number, number, string?][]): KeyTrack => ({
+  keys: keys.map(([t, value, ease]) => ({
+    t,
+    value,
+    ease: ((ease ?? "linear") as KeyTrack["keys"][number]["ease"]),
+  })),
+});
+
+describe("D234 evalKeyTrack / sceneMotion", () => {
+  it("linear: midpoint tepat; clamp sebelum key pertama & sesudah terakhir", () => {
+    const t = tr([
+      [0, 0],
+      [4, 1],
+    ]);
+    expect(evalKeyTrack(t, 2)).toBeCloseTo(0.5, 6);
+    expect(evalKeyTrack(t, -1)).toBe(0);
+    expect(evalKeyTrack(t, 99)).toBe(1);
+  });
+
+  it("ease kuadratik: in lambat-mulai, out cepat-mulai, inout S-curve", () => {
+    const seg = (ease: string) =>
+      tr([
+        [0, 0, "linear"],
+        [1, 1, ease],
+      ]);
+    expect(evalKeyTrack(seg("in"), 0.5)).toBeCloseTo(0.25, 6);
+    expect(evalKeyTrack(seg("out"), 0.5)).toBeCloseTo(0.75, 6);
+    expect(evalKeyTrack(seg("inout"), 0.25)).toBeCloseTo(0.125, 6);
+    expect(evalKeyTrack(seg("inout"), 0.75)).toBeCloseTo(0.875, 6);
+  });
+
+  it("multi-key: segmen yang benar dipakai (bukan global)", () => {
+    const t = tr([
+      [0, 0],
+      [2, 2],
+      [4, 2],
+    ]); // segmen kedua datar
+    expect(evalKeyTrack(t, 1)).toBeCloseTo(1, 6);
+    expect(evalKeyTrack(t, 3)).toBeCloseTo(2, 6);
+  });
+
+  it("sceneMotion: t GLOBAL dievaluasi relatif t0; default tanpa gerak", () => {
+    const d = doc([
+      scene("a", 2, 6, {
+        motion: {
+          panX: tr([
+            [0, 0],
+            [4, 0.1],
+          ]),
+          zoom: tr([
+            [0, 1],
+            [4, 1.12],
+          ]),
+        },
+      }),
+    ]);
+    expect(sceneMotion(d.scenes[0]!, 2)).toEqual({ panX: 0, panY: 0, zoom: 1 });
+    expect(sceneMotion(d.scenes[0]!, 4).panX).toBeCloseTo(0.05, 6);
+    expect(sceneMotion(d.scenes[0]!, 4).zoom).toBeCloseTo(1.06, 6);
+    const plain = doc([scene("b", 0, 2)]);
+    expect(sceneMotion(plain.scenes[0]!, 1)).toEqual({ panX: 0, panY: 0, zoom: 1 });
+  });
+});
+
+describe("D234 motion schema + lint", () => {
+  const motion = (panKeys: unknown, zoomKeys?: unknown) => ({
+    motion: {
+      panX: panKeys,
+      ...(zoomKeys ? { zoom: zoomKeys } : {}),
+    },
+  });
+
+  it("valid: motion pan/zoom lolos + tidak memicu static-scene", () => {
+    const d = doc([
+      scene("a", 0, 20, {
+        motion: {
+          panX: tr([
+            [0, 0],
+            [20, 0.08],
+          ]),
+          zoom: tr([
+            [0, 1],
+            [20, 1.05],
+          ]),
+        },
+      }),
+    ]);
+    expect(d.scenes[0]!.motion?.zoom?.keys[0]?.value).toBe(1);
+    const rules = videoLint(d).map((i) => i.rule);
+    expect(rules).not.toContain("video-static-scene");
+  });
+
+  it("tolak: t tidak naik, value di luar batas, key pertama bukan t:0", () => {
+    expect(() =>
+      doc([scene("a", 0, 4, motion({ keys: [{ t: 0, value: 0 }, { t: 0, value: 1 }] }))]),
+    ).toThrow(/strictly increasing/);
+    expect(() =>
+      doc([scene("a", 0, 4, motion({ keys: [{ t: 0, value: 0.9 }, { t: 2, value: 0.1 }] }))]),
+    ).toThrow(/within -0.5..0.5/);
+    expect(() =>
+      doc([scene("a", 0, 4, motion(undefined, { keys: [{ t: 0, value: 0.4 }, { t: 2, value: 9 }] }))]),
+    ).toThrow(/within 0.5..3/);
+    expect(() =>
+      doc([scene("a", 0, 4, motion({ keys: [{ t: 1, value: 0 }, { t: 2, value: 0.1 }] }))]),
+    ).toThrow(/key at t:0/);
+  });
+
+  it("lint: key ekor melebihi durasi scene → info; pan pada image contain → warn", () => {
+    const d = doc([
+      scene("a", 0, 4, {
+        visual: { kind: "image", path: "uploads/mood.png", fit: "contain" },
+        motion: {
+          panX: tr([
+            [0, 0],
+            [9, 0.1],
+          ]),
+        },
+      }),
+    ]);
+    const issues = videoLint(d);
+    expect(issues.find((i) => i.rule === "video-motion-keys-overflow")?.message).toMatch(/beyond the scene end/);
+    expect(issues.find((i) => i.rule === "video-motion-contain-pan")?.message).toMatch(/contain-fit/);
   });
 });

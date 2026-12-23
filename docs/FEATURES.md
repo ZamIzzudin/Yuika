@@ -29,7 +29,7 @@
 | F5 Publish prep (GERBANG) | 60% | 9/15 gerbang; sisa: PUB-2 lisensi, smoke rutin, sandbox run staging, 10 user, mobile push, analytics, feedback, sec-review |
 | F6 Diagram Maker (visual workspace) | 92% | v2 core selesai (D174); 19 chartKind (D228: radar/histogram/box-plot/treemap/cohort/sankey/network, layout deterministik di core); seleksi node + attach ke chat utk revisi (D229: click/Shift+click/marquee → chip composer, blok JSON node ditanam ke pesan); live reload mid-turn via mtime signature (D230: re-write path sama → tab reload, progres terlihat); geo symbol map chartKind (D231: silhouette dunia stylized embedded + marker sqrt-scaled, tanpa dataset boundary eksternal); rekomendasi chartKind otomatis (D232: tool diagram_recommend — heuristik deterministik dari bentuk data + scaffold node siap pakai); sisa: export SVG/PDF + CSV, interaksi drill-down/expand/legend filter |
 | F7 Sculpt Studio (3D assets) | 100% | v1 + pipeline reference-to-3D (D184-D196) + kernel v2-v4 (D206-D212: dmath, shadow, SSAO, GGX, camera strategy, slope bias, plane-reference AO, alpha skip) + craft rules Angelo (D213) + BAKING fase 6 (D214/D215: bake stylized deterministik + GLB unlit + tool asset3d_bake) + operator parametrik (D216: roundedBox/lathe/tube/sheet) + preset material (D217) + blend organik smin-style (D218) + keyframe tracks glTF (D219) + soft triplanar UV uv box (D221) + tekstur prosedural tex (D222: 7 pattern, 3 jalur konsisten kernel/bake/GLB) + easing keyframe in/out/inout densify-LINEAR (D223) + progressive delivery staged build (D230: blockout → structure → components → materials → QC, save tiap tahap; viewer keep-camera saat reload file sama) + photo comparison vision `asset3d_compare_photo` (D227); CLOSED 2026-12-22 (sisa AOV-lite = fase Nolan, defer terdefinisi) |
-| F8 Video Studio (code-to-video) | 15% | Batch A (D233): dokumen `.video.json` (scene t0/t1, kinetic text, image, caption, voice-over text) + tool video_write + persona yui-nolan (sutradara, crew Pierre/Poe via delegasi) + tab Video preview player (function-of-t, scrub, lint pacing); sisa: keyframe 3D + pipeline multi-persona (Batch B), section attach + revisi partial (Batch C), encode + TTS (Batch D) |
+| F8 Video Studio (code-to-video) | 25% | Batch A (D233): dokumen `.video.json` + tool video_write + persona yui-nolan + tab Video preview player. Batch B1 (D234): motion keyframe pan/zoom (grammar keys[{t,value,ease}] paritas sculpt) dirender preview, gate storyboard-first mekanis di tool (verifikasi cross-file storyboardNodeId ↔ node storyboard, mismatch ditolak), pipeline crew paralel (dua delegate_task dalam satu pesan = Promise.all; skill + persona). Sisa: B2 scene 3D sculpt di timeline (compositor three.js + kamera), section attach dua arah + revisi partial (C), encode + TTS (D) |
 
 ```
 F1 [##########] 100%  F2 [##########] 100%  F3 [##########] 100%
@@ -690,9 +690,24 @@ Keputusan arsitektur (diskusi user 2026-12-22):
       file .video.json di tab Files → tab Video. 18 test core + 1
       persona roster + e2e video (tab, scrub pixel accent, lint bar,
       Files routing).
-- [ ] Batch B: keyframe sculpt di timeline (anim track D219/D223
-      time-based sudah ada) + pipeline multi-persona (delegasi paralel
-      + merge ke video doc + gate storyboard approval).
+- [x] **D234 (Batch B1)**: motion keyframe per scene (panX/panY/zoom,
+      grammar `keys: [{t, value, ease}]` paritas sculpt D219/D223;
+      t lokal scene, key pertama wajib t:0, ease linear/in/out/inout
+      kuadratik; evaluasi murni `evalKeyTrack`/`sceneMotion` di core
+      (function-of-t), render di preview (transform hanya visual,
+      overlay diam); lint: static-scene sadar amplitudo gerak,
+      motion-keys-overflow, contain-pan. Gate storyboard-first jadi
+      MEKANIS: `video_write` arg `storyboard: path` → verifikasi
+      cross-file setiap scene.storyboardNodeId ada di node storyboard
+      (mismatch = ditolak, file tidak ditulis). Pipeline crew paralel
+      (Pierre riset + Poe naskah): skill 0.2.0 + PERSONA Nolan — dua
+      delegate_task dalam SATU pesan dieksekusi paralel (Promise.all
+      loop; max_concurrent runner).
+- [ ] Batch B2: scene 3D sculpt di timeline video (visual kind sculpt
+      + compositor three.js di player + kamera per scene) — anim track
+      time-based sudah ada, butuh jalur render video.
+- [ ] Pipeline merge nyata end-to-end (e2e crew: Nolan → 2 anak
+      paralel → video doc ter-merge).
 - [ ] Batch C: seleksi section (range t + komponen) → attach ke chat
       (paritas D229, shared scene ID dua arah) + revisi partial.
 - [ ] Batch D: encode (WebCodecs/MediaRecorder client-side) + TTS
