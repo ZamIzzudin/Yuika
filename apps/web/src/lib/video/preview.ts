@@ -146,7 +146,7 @@ export function renderVideoFrame(
   ctx: CanvasRenderingContext2D,
   doc: VideoDoc,
   t: number,
-  opts?: { sculptMode?: boolean; loadingText?: string | null; selectedSceneIds?: string[]; overlay?: boolean },
+  opts?: { sculptMode?: boolean; loadingText?: string | null; selectedSceneIds?: string[]; overlay?: boolean; voiceMuted?: boolean },
 ): void {
   const W = ctx.canvas.width;
   const H = ctx.canvas.height;
@@ -199,11 +199,11 @@ export function renderVideoFrame(
       ctx.textAlign = "left";
     }
 
-    // indikator voice-over (jujur: preview tanpa suara — batch TTS).
-    // Hanya player (overlay); export tanpa chrome player.
+    // indikator voice-over (jujur: preview tanpa suara bila TTS belum
+    // siap/gagal; D240 voiceMuted=false saat audio scene aktif bunyi).
     if (s.voice && opts?.overlay !== false) {
       ctx.font = `500 ${Math.round(W / 64)}px ${SANS}`;
-      const label = "voice-over (muted)";
+      const label = opts?.voiceMuted === false ? "voice-over" : "voice-over (muted)";
       const tw = ctx.measureText(label).width;
       ctx.fillStyle = "rgba(255,255,255,0.14)";
       ctx.fillRect(W - tw - 34, 26, tw + 22, 30);

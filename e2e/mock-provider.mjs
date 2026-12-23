@@ -10,6 +10,8 @@ const PORT = Number(process.env.E2E_MOCK_PORT ?? 3299);
 const queue = [];
 /** D184: rekaman request chat/completions terakhir (assert vision routing). */
 const lastRequests = [];
+/** D240: rekaman panggilan TTS (text + voice + model). */
+const ttsRequests = [];
 let n = 0;
 
 function sse(res, obj) {
@@ -50,6 +52,48 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url ?? "/", `http://127.0.0.1:${PORT}`);
   if (req.method === "GET" && url.pathname === "/__health") {
     res.writeHead(200).end("ok");
+    return;
+  }
+  // D240: endpoint TTS Gemini-compat (generateContent + responseModalities
+  // AUDIO) → PCM sine 440Hz 0.5s 24kHz L16 mono (deterministik, kecil).
+  // Rekaman permintaan: GET /__tts (jumlah + teks terakhir).
+  if (req.method === "POST" && /:generateContent$/.test(url.pathname)) {
+    let raw = "";
+    req.on("data", (d) => (raw += d));
+    req.on("end", () => {
+      const body = JSON.parse(raw || "{}");
+      const isTts = (body.generationConfig?.responseModalities ?? []).includes("AUDIO");
+      if (!isTts) {
+        res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ error: "not a TTS request" }));
+        return;
+      }
+      const text = String(body.contents?.[0]?.parts?.[0]?.text ?? "");
+      const voice = body.generationConfig?.speechConfig?.voiceConfig?.prebuiltVoiceConfig?.voiceName ?? null;
+      ttsRequests.push({ text, voice, model: (url.pathname.split("/").pop() ?? "").split(":")[0] });
+      if (ttsRequests.length > 40) ttsRequests.shift();
+      // 0.5s sine 440Hz, L16 mono 24kHz = 12000 sample = 24000 byte.
+      const samples = 12_000;
+      const buf = Buffer.alloc(samples * 2);
+      for (let i = 0; i < samples; i++) {
+        const v = Math.round(Math.sin((2 * Math.PI * 440 * i) / 24_000) * 8000);
+        buf.writeInt16LE(v, i * 2);
+      }
+      res.writeHead(200, { "content-type": "application/json" }).end(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [{ inlineData: { mimeType: "audio/L16;rate=24000", data: buf.toString("base64") } }],
+              },
+            },
+          ],
+        }),
+      );
+    });
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/__tts") {
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ count: ttsRequests.length, last: ttsRequests[ttsRequests.length - 1] ?? null }));
     return;
   }
   if (req.method === "GET" && url.pathname === "/__queue") {

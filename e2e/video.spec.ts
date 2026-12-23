@@ -108,8 +108,8 @@ test("D233: tab Video - tab muncul dari file, player render + scrub, lint, Files
   await expect(page.getByText(/lint issue/)).toBeVisible();
   await expect(page.getByText(/voice-pace/).or(page.getByText(/words need about/))).toBeVisible();
 
-  // indikator jujur: preview tanpa suara.
-  await expect(page.getByText(/Preview is silent/)).toBeVisible();
+  // indikator jujur: voice-over bunyi saat play (TTS D240), scrub senyap.
+  await expect(page.getByText(/Voice-over plays during playback/)).toBeVisible();
 
   // Files: klik file .video.json → tetap/membuka tab Video (routing, bukan viewer teks).
   await page.getByRole("tab", { name: "Files" }).click();
@@ -788,4 +788,79 @@ test("D239: export webm client-side - tombol → download file", async ({ page, 
   const dl = await dlPromise;
   expect(dl.suggestedFilename()).toBe("short.webm");
   await expect(page.getByText(/Exported short\.webm/)).toBeVisible({ timeout: 10_000 });
+});
+
+// E2E D240: voice-over TTS — play scene ber-voice → POST tts (route cache
+// project) → mock generateContent AUDIO → audio scene aktif bunyi (icon
+// SpeakerHigh) + mock menerima naskah; scrub/pause → senyap (audio pause).
+test("D240: voice-over TTS - audio scene saat play, muted saat gagal", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).click();
+  const nm = `Voice ${Date.now()}`;
+  await page.getByPlaceholder("Project Name").fill(nm);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "Picasso Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByPlaceholder(/Describe a task/)).toBeVisible({ timeout: 30_000 });
+  const API = "http://127.0.0.1:3291";
+  const MOCK = "http://127.0.0.1:3299";
+  const list = (await (await request.get(`${API}/api/projects`)).json()) as { projects: { id: string; name: string }[] };
+  const pid = list.projects.find((p) => p.name === nm)!.id;
+  const base = path.join(WS, "projects", pid);
+  fs.mkdirSync(path.join(base, "videos"), { recursive: true });
+  fs.writeFileSync(
+    path.join(base, "videos", "voiced.video.json"),
+    JSON.stringify(
+      {
+        format: "yui-video",
+        version: 1,
+        title: "Voiced cut",
+        scenes: [
+          {
+            id: "hook",
+            title: "The problem",
+            t0: 0,
+            t1: 6,
+            background: "#101418",
+            visual: { kind: "kinetic-text", lines: ["Studios ship slow"], emphasis: "title" },
+            caption: "The problem",
+            voice: { text: "Studios ship slow when review comes last", tone: "neutral" },
+          },
+          {
+            id: "reveal",
+            title: "The answer",
+            t0: 6,
+            t1: 10,
+            visual: { kind: "kinetic-text", lines: ["Storyboard review"] },
+            caption: "The answer",
+            voice: { text: "Storyboard review ships it faster", tone: "calm" },
+          },
+        ],
+      },
+      null,
+      1,
+    ),
+  );
+
+  await expect(page.getByRole("tab", { name: "Video" })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("tab", { name: "Video" }).click();
+  await expect(page.locator('canvas[aria-label="Video preview"]')).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(400);
+
+  // play → fetch TTS scene pertama → audio bunyi (icon speaker aktif).
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(page.getByLabel("Voice-over audio playing")).toBeVisible({ timeout: 20_000 });
+  const tts = (await (await request.get(`${MOCK}/__tts`)).json()) as {
+    count: number;
+    last: { text: string; voice: string } | null;
+  };
+  expect(tts.count).toBeGreaterThanOrEqual(1);
+  expect(tts.last?.text).toBe("Studios ship slow when review comes last");
+  expect(tts.last?.voice).toBe("Kore");
+
+  // pause → senyap (icon kembali muted/loading state, audio pause).
+  await page.getByRole("button", { name: "Pause" }).click();
+  await expect(page.getByLabel("Voice-over audio playing")).toHaveCount(0);
 });

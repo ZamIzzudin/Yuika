@@ -683,16 +683,21 @@ export default function Home() {
   const showTeamTab =
     activeId === "yui-conductor" || activeId === "yui-planner" || activeId === "yui-operator";
   useEffect(() => {
+    // gate tab: fitur aktif ATAU INTENSI eksplisit (path di-set oleh
+    // onOpen* dari kartu/Files) — tanpa syarat path, poll 4s belum
+    // menemukan file baru → tab “video” langsung di-revert ke chat
+    // (race D238: klik "Open in Video tab" saat file baru ditulis).
     const gate: Partial<Record<WorkspaceTab, boolean>> = {
       terminal: showTerminalTab,
       design: showDesignTab,
-      diagram: showDiagramTab,
-      sculpt: showSculptTab,      video: showVideoTab,
+      diagram: showDiagramTab || diagramPath !== null,
+      sculpt: showSculptTab || sculptPath !== null,
+      video: showVideoTab || videoPath !== null,
       board: showTaskTab,
       team: showTeamTab,
     };
     if (mainTab in gate && !gate[mainTab as WorkspaceTab]) setMainTab("chat");
-  }, [mainTab, showTerminalTab, showDesignTab, showDiagramTab, showSculptTab, showVideoTab, showTaskTab, showTeamTab]);
+  }, [mainTab, showTerminalTab, showDesignTab, showDiagramTab, showSculptTab, showVideoTab, showTaskTab, showTeamTab, diagramPath, sculptPath, videoPath]);
 
   async function send(text: string) {
     if (!sessionId) return;

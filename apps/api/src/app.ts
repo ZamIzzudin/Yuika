@@ -23,6 +23,7 @@ import { registerPersonaRoutes } from "./routes/personas.js";
 import { registerDesignRoutes } from "./routes/design.js";
 import { registerSettingsRoutes } from "./routes/settings.js";
 import { registerSkillRoutes } from "./routes/skills.js";
+import { registerTtsRoutes } from "./routes/tts.js"; // D240: TTS voice-over preview video
 import { registerUsageRoutes } from "./routes/usage.js";
 import { registerPortalRoutes } from "./routes/portal.js";
 import { registerWorkflowRoutes } from "./routes/workflows.js";
@@ -108,6 +109,7 @@ export function buildApp(rt?: YuiRuntime, opts?: { settingsDeps?: SettingsDeps }
   registerDesignRoutes(app, getRt); // P2-DSN-3: tab Design (embed viewer)
   registerSettingsRoutes(app, getRt, opts?.settingsDeps);
   registerSkillRoutes(app, getRt);
+  registerTtsRoutes(app, getRt);
   registerUsageRoutes(app, getRt);
   registerTerminalRoutes(app, getRt); // : tab Terminal
   registerScreenRoutes(app, getRt); //  (P2-SCR): shared live screen + lease

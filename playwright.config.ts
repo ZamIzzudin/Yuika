@@ -54,6 +54,10 @@ export default defineConfig({
         YUI_VISION_BASE_URL: `http://127.0.0.1:${MOCK_PORT}/v1`,
         YUI_VISION_API_KEY: "e2e-vision-key",
         YUI_VISION_MODEL: "mock-vision",
+        // D240: TTS slot → mock provider (endpoint generateContent AUDIO,
+        // PCM sine deterministik; rekaman via GET /__tts).
+        YUI_TTS_API_KEY: "e2e-tts-key",
+        YUI_TTS_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`,
         YUI_API_PORT: String(API_PORT),
         YUI_API_HOST: "127.0.0.1",
         YUI_DB_PATH: "e2e/.tmp/e2e.db",

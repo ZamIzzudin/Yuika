@@ -2807,3 +2807,49 @@ suggestedFilename short.webm + toast 'Exported short.webm'.
 
 Verification: core 957 + 16 skipped, web 75, tsc core/web, biome,
 e2e video 7/7. F8 75%.
+
+### Batch D240 - Video Studio D3a: TTS voice-over preview (2026-12-22)
+
+User request (F8 Batch D): voice-over for video scenes.
+
+- core @yuika/core/tts (NEW): synthesizeSpeech - Gemini
+  generateContent with responseModalities AUDIO -> inlineData PCM
+  L16 (rate parsed from mime) -> WAV via pcmToWav (RIFF header).
+  Scene tone maps to prebuilt voice (neutral Kore, calm Aoede,
+  energetic Puck) + natural-language style prefix. Env slot
+  YUI_TTS_API_KEY / YUI_TTS_BASE_URL / YUI_TTS_MODEL - partial
+  config = OFF (the vision-slot pattern). fetchImpl injectable for
+  deterministic tests.
+- API POST /api/projects/:id/tts {text, tone} -> audio/wav. Cache
+  per project at .yui/tts/<sha1(model+tone+text)>.wav - identical
+  scripts are never synthesized twice. 503 with an honest error
+  when TTS is not configured; 400 for empty/oversized text.
+- VideoTab playback: when PLAY is pressed and the active scene has
+  voice, the audio is fetched once per scene (map cache), played
+  from offset t-t0. Scrubbing, pausing, or scene changes stop the
+  audio (silent scrub - honest simplicity). Failure (incl. 503)
+  marks the scene failed - no retry spam - and the canvas chip
+  stays "voice-over (muted)"; a SpeakerSlash/ SpeakerHigh icon in
+  the control row carries the state. renderVideoFrame gains
+  opts.voiceMuted (chip label "voice-over" while audible).
+- e2e mock-provider: POST *:generateContent with AUDIO modality ->
+  deterministic 440Hz sine PCM (24kHz L16), requests recorded,
+  GET /__tts. playwright env wires YUI_TTS_* to the mock.
+- FIX (race, bug class of D238): the tab gate effect reverted
+  mainTab "video" back to "chat" when the 4s file poll had not
+  yet discovered a just-written video file - clicking "Open in
+  Video tab" from an artifact card right after video_write could
+  bounce. Gate now also passes when the path was set explicitly
+  (diagram/sculpt/video) - intent beats discovery timing.
+- .env.example: YUI_TTS_* documented (local .env reuses the vision
+  Gemini key; never committed).
+
+Tests: core tts 5 (WAV header fields; request shape + style/voice
+mapping; unknown tone defaults; mime rate honored; honest errors;
+env partial -> null). E2E video.spec +1 (D240): play a voiced
+doc -> speaker icon "Voice-over audio playing" + mock received
+the script text with voice Kore -> pause -> icon gone. D233 note
+assertion updated (preview is no longer silent).
+
+Verification: core 962 + 16 skipped, web 75, tsc core/api/web,
+biome, e2e video 8/8. F8 85%.

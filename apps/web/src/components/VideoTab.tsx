@@ -10,8 +10,11 @@
 // via storyboardNodeId).
 // D238: player craft — frame-step (±1/fps), speed 0.5x/1x/2x, loop,
 // chip scene AKTIF di-highlight + label scene di bar waktu.
+// D240: voice-over TTS — audio per scene di-fetch saat play (route
+// /api/projects/:id/tts, cache per project di server); scrub = senyap
+// (hanya play natural yang bersuara); gagal/503 → turun muted jujur.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CaretLeft, CaretRight, ChartPie, ChatCircleText, DownloadSimple, Pause, Play, Repeat, Warning } from "@phosphor-icons/react";
+import { CaretLeft, CaretRight, ChartPie, ChatCircleText, DownloadSimple, Pause, Play, Repeat, SpeakerHigh, SpeakerSlash, Warning } from "@phosphor-icons/react";
 import type { FileNode } from "@yuika/contracts";
 import type { VideoDoc } from "@yuika/core/video";
 import { parseVideoDoc, videoDuration } from "@yuika/core/video";
@@ -94,6 +97,10 @@ export function VideoTab({
   // D237: scene terpilih utk attach (click / Shift+click; pola D229 —
   // read-only viewer + seleksi sebagai context revisi).
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  // D240: audio voice-over per scene (map id → entry; play natural saja,
+  // scrub senyap — offset dihitung dari tRef saat play mulai).
+  const voiceMapRef = useRef<Map<string, { status: "loading" | "ready" | "failed"; audio: HTMLAudioElement | null; url: string }>>(new Map());
+  const [voiceState, setVoiceState] = useState<"none" | "ready" | "failed">("none");
 
   const duration = useMemo(() => (doc ? videoDuration(doc) : 0), [doc]);
   const issues = useMemo(() => (doc ? videoLint(doc) : []), [doc]);
@@ -215,6 +222,7 @@ export function VideoTab({
       sculptMode: sculptActive !== null,
       loadingText: loading,
       selectedSceneIds: selectedIds,
+      voiceMuted: voiceState !== "ready",
     });
     // layer 3D: tampil hanya saat scene sculpt aktif + sudah siap.
     const gl = glRef.current;
@@ -223,7 +231,7 @@ export function VideoTab({
       layerRef.current.resize(cssW, cssH, dpr);
       layerRef.current.render(activeScene!, t);
     }
-  }, [doc, t, assetTick, box.w, box.h, sculptActive, sculptState, activeScene, selectedIds]);
+  }, [doc, t, assetTick, box.w, box.h, sculptActive, sculptState, activeScene, selectedIds, voiceState]);
 
   // D235: muat source .sculpt scene aktif (kernel browser — invariant
   // preview = export) → layer three.js passif. Reload saat rev naik
@@ -335,6 +343,73 @@ export function VideoTab({
   // toggle; dokumen berganti → seleksi direset (id lama tidak valid).
   useEffect(() => {
     setSelectedIds([]);
+  }, [sel]);
+
+  // D240: voice-over TTS — bila scene aktif punya voice SAAT play: fetch
+  // (sekali per scene, map cache) → HTMLAudio mulai dari offset t-t0.
+  // Scrub/pause/scene berganti → audio berhenti (senyap). Gagal fetch
+  // (termasuk 503 belum-konfigurasi) → status failed, chip tetap muted,
+  // tanpa spam retry (status disimpan per scene).
+  useEffect(() => {
+    const s = activeScene;
+    if (!playing || !s?.voice) {
+      for (const v of voiceMapRef.current.values()) v.audio?.pause();
+      // pause/scene tanpa voice → “none” (bukan ready: ikon mengatakan
+      // PLAYING — jujur saat berhenti bunyi, walau audio scene sudah siap).
+      setVoiceState("none");
+      return;
+    }
+    let alive = true;
+    const entry = voiceMapRef.current.get(s.id);
+    if (entry?.status === "ready" && entry.audio) {
+      setVoiceState("ready");
+      const audio = entry.audio;
+      audio.currentTime = Math.max(0, Math.min(audio.duration || 1e9, tRef.current - s.t0));
+      void audio.play().catch(() => setVoiceState("failed"));
+      return () => {
+        alive = false;
+        audio.pause();
+      };
+    }
+    if (entry && entry.status !== "loading") {
+      // sudah pernah gagal → jangan spam retry.
+      setVoiceState("failed");
+      return;
+    }
+    voiceMapRef.current.set(s.id, { status: "loading", audio: null, url: "" });
+    void (async () => {
+      try {
+        const r = await authFetch(apiUrl(`/api/projects/${projectId}/tts`), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ text: s.voice!.text, tone: s.voice!.tone }),
+        });
+        if (!r.ok) throw new Error(`tts unavailable (HTTP ${r.status})`);
+        const blob = await r.blob();
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        voiceMapRef.current.set(s.id, { status: "ready", audio, url });
+        if (!alive) return;
+        setVoiceState("ready");
+        audio.currentTime = Math.max(0, Math.min(audio.duration || 1e9, tRef.current - s.t0));
+        void audio.play().catch(() => setVoiceState("failed"));
+      } catch {
+        voiceMapRef.current.set(s.id, { status: "failed", audio: null, url: "" });
+        if (alive) setVoiceState("failed");
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [activeScene, playing, projectId]);
+
+  // D240: dokumen berganti → buang audio + objectURL lama.
+  useEffect(() => {
+    for (const v of voiceMapRef.current.values()) {
+      if (v.url) URL.revokeObjectURL(v.url);
+    }
+    voiceMapRef.current.clear();
+    setVoiceState("none");
   }, [sel]);
   const clickScene = (id: string, shift: boolean): void => {
     setSelectedIds((prev) => {
@@ -503,6 +578,27 @@ export function VideoTab({
             >
               <Repeat size={14} weight={loop ? "fill" : "regular"} />
             </Button>
+            {activeScene?.voice && (
+              <span
+                className="flex items-center text-caption text-dim"
+                aria-label={
+                  voiceState === "ready"
+                    ? "Voice-over audio playing"
+                    : voiceState === "failed"
+                      ? "Voice-over muted (TTS unavailable)"
+                      : "Voice-over loading"
+                }
+                title={
+                  voiceState === "ready"
+                    ? "Voice-over audio playing during playback"
+                    : voiceState === "failed"
+                      ? "Voice-over muted (TTS unavailable)"
+                      : "Loading voice-over audio"
+                }
+              >
+                {voiceState === "ready" ? <SpeakerHigh size={14} /> : <SpeakerSlash size={14} />}
+              </span>
+            )}
             <input
               type="range"
               min={0}
@@ -587,7 +683,7 @@ export function VideoTab({
             </div>
           )}
           <p className="text-caption text-dim">
-            Preview is silent: voice-over text is stored for pacing (TTS is a later batch).
+            Voice-over plays during playback (scene text synthesized via TTS); scrubbing is silent. Export audio arrives in the next batch.
           </p>
         </>
       ) : (
