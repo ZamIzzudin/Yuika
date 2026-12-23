@@ -1,5 +1,5 @@
 "use client";
-// D172: tab Diagram — viewer read-only utk file .diagram.json (hasil
+// D172/D229: tab Diagram — viewer read-only utk file .diagram.json (hasil
 // diagram_write persona SEMUA persona). Tab muncul saat file diagram ada
 // di project (gating di page.tsx, poll tree). User: auto-fit, zoom/pan,
 // export PNG + view/copy/download kode JSON sumber (D175); TIDAK ada
@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BracketsCurly,
   ChartPie,
+  ChatText,
   FileArrowDown,
   FilePng,
   FrameCorners,
@@ -24,7 +25,8 @@ import { apiUrl, authFetch } from "@/lib/api";
 import { Button, EmptyState, Select } from "./ui";
 import { toastErr, toastOk } from "./ui/toast";
 import { drawDiagramDoc, diagramFit, exportDiagramPng } from "@/lib/diagram/render";
-import { diagramLint, prepareDiagramDoc } from "@yuika/core/diagram";
+import { diagramLint, isPositionedNode, prepareDiagramDoc } from "@yuika/core/diagram";
+import { makeDiagramRefs, type DiagramRefPayload } from "@/lib/diagram/ref";
 import { ANN_STYLE, annotationsByTarget } from "@/lib/diagram/edges";
 import { useAssetNotify } from "@/lib/designAssets";
 
@@ -53,12 +55,15 @@ export function DiagramTab({
   projectId,
   initialPath,
   rev,
+  onAttachToChat,
 }: {
   projectId: string;
   /** dari klik file .diagram.json di tab Files. */
   initialPath?: string | null;
   /** naik saat tree berubah (page.tsx poll) → refresh daftar file. */
   rev?: number;
+  /** D229: node terpilih di-attach ke composer chat (paritas D180). */
+  onAttachToChat?: (refs: DiagramRefPayload[]) => void;
 }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [sel, setSel] = useState<string>("");
@@ -76,6 +81,19 @@ export function DiagramTab({
   const cvRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
+  // D229: seleksi node (click = single, Shift+click = toggle,
+  // Shift+drag = marquee) utk attach ke chat. Overlay digambar di
+  // canvas interaktif SETELAH render doc; export PNG merender doc
+  // terpisah jadi seleksi tidak pernah bocor ke file.
+  const [selIds, setSelIds] = useState<string[]>([]);
+  const [marq, setMarq] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const marqRef = useRef<{ x0: number; y0: number; moved: boolean } | null>(null);
+
+  // D229: seleksi di-reset saat file/dokumen berganti.
+  useEffect(() => {
+    setSelIds([]);
+    setMarq(null);
+  }, [sel, doc]);
   const assetTick = useAssetNotify();
   // D174: prepare (auto-layout + band judul) + lint (masalah visual
   // dihasilkan persona; bar amber utk user, bukan error keras).
@@ -200,7 +218,37 @@ export function DiagramTab({
     ctx.scale(view.scale, view.scale);
     drawDiagramDoc(ctx, prepared);
     ctx.restore();
-  }, [prepared, view, size.w, size.h, assetTick]);
+    // D229: overlay seleksi + marquee (interaktif saja, bukan export).
+    ctx.save();
+    ctx.translate(view.ox, view.oy);
+    ctx.scale(view.scale, view.scale);
+    const lw = 2 / view.scale;
+    for (const n of prepared.nodes) {
+      if (!selIds.includes(n.id)) continue;
+      if (!isPositionedNode(n) || n.x === undefined || n.y === undefined) continue;
+      ctx.fillStyle = "rgba(0,124,247,0.10)";
+      ctx.strokeStyle = "rgba(0,124,247,0.9)";
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.roundRect(n.x - 3, n.y - 3, (n.w ?? 0) + 6, (n.h ?? 0) + 6, 6);
+      ctx.fill();
+      ctx.stroke();
+    }
+    if (marq) {
+      const mx = Math.min(marq.x0, marq.x1);
+      const my = Math.min(marq.y0, marq.y1);
+      const mw = Math.abs(marq.x1 - marq.x0);
+      const mh = Math.abs(marq.y1 - marq.y0);
+      ctx.fillStyle = "rgba(0,124,247,0.06)";
+      ctx.fillRect(mx, my, mw, mh);
+      ctx.strokeStyle = "rgba(0,124,247,0.8)";
+      ctx.lineWidth = lw;
+      ctx.setLineDash([6 / view.scale, 4 / view.scale]);
+      ctx.strokeRect(mx, my, mw, mh);
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }, [prepared, view, size.w, size.h, assetTick, selIds, marq]);
 
   // D176: hover tooltip annotation — hit-test node ber-annotation di world
   // coords (inverse transform view); tooltip React overlay (canvas tetap
@@ -262,18 +310,87 @@ export function DiagramTab({
         return { scale, ox: mx - wx * scale, oy: my - wy * scale };
       });
     };
+    // D229: world coords + hit-test node (posisi resolved oleh prepare).
+    const toWorld = (e: MouseEvent): { wx: number; wy: number } => {
+      const rect = cv.getBoundingClientRect();
+      return {
+        wx: (e.clientX - rect.left - (view?.ox ?? 0)) / (view?.scale ?? 1),
+        wy: (e.clientY - rect.top - (view?.oy ?? 0)) / (view?.scale ?? 1),
+      };
+    };
+    const nodeAt = (wx: number, wy: number): string | null => {
+      if (!prepared) return null;
+      for (let i = prepared.nodes.length - 1; i >= 0; i--) {
+        const n = prepared.nodes[i]!;
+        if (!isPositionedNode(n) || n.x === undefined || n.y === undefined) continue;
+        if (wx >= n.x && wx <= n.x + (n.w ?? 0) && wy >= n.y && wy <= n.y + (n.h ?? 0)) return n.id;
+      }
+      return null;
+    };
     const onDown = (e: MouseEvent) => {
+      if (e.button !== 0) return;
+      const { wx, wy } = toWorld(e);
+      if (e.shiftKey) {
+        const hit = nodeAt(wx, wy);
+        if (hit) {
+          // Shift+click = toggle satu node.
+          setSelIds((cur) => (cur.includes(hit) ? cur.filter((i) => i !== hit) : [...cur, hit]));
+          return;
+        }
+        // Shift+drag dari area kosong = marquee multi-select.
+        marqRef.current = { x0: wx, y0: wy, moved: false };
+        setMarq({ x0: wx, y0: wy, x1: wx, y1: wy });
+        return;
+      }
       const rect = cv.getBoundingClientRect();
       dragRef.current = { x: e.clientX, y: e.clientY, ox: view?.ox ?? 0, oy: view?.oy ?? 0 };
       cv.style.cursor = "grabbing";
       void rect;
     };
     const onMove = (e: MouseEvent) => {
+      const m = marqRef.current;
+      if (m) {
+        const { wx, wy } = toWorld(e);
+        if (Math.abs(wx - m.x0) + Math.abs(wy - m.y0) > 3) m.moved = true;
+        setMarq((cur) => (cur ? { ...cur, x1: wx, y1: wy } : cur));
+        return;
+      }
       const d = dragRef.current;
       if (!d) return;
       setView((v) => (v ? { ...v, ox: d.ox + (e.clientX - d.x), oy: d.oy + (e.clientY - d.y) } : v));
     };
-    const onUp = () => {
+    const onUp = (e: MouseEvent) => {
+      const m = marqRef.current;
+      if (m) {
+        marqRef.current = null;
+        setMarq(null);
+        if (m.moved && prepared) {
+          const { wx, wy } = toWorld(e);
+          const x0 = Math.min(m.x0, wx);
+          const x1 = Math.max(m.x0, wx);
+          const y0 = Math.min(m.y0, wy);
+          const y1 = Math.max(m.y0, wy);
+          const hits: string[] = [];
+          for (const n of prepared.nodes) {
+            if (!isPositionedNode(n) || n.x === undefined || n.y === undefined) continue;
+            const nx1 = n.x + (n.w ?? 0);
+            const ny1 = n.y + (n.h ?? 0);
+            if (n.x <= x1 && nx1 >= x0 && n.y <= y1 && ny1 >= y0) hits.push(n.id);
+          }
+          setSelIds(hits);
+        }
+        return;
+      }
+      const d = dragRef.current;
+      if (d) {
+        const moved = Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) >= 4;
+        if (!moved) {
+          // click tanpa drag: pilih node (atau kosongkan).
+          const { wx, wy } = toWorld(e);
+          const hit = nodeAt(wx, wy);
+          setSelIds(hit ? [hit] : []);
+        }
+      }
       dragRef.current = null;
       cv.style.cursor = "grab";
     };
@@ -293,6 +410,13 @@ export function DiagramTab({
       cv.removeEventListener("dblclick", onDbl);
     };
   }, [prepared, view, size.w, size.h]);
+
+  // D229: node terpilih → chip composer (paritas D180 sculpt attach).
+  function attachSelected(): void {
+    if (!doc || selIds.length === 0 || !onAttachToChat) return;
+    const refs = makeDiagramRefs(sel, doc, selIds);
+    if (refs.length > 0) onAttachToChat(refs);
+  }
 
   async function onExport(): Promise<void> {
     if (!prepared) return;
@@ -366,7 +490,13 @@ export function DiagramTab({
           </Select>
         </div>
         <div className="ml-auto flex items-center gap-1">
-          <span className="mr-1 hidden text-caption text-dim sm:inline">Read only</span>
+          {selIds.length > 0 ? (
+            <span className="mr-1 hidden text-caption text-accent sm:inline" data-testid="diagram-sel-count">
+              {selIds.length} selected
+            </span>
+          ) : (
+            <span className="mr-1 hidden text-caption text-dim sm:inline">Read only</span>
+          )}
           <Button
             variant="ghost"
             size="sm" className="!w-8 !px-0"
@@ -407,6 +537,22 @@ export function DiagramTab({
           >
             <BracketsCurly size={14} /> JSON
           </Button>
+          {onAttachToChat && selIds.length > 0 ? (
+            <Button variant="primary" size="sm" onClick={attachSelected} data-testid="diagram-attach">
+              <ChatText size={14} /> Attach to chat{selIds.length > 1 ? ` (${selIds.length})` : ""}
+            </Button>
+          ) : null}
+          {selIds.length > 0 ? (
+            <Button
+              variant="ghost"
+              size="sm" className="!w-8 !px-0"
+              aria-label="Clear selection"
+              title="Clear node selection"
+              onClick={() => setSelIds([])}
+            >
+              <X size={15} />
+            </Button>
+          ) : null}
           <Button variant="primary" size="sm" onClick={() => void onExport()} disabled={!prepared}>
             <FilePng size={14} /> Export PNG
           </Button>

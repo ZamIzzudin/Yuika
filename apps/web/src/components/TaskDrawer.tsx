@@ -30,6 +30,7 @@ import { SkillsTab } from "./SkillsTab";
 import { FileTab } from "./FileTab";
 import { DesignTab } from "./DesignTab";
 import { DiagramTab } from "./DiagramTab";
+import type { DiagramRefPayload } from "@/lib/diagram/ref";
 import { SculptTab } from "./SculptTab";
 import type { DesignRefPayload } from "@/lib/designRef";
 import type { SculptRefPayload } from "@/lib/sculpt/ref";
@@ -571,6 +572,7 @@ export function ProjectTabs({
   onDeleted,
   onDesignAttach,
   onSculptAttach,
+  onDiagramAttach,
   onOpenDiagram,
   diagramPath,
   diagramRev,
@@ -596,6 +598,8 @@ export function ProjectTabs({
   onDesignAttach?: (refs: DesignRefPayload[]) => void;
   /** D180: part .sculpt terpilih → attach ke composer chat (chip). */
   onSculptAttach?: (refs: SculptRefPayload[]) => void;
+  /** D229: node diagram terpilih → chip composer (paritas D180). */
+  onDiagramAttach?: (refs: DiagramRefPayload[]) => void;
   /** D172: klik file .diagram.json di tab Files → buka tab Diagram. */
   diagramPath?: string | null;
   /** D172: naik saat file diagram project berganti (poll page.tsx). */
@@ -1092,7 +1096,12 @@ export function ProjectTabs({
         )}
       {/* D172: diagram visual (.diagram.json) — read-only + export PNG. */}
       {loaded && activeTab === "diagram" && (
-        <DiagramTab projectId={project.id} initialPath={diagramPath} rev={diagramRev} />
+        <DiagramTab
+          projectId={project.id}
+          initialPath={diagramPath}
+          rev={diagramRev}
+          onAttachToChat={onDiagramAttach}
+        />
       )}
       {/* D174: sculpt 3D (.sculpt) — viewer three.js, kernel browser (preview = export). */}
       {loaded && activeTab === "sculpt" && (

@@ -3,9 +3,10 @@
 // diekstrak dari ChatView.tsx supaya file itu kembali < 800 baris
 // (rule boundary P2-QUA-1: daftar pengecualian ukuran harus menyusut).
 // Murni presentasional: state + upload tetap di ChatView.
-import { Cube, FrameCorners, Paperclip, WarningCircle, X } from "@phosphor-icons/react";
+import { ChartPie, Cube, FrameCorners, Paperclip, WarningCircle, X } from "@phosphor-icons/react";
 import { designRefLabel, type DesignRefPayload } from "@/lib/designRef";
 import { sculptRefLabel, type SculptRefPayload } from "@/lib/sculpt/ref";
+import { diagramRefLabel, type DiagramRefPayload } from "@/lib/diagram/ref";
 
 export interface ComposerAttachChipsProps {
   /** D93: komponen desain dari canvas (klik kanan → Attach to chat). */
@@ -14,6 +15,9 @@ export interface ComposerAttachChipsProps {
   /** D180: part .sculpt dari viewer 3D (tombol Attach to chat). */
   sculptRefs?: SculptRefPayload[];
   onRemoveSculptRef?: (idx: number) => void;
+  /** D229: node diagram terpilih dari viewer Diagram (tombol Attach to chat). */
+  diagramRefs?: DiagramRefPayload[];
+  onRemoveDiagramRef?: (idx: number) => void;
   /** D201: VIEW (PNG user-captured: model/rig/UV) dari tab Sculpt. */
   /** Lampiran dokumen (upload → uploads/ sesi). D183: progress = persen
    *  upload (0-100) saat busy — chip menampilkan bar progres. */
@@ -26,6 +30,8 @@ export function ComposerAttachChips({
   onRemoveDesignRef,
   sculptRefs,
   onRemoveSculptRef,
+  diagramRefs,
+  onRemoveDiagramRef,
   attachments,
   onRemoveAttachment,
 }: ComposerAttachChipsProps) {
@@ -82,6 +88,31 @@ export function ComposerAttachChips({
         </div>
       )}
 
+      {/* D229: chip node diagram (attach dari viewer Diagram via tombol
+          "Attach to chat"; paritas D93/D180) */}
+      {(diagramRefs ?? []).length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          {diagramRefs!.map((r, i) => (
+            <div
+              key={`${r.relPath}-${i}`}
+              className="flex items-center gap-2 rounded-md2 border border-accent/40 bg-accent/5 px-2.5 py-1.5 text-caption"
+            >
+              <ChartPie size={12} className="shrink-0 text-accent" aria-hidden />
+              <span className="min-w-0 flex-1 truncate text-primary" title={diagramRefLabel(r)}>
+                {diagramRefLabel(r)}
+              </span>
+              <button
+                type="button"
+                className="cursor-pointer text-dim transition-colors hover:text-primary"
+                aria-label={`Remove diagram nodes ${r.fileName}`}
+                onClick={() => onRemoveDiagramRef?.(i)}
+              >
+                <X size={12} weight="bold" aria-hidden />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
       {/* Lampiran chat: chip dokumen terpilih (upload → uploads/ sesi).
           D183: busy = progress bar persen; error = pesan English pendek
           (lengkap di tooltip). */}

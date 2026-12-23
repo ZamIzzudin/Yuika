@@ -2317,3 +2317,42 @@ bounds + non-overlap + deterministik, sankey kolom/tinggi/offset/
 siklus, network determinisme + bounds + node tunggal, hashSeed,
 prepareDiagramDoc + lint kind baru + default size). Full suite: core
 887 passed + 16 skipped, web 58, tsc + biome bersih.
+
+### Batch D229 - node selection + attach to chat (2026-12-22)
+
+User request: pick diagram components (drag cursor for multi,
+Shift+click for toggle) then attach them to chat for revision.
+The Diagram tab stays read-only (persona = source of truth), but
+nodes can now be SELECTED and sent as context.
+
+Interaction (DiagramTab): plain click = select single (click on
+empty = clear), Shift+click = toggle one node, Shift+drag from an
+empty area = marquee rect multi-select (bbox hit-test in world
+coords; plain drag stays pan). The selection overlay and marquee
+are drawn AFTER the doc render on the interactive canvas only;
+PNG export renders the doc separately so a selection never leaks
+into the file. Toolbar: "N selected" label, Attach to chat button,
+clear button.
+
+Attach (parity with D93 design / D180 sculpt): new module
+lib/diagram/ref.ts - payload per file (relPath, title, totalNodes,
+nodeIds, summaries "id (type title)", verbatim node JSON; capped 2
+files x 12 nodes), chip label, [diagram nodes attached] marker,
+build text (fenced json + read_file/diagram_write hint), parse
+back for bubbles (chip + collapsed JSON). Wiring: TaskDrawer
+onDiagramAttach -> page state + toast -> ChatView embeds the text
+after the design/sculpt blocks, cleared on all three send paths
+(chat, workflow brief, steer); new ComposerAttachChips chip;
+ChatBubbles renders chip + Node data collapsed.
+
+Tests: lib/diagram/__tests__/ref.test.ts 5 cases (payload in doc
+order + summary + verbatim JSON, node cap + unknown id + empty,
+truncated label, build/parse roundtrip + hint stripped, no marker
+-> null). E2E diagram.spec D229 (single click -> clear ->
+Shift+click 2 -> marquee 4 -> attach -> toast + composer chip ->
+remove chip). Bug caught by the e2e: onRemoveDiagramRef was not
+wired in page.tsx (chip X was a no-op) - now wired at both
+ChatView sites.
+
+Verification: web 63/63 (6 files), tsc web, biome clean, e2e D229
+green (44.8s).

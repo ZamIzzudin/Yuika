@@ -10,8 +10,10 @@ import { apiUrl, authFetch } from "@/lib/api";
 import { toastErr } from "../ui/toast";
 import { parseDesignAttachment } from "@/lib/designRef";
 import { parseSculptAttachment } from "@/lib/sculpt/ref";
+import { parseDiagramAttachment } from "@/lib/diagram/ref";
 import {
   CaretDown,
+  ChartPie,
   ChatTeardropText,
   Cube,
   DownloadSimple,
@@ -101,6 +103,9 @@ export function ChatBubbles({
                       // D180: blok [sculpt parts attached] dirender sebagai chip
                       // + source collapsed (paritas design D93).
                       const satt = parseSculptAttachment(it.text ?? "");
+                      // D229: blok [diagram nodes attached] dirender sebagai chip
+                      // + JSON collapsed (paritas design/sculpt).
+                      const datt = parseDiagramAttachment(it.text ?? "");
                       return (
                         <>
                           {satt?.labels.map((l, k) => (
@@ -113,6 +118,22 @@ export function ChatBubbles({
                               <span className="max-w-[280px] truncate">{l}</span>
                             </span>
                           ))}
+                          {datt?.labels.map((l, k) => (
+                            <span
+                              key={`d${k}`}
+                              className="mb-1 flex items-center gap-1.5 rounded-md2 bg-black/10 px-2 py-1 text-caption text-onlight"
+                              title={l}
+                            >
+                              <ChartPie size={11} className="shrink-0" aria-hidden />
+                              <span className="max-w-[280px] truncate">{l}</span>
+                            </span>
+                          ))}
+                          {datt?.source ? (
+                            <details className="mb-1">
+                              <summary className="cursor-pointer text-caption text-onlight/70">Node data</summary>
+                              <pre className="mt-1 max-h-48 overflow-auto rounded-md2 bg-black/10 p-2 text-caption whitespace-pre-wrap">{datt.source}</pre>
+                            </details>
+                          ) : null}
                           {satt?.source ? (
                             <details className="mb-1">
                               <summary className="cursor-pointer text-caption text-onlight/70">Part source</summary>

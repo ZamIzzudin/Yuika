@@ -27,12 +27,12 @@
 | F3 Design-to-code (embedded canvas) | 100% | SELESAI (D86): draw loop live + generate acceptance + golden path |
 | F4 Persona training & QA | 100% | CLOSED 2026-11-14: blind test dihapus (konsep), Forge v2 + share jadi penutup |
 | F5 Publish prep (GERBANG) | 60% | 9/15 gerbang; sisa: PUB-2 lisensi, smoke rutin, sandbox run staging, 10 user, mobile push, analytics, feedback, sec-review |
-| F6 Diagram Maker (visual workspace) | 78% | v2 core selesai (D174); 19 chartKind (D228: radar/histogram/box-plot/treemap/cohort/sankey/network, layout deterministik di core); sisa: geo map (defer data), export SVG/PDF + CSV, interaksi hover/drill/legend filter, rekomendasi chart otomatis |
+| F6 Diagram Maker (visual workspace) | 85% | v2 core selesai (D174); 19 chartKind (D228: radar/histogram/box-plot/treemap/cohort/sankey/network, layout deterministik di core); seleksi node + attach ke chat utk revisi (D229: click/Shift+click/marquee → chip composer, blok JSON node ditanam ke pesan); sisa: geo map (defer data), export SVG/PDF + CSV, interaksi drill-down/expand/legend filter, rekomendasi chart otomatis |
 | F7 Sculpt Studio (3D assets) | 100% | v1 + pipeline reference-to-3D (D184-D196) + kernel v2-v4 (D206-D212: dmath, shadow, SSAO, GGX, camera strategy, slope bias, plane-reference AO, alpha skip) + craft rules Angelo (D213) + BAKING fase 6 (D214/D215: bake stylized deterministik + GLB unlit + tool asset3d_bake) + operator parametrik (D216: roundedBox/lathe/tube/sheet) + preset material (D217) + blend organik smin-style (D218) + keyframe tracks glTF (D219) + soft triplanar UV uv box (D221) + tekstur prosedural tex (D222: 7 pattern, 3 jalur konsisten kernel/bake/GLB) + easing keyframe in/out/inout densify-LINEAR (D223) + photo comparison vision `asset3d_compare_photo` (D227); CLOSED 2026-12-22 (sisa AOV-lite = fase Nolan, defer terdefinisi) |
 
 ```
 F1 [##########] 100%  F2 [##########] 100%  F3 [##########] 100%
-F4 [##########] 100%  F5 [######····] 60%  F6 [########··] 78%
+F4 [##########] 100%  F5 [######····] 60%  F6 [#########·] 85%
 F7 [##########] 100%
 ```
 
@@ -412,7 +412,7 @@ Keputusan sadar, bukan hilang. Dirinci kembali saat masuk fasenya:
 
 ---
 
-## F6 · Diagram Maker (visual workspace) — 78%
+## F6 · Diagram Maker (visual workspace) — 85%
 
 Persona menulis dokumen visual deklaratif (.diagram.json); user melihat
 tab Diagram read-only (canvas Yuika, zoom/pan, export PNG). Semua persona
@@ -454,9 +454,17 @@ Sisa (roadmap, prioritas rendah sampai ada permintaan):
       butuh data boundary (lisensi + ukuran bundle) — alternatif
       shape/network/sankey.
 - [ ] Geo map (defer terdefinisi: data boundary + lisensi + bundle).
+- [x] **D229**: seleksi node di tab Diagram — click = single,
+      Shift+click = toggle, Shift+drag = marquee multi; overlay aksen
+      di canvas interaktif (export PNG merender doc terpisah →
+      seleksi tidak pernah bocor). Tombol Attach to chat → chip
+      composer → blok JSON node verbatim ditanam ke pesan user
+      (paritas D93 design / D180 sculpt: transparan, ter-persist,
+      bubble merender chip + JSON collapsed).
 - [ ] Export SVG/PDF (PNG 2x saat ini) + CSV data chart.
-- [ ] Interaksi output: hover tooltip, drill-down, expand/collapse branch,
-      legend filtering (kini read-only murni by design).
+- [ ] Interaksi output lanjutan: drill-down, expand/collapse branch,
+      legend filtering (hover tooltip D176 + seleksi+attach D229 sudah ada;
+      tab tetap read-only: editing tetap milik persona).
 - [ ] Rekomendasi otomatis pilihan chart dari struktur data (kini panduan
       skill).
 

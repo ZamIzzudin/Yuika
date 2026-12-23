@@ -345,3 +345,109 @@ test("D174: v2 flow-lr + waterfall/timeline/legend + lint bar overlap", async ({
   await expect(page.getByText(/Nodes overlap: a, b/)).toBeVisible({ timeout: 10_000 });
   // file invalid → tombol JSON tetap bisa (raw apa adanya, utk debug).
 });
+// E2E D229: seleksi node diagram (click single, Shift+click toggle,
+// Shift+drag marquee multi) + Attach to chat → chip composer.
+const doc229 = {
+  format: "yui-diagram",
+  version: 1,
+  title: "Selection demo",
+  size: { w: 1200, h: 700 },
+  nodes: [
+    { id: "kpi", type: "metric", x: 40, y: 40, w: 220, h: 120, value: "3.4x", label: "growth" },
+    { id: "bar", type: "chart", x: 320, y: 40, w: 420, h: 260, title: "Share", chartKind: "bar", categories: ["A", "B", "C"], series: [{ values: [12, 30, 8] }] },
+    { id: "txt", type: "text", x: 40, y: 220, w: 220, h: 120, title: "Take", text: "Rising fast." },
+    { id: "go", type: "shape", x: 800, y: 80, w: 160, h: 90, shapeKind: "diamond", label: "decide" },
+  ],
+  edges: [],
+};
+
+test("D229: seleksi node (click/Shift+click/marquee) + attach ke chat", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+
+  const nm = `Diagram Sel ${Date.now()}`;
+  await page.getByRole("button", { name: "New project" }).click();
+  await page.getByPlaceholder("Project Name").fill(nm);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+
+  // pid via API (pola D172).
+  const API = "http://127.0.0.1:3291";
+  const list = (await (await page.request.get(`${API}/api/projects`)).json()) as {
+    projects: { id: string; name: string }[];
+  };
+  const proj = list.projects.find((p) => p.name === nm);
+  expect(proj).toBeTruthy();
+
+  // persona aktif dulu (workspace tabs + composer chat butuh sesi).
+  await page.getByRole("button", { name: "Picasso Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByPlaceholder(/Describe a task/)).toBeVisible({ timeout: 30_000 });
+
+  // seed diagram (manual x/y supaya posisi node deterministik).
+  const dir = path.join(WS, "projects", proj!.id, "reports");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "sel.diagram.json"), JSON.stringify(doc229, null, 1));
+
+  await expect(page.getByRole("tab", { name: "Diagram" })).toBeVisible({ timeout: 12_000 });
+  await page.getByRole("tab", { name: "Diagram" }).click();
+  const cv = page.locator("canvas").last();
+  await expect(cv).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(1200);
+
+  // world→screen: replikasi diagramFit (pad 28, cap scale 1).
+  const box = await cv.boundingBox();
+  expect(box).toBeTruthy();
+  const pad = 28;
+  const sc = Math.min((box!.width - pad * 2) / doc229.size.w, (box!.height - pad * 2) / doc229.size.h, 1);
+  const ox = (box!.width - doc229.size.w * sc) / 2;
+  const oy = (box!.height - doc229.size.h * sc) / 2;
+  const nodeCenter = (id: string) => {
+    const n = doc229.nodes.find((x) => x.id === id)!;
+    return { x: box!.x + ox + (n.x + n.w / 2) * sc, y: box!.y + oy + (n.y + n.h / 2) * sc };
+  };
+  const world = (wx: number, wy: number) => ({ x: box!.x + ox + wx * sc, y: box!.y + oy + wy * sc });
+
+  // click polos di node → single select.
+  const sel = page.getByTestId("diagram-sel-count");
+  const kpi = nodeCenter("kpi");
+  await page.mouse.click(kpi.x, kpi.y);
+  await expect(sel).toHaveText("1 selected");
+
+  // click kosong → clear.
+  const empty = world(8, 660);
+  await page.mouse.click(empty.x, empty.y);
+  await expect(sel).toHaveCount(0);
+
+  // Shift+click dua node → toggle bertambah.
+  await page.keyboard.down("Shift");
+  await page.mouse.click(kpi.x, kpi.y);
+  const bar = nodeCenter("bar");
+  await page.mouse.click(bar.x, bar.y);
+  await page.keyboard.up("Shift");
+  await expect(sel).toHaveText("2 selected");
+
+  // Shift+drag marquee mencakup semua node → 4 selected.
+  const m0 = world(5, 5);
+  const m1 = world(1150, 400);
+  await page.keyboard.down("Shift");
+  await page.mouse.move(m0.x, m0.y);
+  await page.mouse.down();
+  await page.mouse.move(m1.x, m1.y, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  await expect(sel).toHaveText("4 selected");
+
+  // attach → pindah ke chat + chip + toast.
+  const chip = page.getByText(/sel\.diagram\.json/);
+  await expect(page.getByTestId("diagram-attach")).toBeVisible();
+  await page.getByTestId("diagram-attach").click();
+  await expect(page.getByText("4 nodes attached to chat")).toBeVisible({ timeout: 10_000 });
+  // composer chat kembali (main tab) + chip attach tampil.
+  await expect(page.getByPlaceholder(/Describe a task/)).toBeVisible({ timeout: 15_000 });
+  await expect(chip.first()).toBeVisible({ timeout: 10_000 });
+
+  // chip bisa dibuang (X per chip).
+  await page.getByRole("button", { name: /Remove diagram nodes/ }).click();
+  await expect(chip.first()).toHaveCount(0);
+});
