@@ -12,7 +12,8 @@
     "./design": "./src/design/index.ts",
     "./design/client": "./src/design/client.ts",
     "./diagram": "./src/diagram/index.ts",
-    "./emulator": "./src/emulator/envelope.ts"
+    "./emulator": "./src/emulator/envelope.ts",
+    "./video": "./src/video/index.ts"
   },
   "scripts": {
     "test": "vitest run",

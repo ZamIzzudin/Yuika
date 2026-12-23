@@ -195,9 +195,11 @@ export default function Home() {
   // D174: tab Sculpt muncul saat file .sculpt ada di project (poll yang
   // sama dengan Diagram — satu request dua flag). sculptPath = aset yang
   // diminta lewat klik .sculpt/.glb di tab Files.
-  const [hasSculpts, setHasSculpts] = useState(false);
+  const [hasSculpts, setHasSculpts] = useState(false);  const [hasVideos, setHasVideos] = useState(false);
   const [sculptPath, setSculptPath] = useState<string | null>(null);
-  const [sculptRev, setSculptRev] = useState(0);
+  const [sculptRev, setSculptRev] = useState(0);  // D233: tab Video muncul saat file .video.json ada; rev naik saat isi berubah.
+  const [videoRev, setVideoRev] = useState(0);
+  const [videoPath, setVideoPath] = useState<string | null>(null);
   // Menu auto-close (fix test user #6): dropdown header persona + Sessions.
   const personaMenu = useMenuAutoClose<HTMLDetailsElement>();
   const sessionsMenu = useMenuAutoClose<HTMLDetailsElement>();
@@ -439,8 +441,8 @@ export default function Home() {
     if (!activeProjectId) {
       setHasDiagrams(false);
       setDiagramPath(null);
-      setHasSculpts(false);
-      setSculptPath(null);
+      setHasSculpts(false);      setHasVideos(false);
+      setSculptPath(null);      setVideoPath(null);
       return;
     }
     let alive = true;
@@ -448,14 +450,14 @@ export default function Home() {
     // mid-turn (kerja bertahap) → rev naik → tab Sculpt/Diagram reload
     // isi + viewer me-render ulang (progres terlihat, bukan jebret akhir).
     let prevDiag = new Map<string, number>();
-    let prevSculpt = new Map<string, number>();
+    let prevSculpt = new Map<string, number>();    let prevVideo = new Map<string, number>();
     const scan = async () => {
       try {
         const r = await authFetch(apiUrl(`/api/projects/${activeProjectId}/files`));
         if (!r.ok || !alive) return;
         const j = (await r.json()) as { tree: FileNode[] };
         const diag = collectArtifactSizes(j.tree, ".diagram.json");
-        const sculpt = collectArtifactSizes(j.tree, ".sculpt");
+        const sculpt = collectArtifactSizes(j.tree, ".sculpt");        const vids = collectArtifactSizes(j.tree, ".video.json");
         const found = diag.size;
         const foundSculpt = sculpt.size;
         if (!alive) return;
@@ -475,6 +477,14 @@ export default function Home() {
         if (artifactSizesChanged(prevSculpt, sculpt)) {
           if (prevSculpt.size > 0) setSculptRev((v) => v + 1);
           prevSculpt = sculpt;
+        }        // D233: video (file baru muncul / re-write mid-turn).
+        setHasVideos((prev) => {
+          if (vids.size > 0 && !prev) setVideoRev((v) => v + 1);
+          return vids.size > 0;
+        });
+        if (artifactSizesChanged(prevVideo, vids)) {
+          if (prevVideo.size > 0) setVideoRev((v) => v + 1);
+          prevVideo = vids;
         }
       } catch {
         /* poll berikutnya */
@@ -659,7 +669,7 @@ export default function Home() {
   // D172: tab Diagram tidak terikat persona (SEMUA persona menulis diagram).
   // D174: tab Sculpt juga tidak terikat persona (aset hasil asset3d_eval).
   const showDiagramTab = hasDiagrams;
-  const showSculptTab = hasSculpts;
+  const showSculptTab = hasSculpts;  const showVideoTab = hasVideos;
   const showTaskTab = activeId === "yui-planner" || activeId === "yui-conductor";
   const showTeamTab =
     activeId === "yui-conductor" || activeId === "yui-planner" || activeId === "yui-operator";
@@ -668,12 +678,12 @@ export default function Home() {
       terminal: showTerminalTab,
       design: showDesignTab,
       diagram: showDiagramTab,
-      sculpt: showSculptTab,
+      sculpt: showSculptTab,      video: showVideoTab,
       board: showTaskTab,
       team: showTeamTab,
     };
     if (mainTab in gate && !gate[mainTab as WorkspaceTab]) setMainTab("chat");
-  }, [mainTab, showTerminalTab, showDesignTab, showDiagramTab, showSculptTab, showTaskTab, showTeamTab]);
+  }, [mainTab, showTerminalTab, showDesignTab, showDiagramTab, showSculptTab, showVideoTab, showTaskTab, showTeamTab]);
 
   async function send(text: string) {
     if (!sessionId) return;
@@ -1112,7 +1122,7 @@ export default function Home() {
                                 : []),
                               { id: "files", label: "Files" },
                               ...(showDiagramTab ? [{ id: "diagram", label: "Diagram" }] : []),
-                              ...(showSculptTab ? [{ id: "sculpt", label: "Sculpt" }] : []),
+                              ...(showSculptTab ? [{ id: "sculpt", label: "Sculpt" }] : []),...(showVideoTab ? [{ id: "video", label: "Video" }] : []),
                               ...(showTaskTab ? [{ id: "board", label: "Task" }] : []),
                               ...(showDesignTab ? [{ id: "design", label: "Design" }] : []),
                               ...(showTerminalTab
@@ -1450,7 +1460,12 @@ export default function Home() {
                             onOpenSculpt={(path) => {
                               setSculptPath(path);
                               setMainTab("sculpt");
+                            }}                            onOpenVideo={(path) => {
+                              setVideoPath(path);
+                              setMainTab("video");
                             }}
+                            videoPath={videoPath}
+                            videoRev={videoRev}
                             onProjectUpdated={() => void loadProjects()}
                             onDeleted={(pid) => {
                               // Deleted from Config: refresh the list; if the active scope was

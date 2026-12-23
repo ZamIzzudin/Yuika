@@ -29,6 +29,7 @@
 | F5 Publish prep (GERBANG) | 60% | 9/15 gerbang; sisa: PUB-2 lisensi, smoke rutin, sandbox run staging, 10 user, mobile push, analytics, feedback, sec-review |
 | F6 Diagram Maker (visual workspace) | 92% | v2 core selesai (D174); 19 chartKind (D228: radar/histogram/box-plot/treemap/cohort/sankey/network, layout deterministik di core); seleksi node + attach ke chat utk revisi (D229: click/Shift+click/marquee → chip composer, blok JSON node ditanam ke pesan); live reload mid-turn via mtime signature (D230: re-write path sama → tab reload, progres terlihat); geo symbol map chartKind (D231: silhouette dunia stylized embedded + marker sqrt-scaled, tanpa dataset boundary eksternal); rekomendasi chartKind otomatis (D232: tool diagram_recommend — heuristik deterministik dari bentuk data + scaffold node siap pakai); sisa: export SVG/PDF + CSV, interaksi drill-down/expand/legend filter |
 | F7 Sculpt Studio (3D assets) | 100% | v1 + pipeline reference-to-3D (D184-D196) + kernel v2-v4 (D206-D212: dmath, shadow, SSAO, GGX, camera strategy, slope bias, plane-reference AO, alpha skip) + craft rules Angelo (D213) + BAKING fase 6 (D214/D215: bake stylized deterministik + GLB unlit + tool asset3d_bake) + operator parametrik (D216: roundedBox/lathe/tube/sheet) + preset material (D217) + blend organik smin-style (D218) + keyframe tracks glTF (D219) + soft triplanar UV uv box (D221) + tekstur prosedural tex (D222: 7 pattern, 3 jalur konsisten kernel/bake/GLB) + easing keyframe in/out/inout densify-LINEAR (D223) + progressive delivery staged build (D230: blockout → structure → components → materials → QC, save tiap tahap; viewer keep-camera saat reload file sama) + photo comparison vision `asset3d_compare_photo` (D227); CLOSED 2026-12-22 (sisa AOV-lite = fase Nolan, defer terdefinisi) |
+| F8 Video Studio (code-to-video) | 15% | Batch A (D233): dokumen `.video.json` (scene t0/t1, kinetic text, image, caption, voice-over text) + tool video_write + persona yui-nolan (sutradara, crew Pierre/Poe via delegasi) + tab Video preview player (function-of-t, scrub, lint pacing); sisa: keyframe 3D + pipeline multi-persona (Batch B), section attach + revisi partial (Batch C), encode + TTS (Batch D) |
 
 ```
 F1 [##########] 100%  F2 [##########] 100%  F3 [##########] 100%
@@ -661,6 +662,42 @@ Sisa (tangga lengkap di PLAN-DIAGRAM-3D):
       Skill 3d-quality-control 1.1.0 (workflow step 7 + honesty
       section 8). F7 CLOSED.
 - [ ] AOV-lite (fase Nolan).
+## F8 · Video Studio (code-to-video) — 15%
+
+Keputusan arsitektur (diskusi user 2026-12-22):
+- Code-to-video: dokumen deklaratif `.video.json` (bukan timeline editor
+  GUI); render deterministik function-of-t; persona = satu-satunya
+  penulis (read-only by design, pola diagram/sculpt).
+- Storyboard-first: storyboard = `.diagram.json` TERPISAH (moodboard
+  image node, alur = edge, timing = timeline node) → tab Diagram + lint
+  + attach D229 jalan gratis; scene video merefer `storyboardNodeId`
+  (shared scene ID → review dua arah di Batch C).
+- Nolan = sutradara (persona ke-11) + crew paralel: Pierre (yui-scholar,
+  riset) + Poe (yui-scribe, naskah) via delegation existing.
+
+- [x] **D233 (Batch A)**: core `video/` — model zod (scene id unik,
+      t1 > t0, NO overlap; kinetic-text budget 240; image path+fit;
+      voice text+tone utk pacing) + lint (gap, opening gap, rapid cut
+      <1.5s, static >12s, voice-pace ~2.5 kata/detik, caption panjang,
+      tanpa storyboard ref) + tool `video_write` (approval
+      code|docs|reports|videos, lint report self-correct) + export
+      `@yuika/core/video`. Persona yui-nolan (manifest + toolset +
+      skills + delegation crew + PERSONA.md storyboard-first) + skill
+      video-director 0.1.0 (grammar, timing craft, honesty: preview
+      silent, no camera moves). Web: tab Video (gating file ada, poll
+      mtime signature D230) + player canvas (play/pause rAF, scrub,
+      counter scene, voice-over muted indicator, progress bar) + klik
+      file .video.json di tab Files → tab Video. 18 test core + 1
+      persona roster + e2e video (tab, scrub pixel accent, lint bar,
+      Files routing).
+- [ ] Batch B: keyframe sculpt di timeline (anim track D219/D223
+      time-based sudah ada) + pipeline multi-persona (delegasi paralel
+      + merge ke video doc + gate storyboard approval).
+- [ ] Batch C: seleksi section (range t + komponen) → attach ke chat
+      (paritas D229, shared scene ID dua arah) + revisi partial.
+- [ ] Batch D: encode (WebCodecs/MediaRecorder client-side) + TTS
+      voice-over (Gemini) + export file video.
+
 ## Selesai (konteks; tidak dibahas lagi di papan ini)
 
 Workbench studio multi-tab (Batch 6), workflow engine + steering + board

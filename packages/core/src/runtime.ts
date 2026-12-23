@@ -66,6 +66,7 @@ import { registerSessionSearchTools } from "./tools/session-search.js";
 import { registerDocTools } from "./tools/doc-tools.js";
 import { registerDesignTools } from "./tools/design-tools.js";
 import { registerDiagramTools } from "./tools/diagram-tools.js";
+import { registerVideoTools } from "./tools/video-tools.js"; // D233: Video Studio (Nolan) — .video.json
 import { registerSculptTools } from "./tools/sculpt-tools.js";
 import { registerReferenceTools } from "./tools/reference-tools.js";
 import { runPostTurnRubric } from "./personas/post-turn.js";
@@ -286,6 +287,7 @@ export function createYuiRuntime(cfg: YuiRuntimeConfig) {
   registerDocTools(); // dev-10: scribe membaca dokumen user (pdf/xlsx/csv)
   registerDesignTools(paths.workspacePath); // P3-CANVAS: designer menggambar ke editor embedded
   registerDiagramTools(); // D172: SEMUA persona bisa menulis .diagram.json (tab Diagram); root = ctx per sesi
+  registerVideoTools(); // D233: code-to-video .video.json (tab Video) — Nolan; storyboard tetap diagram_write
   registerSculptTools(); // D173: Sculpt Studio v1 (in-process @yuika/sculpt) — designer dulu; Angelo = D175
   registerReferenceTools({ visionFor: () => getVisionFor() }); // D188 manifest->blockout; D227: + slot vision utk asset3d_compare_photo
   registerRunCommandTool();

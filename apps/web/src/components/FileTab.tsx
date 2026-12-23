@@ -383,12 +383,14 @@ export function FileTab({
   projectId,
   onOpenDiagram,
   onOpenSculpt,
+  onOpenVideo,
 }: {
   projectId: string;
   /** D172: file .diagram.json dibuka di tab Diagram (viewer visual), bukan viewer teks. */
   onOpenDiagram?: (path: string) => void;
   /** D174: file .sculpt/.glb dibuka di tab Sculpt (viewer 3D), bukan viewer teks. */
-  onOpenSculpt?: (path: string) => void;
+  onOpenSculpt?: (path: string) => void;  /** D233: file .video.json dibuka di tab Video (preview player), bukan viewer teks. */
+  onOpenVideo?: (path: string) => void;
 }) {
   const [tree, setTree] = useState<FileNode[] | null>(null);
   // D125: tree terpotong di batas 2000 entri (buildFileTreeEx) → notice di UI,
@@ -573,6 +575,11 @@ export function FileTab({
     // bukan viewer teks JSON.
     if (n.relPath.toLowerCase().endsWith(".diagram.json")) {
       onOpenDiagram?.(n.relPath);
+      return;
+    }
+    // D233: dokumen video → tab Video (preview player code-to-video).
+    if (n.relPath.toLowerCase().endsWith(".video.json")) {
+      onOpenVideo?.(n.relPath);
       return;
     }
     // D174: aset sculpt → tab Sculpt (viewer 3D kernel browser). File .glb

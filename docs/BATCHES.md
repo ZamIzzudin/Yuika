@@ -2481,3 +2481,51 @@ title/unit passthrough; honest error when nothing matches).
 
 Verification: core 919 passed + 16 skipped (137 files, +32), api 88,
 tsc core/api, biome. F6 88% -> 92%.
+
+### Batch D233 - Video Studio Batch A: video doc + Nolan + preview tab (2026-12-22)
+
+First slice of the code-to-video concept (user conversation: Nolan
+directs, Pierre researches, Poe writes, storyboard gate before
+production, section review later). Decisions: storyboard stays a
+separate .diagram.json (Diagram tab, lint, D229 attach work for
+free); scenes reference storyboardNodeId; preview is silent and
+honest about it.
+
+- core video/ (new): model.ts (VideoDoc zod - scene id unique +
+  t1>t0 + NO overlap enforced, kinetic-text 240 budget, image
+  path+fit+credit, voice text+tone, fps/size defaults 30/1280x720),
+  lint.ts (opening gap, scene gaps, rapid cut <1.5s, static >12s,
+  voice-pace ~2.5 words/sec, caption >80, missing storyboardNodeId
+  info), index.ts; package export ./video.
+- tool video_write (registerVideoTools, wired in runtime.ts):
+  validates, writes .video.json, returns duration/scenes/lint;
+  approval free in code|docs|reports|videos.
+- persona yui-nolan (11th): manifest (director), PERSONA.md
+  (storyboard-first, code-to-video, crew Pierre/Poe, honesty),
+  toolsets (video_write + diagram tools + delegate), skills
+  (video-director first), delegation.yaml (crew scholar/scribe/
+  designer/analyst, max 3). Conductor can_spawn += yui-nolan.
+- skill video-director 0.1.0 (category film, new vocab): scene
+  grammar, storyboard conventions, timing craft, honesty rules.
+- web: VideoTab (file select, canvas player - play/pause rAF +
+  scrub, scene counter, voice-over muted indicator, lint bar,
+  silent-preview note; canvas sized from parent box via
+  ResizeObserver, DPR-aware buffer), renderer lib video/preview.ts
+  (deterministic function-of-t: staggered kinetic text fade+rise,
+  image scenes via design asset engine, caption bar, progress bar
+  with per-scene segments), page.tsx scan .video.json (mtime
+  signature pattern D230) + tab gating + FileTab routing.
+
+Tests: video-model.test.ts 12 (schema overlap/dup/budget/gap-valid,
+parse structured errors, duration, sceneAt half-open range,
+sceneProgress clamp, lint rules) + video-tools.test.ts 5 (write
+summary, extension/traversal guards, structured invalid error,
+lint in result, approval) + persona-roster nolan block +
+skills-category film vocab. E2E video.spec.ts 1 (tab appears from
+seeded file, player renders, scrub via native setter moves
+playhead - accent pixel check, lint bar visible, Files click
+routes to Video tab).
+
+Verification: core 937 passed + 16 skipped (139 files), web 67,
+api 88, tsc core/web, biome 14 files, e2e video 1/1 + diagram 5/5
++ smoke 1/1. F8 opens at 15% (Batch A).

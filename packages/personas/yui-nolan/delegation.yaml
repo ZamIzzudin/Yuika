@@ -1,0 +1,7 @@
+# D233: Nolan = sutradara. Crew paralel: Pierre (riset) + Poe (naskah).
+# Nolan merge hasil ke scene; dia memegang timing & cut.
+max_concurrent: 3
+can_spawn: [yui-scholar, yui-scribe, yui-designer, yui-analyst]
+spawnable_by: [user]
+bundled: [video-director, diagram-maker, yui-conventions, agent-handoff]
+recommended: []

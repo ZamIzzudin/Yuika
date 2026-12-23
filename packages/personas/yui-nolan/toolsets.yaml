@@ -1,0 +1,29 @@
+tools:
+  - vault_request
+  - vault_list
+  - secret_http
+  - skills_list
+  - skill_view
+  - delegate_task
+  - read_file
+  - doc_read
+  - search_files
+  - write_file
+  - delete_file
+  - attach_artifact
+  - list_files
+  - web_fetch
+  - web_search
+  - run_command
+  - terminal
+  - todo_list
+  - todo_add
+  - todo_update
+  - memory_append
+  - session_search
+  - skill_propose
+  # D172: storyboard = .diagram.json (diagram-maker lint + attach D229 jalan gratis)
+  - diagram_write
+  - diagram_recommend
+  # D233: code-to-video document
+  - video_write

@@ -29,7 +29,7 @@ import { Skeleton } from "./Skeleton";
 import { SkillsTab } from "./SkillsTab";
 import { FileTab } from "./FileTab";
 import { DesignTab } from "./DesignTab";
-import { DiagramTab } from "./DiagramTab";
+import { DiagramTab } from "./DiagramTab";import { VideoTab } from "./VideoTab";
 import type { DiagramRefPayload } from "@/lib/diagram/ref";
 import { SculptTab } from "./SculptTab";
 import type { DesignRefPayload } from "@/lib/designRef";
@@ -74,6 +74,7 @@ export type WorkspaceTab =
   | "design"
   | "diagram"
   | "sculpt"
+  | "video"
   | "terminal"
   | "config";
 
@@ -579,6 +580,9 @@ export function ProjectTabs({
   onOpenSculpt,
   sculptPath,
   sculptRev,
+  onOpenVideo,
+  videoPath,
+  videoRev,
 }: {
   project: ProjectInfo;
   personas: PersonaInfo[];
@@ -611,7 +615,12 @@ export function ProjectTabs({
   /** D174: naik saat daftar aset sculpt project berganti (poll page.tsx). */
   sculptRev?: number;
   /** D174: minta parent (page.tsx) pindah ke tab Sculpt dgn file ini. */
-  onOpenSculpt?: (path: string) => void;
+  onOpenSculpt?: (path: string) => void;  /** D233: klik file .video.json di tab Files → buka tab Video. */
+  onOpenVideo?: (path: string) => void;
+  /** D233: file video aktif (dari page.tsx). */
+  videoPath?: string | null;
+  /** D233: naik saat isi .video.json project berganti (poll page.tsx). */
+  videoRev?: number;
 }) {
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [tree, setTree] = useState<TaskNode[]>([]);
@@ -1088,7 +1097,7 @@ export function ProjectTabs({
       )}
 
       {loaded && activeTab === "files" && (
-        <FileTab projectId={project.id} onOpenDiagram={onOpenDiagram} onOpenSculpt={onOpenSculpt} />
+        <FileTab projectId={project.id} onOpenDiagram={onOpenDiagram} onOpenSculpt={onOpenSculpt} onOpenVideo={onOpenVideo} />
       )}
       {/* P2-DSN-3: canvas Penpot ter-embed (viewer share-link, live). */}
       {loaded && activeTab === "design" && (
@@ -1111,6 +1120,10 @@ export function ProjectTabs({
           rev={sculptRev}
           onAttachToChat={onSculptAttach}
         />
+      )}
+      {/* D233: video code-to-video (.video.json) — preview player function-of-t. */}
+      {loaded && activeTab === "video" && (
+        <VideoTab projectId={project.id} initialPath={videoPath} rev={videoRev} />
       )}
       {/* ++ (user 2026-11): tab Browser dibongkar, reader dihapus; live screen = floating window via bubble chat; tab = TERMINAL PENUH (Shell shared + Commands). */}
       {loaded && activeTab === "terminal" && (

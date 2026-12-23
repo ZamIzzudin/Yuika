@@ -16,6 +16,7 @@ const VOCAB = new Set([
   "documents",
   "orchestration",
   "qa",
+  "film", // D233: video-director (storyboard, code-to-video)
   "general",
 ]);
 

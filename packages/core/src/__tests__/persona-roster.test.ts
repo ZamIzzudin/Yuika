@@ -7,6 +7,7 @@ import { listPersonas } from "../personas/loader.js";
 import { registry } from "../registry.js";
 import { registerQaTools } from "../tools/qa-tools.js";
 import { registerSculptTools } from "../tools/sculpt-tools.js";
+import { registerVideoTools } from "../tools/video-tools.js"; // D233
 import { registerReferenceTools } from "../tools/reference-tools.js";
 
 const personasDir = path.resolve(__dirname, "../../../../packages/personas");
@@ -15,8 +16,8 @@ describe("persona roster  ()", () => {
   const personas = listPersonas(personasDir);
   const ids = personas.map((p) => p.manifest.id);
 
-  it("10 persona ter-load: conductor + 8 spesialis (termasuk Angelo 3D, D175) + planner", () => {
-    expect(ids.sort()).toEqual(["yui-analyst", "yui-angelo", "yui-coder", "yui-conductor", "yui-designer", "yui-operator", "yui-planner", "yui-scholar", "yui-scribe", "yui-sherlock"]);
+  it("11 persona ter-load: conductor + 9 spesialis (Angelo 3D D175, Nolan video D233) + planner", () => {
+    expect(ids.sort()).toEqual(["yui-analyst", "yui-angelo", "yui-coder", "yui-conductor", "yui-designer", "yui-nolan", "yui-operator", "yui-planner", "yui-scholar", "yui-scribe", "yui-sherlock"]);
     expect(personas.every((p) => p.manifest.description.length <= 120)).toBe(true); // kontrak zod memaksa, guard tipologi
   });
 
@@ -106,6 +107,20 @@ describe("persona roster  ()", () => {
     }
   });
 
+  it("D233: Nolan, persona sutradara video; storyboard-first + video_write + crew (Pierre/Poe); can_spawn scholar+scribe", () => {
+    const nolan = personas.find((p) => p.manifest.id === "yui-nolan")!;
+    expect(nolan.manifest.tools).toContain("video_write");
+    expect(nolan.manifest.tools).toContain("diagram_write"); // storyboard = .diagram.json
+    expect(nolan.manifest.tools).toContain("delegate_task"); // crew paralel
+    expect(nolan.manifest.delegation.can_spawn.sort()).toEqual(["yui-analyst", "yui-designer", "yui-scholar", "yui-scribe"]);
+    expect(nolan.manifest.delegation.spawnable_by).toContain("user");
+    expect(nolan.manifest.skills.bundled[0]).toBe("video-director");
+    expect(nolan.personaMd).toContain("storyboard-first");
+    expect(nolan.personaMd).toContain("CODE-TO-VIDEO");
+    // tool video terdaftar di registry (terpasang runtime).
+    registerVideoTools();
+    expect(registry.has("video_write")).toBe(true);
+  });
   it(" (): Sherlock, QA watcher read-only; QA tools + tanpa tool eksekusi browser", () => {
     const sherlock = personas.find((p) => p.manifest.id === "yui-sherlock")!;
     // SCR-6 tools ekspos
