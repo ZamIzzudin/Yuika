@@ -29,7 +29,7 @@
 | F5 Publish prep (GERBANG) | 60% | 9/15 gerbang; sisa: PUB-2 lisensi, smoke rutin, sandbox run staging, 10 user, mobile push, analytics, feedback, sec-review |
 | F6 Diagram Maker (visual workspace) | 92% | v2 core selesai (D174); 19 chartKind (D228: radar/histogram/box-plot/treemap/cohort/sankey/network, layout deterministik di core); seleksi node + attach ke chat utk revisi (D229: click/Shift+click/marquee → chip composer, blok JSON node ditanam ke pesan); live reload mid-turn via mtime signature (D230: re-write path sama → tab reload, progres terlihat); geo symbol map chartKind (D231: silhouette dunia stylized embedded + marker sqrt-scaled, tanpa dataset boundary eksternal); rekomendasi chartKind otomatis (D232: tool diagram_recommend — heuristik deterministik dari bentuk data + scaffold node siap pakai); sisa: export SVG/PDF + CSV, interaksi drill-down/expand/legend filter |
 | F7 Sculpt Studio (3D assets) | 100% | v1 + pipeline reference-to-3D (D184-D196) + kernel v2-v4 (D206-D212: dmath, shadow, SSAO, GGX, camera strategy, slope bias, plane-reference AO, alpha skip) + craft rules Angelo (D213) + BAKING fase 6 (D214/D215: bake stylized deterministik + GLB unlit + tool asset3d_bake) + operator parametrik (D216: roundedBox/lathe/tube/sheet) + preset material (D217) + blend organik smin-style (D218) + keyframe tracks glTF (D219) + soft triplanar UV uv box (D221) + tekstur prosedural tex (D222: 7 pattern, 3 jalur konsisten kernel/bake/GLB) + easing keyframe in/out/inout densify-LINEAR (D223) + progressive delivery staged build (D230: blockout → structure → components → materials → QC, save tiap tahap; viewer keep-camera saat reload file sama) + photo comparison vision `asset3d_compare_photo` (D227); CLOSED 2026-12-22 (sisa AOV-lite = fase Nolan, defer terdefinisi) |
-| F8 Video Studio (code-to-video) | 60% | Batch A (D233): dokumen `.video.json` + tool video_write + persona yui-nolan + tab Video preview player. Batch B1 (D234): motion keyframe pan/zoom (grammar sculpt) + gate storyboard mekanis + pipeline crew paralel. Batch B2 (D235): scene 3D sculpt di timeline — visual kind sculpt (path .sculpt + anim + camera), player compositor three.js passif (GLB kernel browser, anim sinkron jam video via mixer.setTime, kamera az/el/dist + motion), gate sculpt cross-file di video_write (file wajib ada + track anim wajib cocok). E2E crew nyata D236 (Nolan: storyboard + 2 delegate_task paralel dalam satu pesan → Pierre+Poe tulis berkas → merge video_write gate storyboard → tab Video). Batch C (D237): seleksi section (scene) → attach ke chat (payload verbatim + chip + persist events; paritas D229) + refer storyboard di-persist → tombol dua arah Video→Diagram. Batch D1 (D238): player craft (frame-step/speed/loop/scene aktif) + kartu artefak video_write (bytes + Open in Video tab). Sisa: encode + TTS (D2) |
+| F8 Video Studio (code-to-video) | 75% | Batch A (D233): dokumen `.video.json` + tool video_write + persona yui-nolan + tab Video preview player. Batch B1 (D234): motion keyframe pan/zoom (grammar sculpt) + gate storyboard mekanis + pipeline crew paralel. Batch B2 (D235): scene 3D sculpt di timeline — visual kind sculpt (path .sculpt + anim + camera), player compositor three.js passif (GLB kernel browser, anim sinkron jam video via mixer.setTime, kamera az/el/dist + motion), gate sculpt cross-file di video_write (file wajib ada + track anim wajib cocok). E2E crew nyata D236 (Nolan: storyboard + 2 delegate_task paralel dalam satu pesan → Pierre+Poe tulis berkas → merge video_write gate storyboard → tab Video). Batch C (D237): seleksi section (scene) → attach ke chat (payload verbatim + chip + persist events; paritas D229) + refer storyboard di-persist → tombol dua arah Video→Diagram. Batch D1 (D238): player craft (frame-step/speed/loop/scene aktif) + kartu artefak video_write (bytes + Open in Video tab). Batch D2 (D239): export .webm client-side (MediaRecorder + captureStream, satu jalur render preview, overlay=false). Sisa: TTS voice-over + mux audio (D3) |
 
 ```
 F1 [##########] 100%  F2 [##########] 100%  F3 [##########] 100%
@@ -662,7 +662,7 @@ Sisa (tangga lengkap di PLAN-DIAGRAM-3D):
       Skill 3d-quality-control 1.1.0 (workflow step 7 + honesty
       section 8). F7 CLOSED.
 - [ ] AOV-lite (fase Nolan).
-## F8 · Video Studio (code-to-video) — 60%
+## F8 · Video Studio (code-to-video) — 75%
 
 Keputusan arsitektur (diskusi user 2026-12-22):
 - Code-to-video: dokumen deklaratif `.video.json` (bukan timeline editor
@@ -758,8 +758,21 @@ Keputusan arsitektur (diskusi user 2026-12-22):
       kartu (ikon FilmSlate + bytes + rev dedupe) + tombol "Open in
       Video tab" (wiring onOpenVideo bubbles → page → tab Video).
       Register video_write di writeCards live + hydration tool rows.
-- [ ] Batch D2: encode (WebCodecs/MediaRecorder client-side) + TTS
-      voice-over (Gemini) + export file video.
+- [x] **D239 (Batch D2) — export video file**: tombol Export di tab
+      Video → lib/video/export.ts: canvas resolusi DOKUMEN (bukan box
+      player) + captureStream(fps) + MediaRecorder VP9/VP8 → blob .webm
+      (download). SATU jalur render dengan preview (renderVideoFrame
+      + opt overlay:false — chrome player [chip voice, counter,
+      progress bar, outline seleksi, teks gap] DILEWATI; konten scene
+      tetap) → invariant per-frame preview = export. Scene sculpt:
+      layer WebGL export terpisah resolusi doc (kernel sama, dpr 1)
+      dikomposit DI BAWAH overlay 2D; ganti file .sculpt mid-timeline
+      → setSource on the fly. Warmup image asset sebelum encode. Batasan
+      jujur (header modul): REALTIME (8s video = 8s ekspor — offline
+      lebih cepat itu batch WebCodecs), TANPA AUDIO (TTS batch D3).
+      vitest.config.ts web baru: alias @ → src (modul dengan alias
+      kini bisa ditarik unit test).
+- [ ] Batch D3: TTS voice-over (Gemini) + mux audio ke export.
 - [ ] Batch D: encode (WebCodecs/MediaRecorder client-side) + TTS
       voice-over (Gemini) + export file video.
 

@@ -11,7 +11,7 @@
 // D238: player craft — frame-step (±1/fps), speed 0.5x/1x/2x, loop,
 // chip scene AKTIF di-highlight + label scene di bar waktu.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CaretLeft, CaretRight, ChartPie, ChatCircleText, Pause, Play, Repeat, Warning } from "@phosphor-icons/react";
+import { CaretLeft, CaretRight, ChartPie, ChatCircleText, DownloadSimple, Pause, Play, Repeat, Warning } from "@phosphor-icons/react";
 import type { FileNode } from "@yuika/contracts";
 import type { VideoDoc } from "@yuika/core/video";
 import { parseVideoDoc, videoDuration } from "@yuika/core/video";
@@ -22,6 +22,8 @@ import { useAssetNotify } from "@/lib/designAssets";
 import { formatTime, preloadVideoImages, renderVideoFrame } from "@/lib/video/preview";
 import { createSculptLayer, type SculptLayer, type SculptLayerState } from "@/lib/video/sculptLayer";
 import { makeVideoRefs, type VideoRefPayload } from "@/lib/video/ref";
+import { exportVideoDoc, type ExportProgress } from "@/lib/video/export";
+import { toastErr, toastOk } from "./ui/toast";
 import { sceneAt } from "@yuika/core/video";
 
 interface Row {
@@ -345,6 +347,38 @@ export function VideoTab({
     onAttachToChat?.(makeVideoRefs(sel, doc, selectedIds));
   };
 
+  // D239: export .webm client-side (MediaRecorder + captureStream,
+  // realtime sepanjang durasi; voice-over masih tanpa audio — TTS batch
+  // berikutnya). Progress di tombol; error → toast (jujur).
+  const [exporting, setExporting] = useState<ExportProgress | null>(null);
+  const doExport = async (): Promise<void> => {
+    if (!doc || exporting) return;
+    setExporting({ phase: "prepare", t: 0, duration });
+    try {
+      const { blob, name } = await exportVideoDoc({
+        doc,
+        relPath: sel,
+        fetchSculpt: async (p) => {
+          const r = await authFetch(apiUrl(`/api/projects/${projectId}/files?path=${encodeURIComponent(p)}`));
+          if (!r.ok) throw new Error(`failed to read sculpt file (HTTP ${r.status})`);
+          return ((await r.json()) as { content: string }).content ?? "";
+        },
+        onProgress: (p) => setExporting(p),
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      toastOk(`Exported ${name}`);
+    } catch (err) {
+      toastErr(err instanceof Error ? err.message : "export failed");
+    } finally {
+      setExporting(null);
+    }
+  };
+
   if (rows && rows.length === 0) {
     return (
       <EmptyState
@@ -379,6 +413,25 @@ export function VideoTab({
         {doc?.storyboard && onOpenStoryboard && (
           <Button size="sm" variant="ghost" onClick={() => onOpenStoryboard(doc.storyboard!)} aria-label="Open storyboard">
             <ChartPie size={14} /> Storyboard
+          </Button>
+        )}
+        {doc && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => void doExport()}
+            disabled={exporting !== null}
+            aria-label="Export webm"
+            title="Export this timeline as a .webm video file (client-side encode, runs in realtime)"
+          >
+            <DownloadSimple size={14} />
+            {exporting
+              ? exporting.phase === "done"
+                ? "Done"
+                : exporting.phase === "encode"
+                  ? `Exporting ${Math.round((exporting.t / Math.max(0.1, exporting.duration)) * 100)}%`
+                  : "Preparing"
+              : "Export"}
           </Button>
         )}
       </div>

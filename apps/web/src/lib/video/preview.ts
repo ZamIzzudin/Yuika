@@ -136,12 +136,17 @@ function drawImageScene(
  *  counter, progress) tetap digambar di sini.
  *  D237: `selectedSceneIds` — outline accent pada segmen scene terpilih
  *  di progress bar (seleksi utk attach ke chat; hanya player, tidak
- *  pernah masuk file — video doc read-only by design). */
+ *  pernah masuk file — video doc read-only by design).
+ *  D239: `overlay: false` — MODE EXPORT: elemen player (chip voice,
+ *  counter, progress bar, outline seleksi, teks diagnostik gap)
+ *  DILEWATI; konten scene (kinetic text, image, credit, caption)
+ *  tetap — satu jalur render preview = export, bedanya hanya chrome
+ *  player (bukan render duplikat). */
 export function renderVideoFrame(
   ctx: CanvasRenderingContext2D,
   doc: VideoDoc,
   t: number,
-  opts?: { sculptMode?: boolean; loadingText?: string | null; selectedSceneIds?: string[] },
+  opts?: { sculptMode?: boolean; loadingText?: string | null; selectedSceneIds?: string[]; overlay?: boolean },
 ): void {
   const W = ctx.canvas.width;
   const H = ctx.canvas.height;
@@ -195,7 +200,8 @@ export function renderVideoFrame(
     }
 
     // indikator voice-over (jujur: preview tanpa suara — batch TTS).
-    if (s.voice) {
+    // Hanya player (overlay); export tanpa chrome player.
+    if (s.voice && opts?.overlay !== false) {
       ctx.font = `500 ${Math.round(W / 64)}px ${SANS}`;
       const label = "voice-over (muted)";
       const tw = ctx.measureText(label).width;
@@ -205,12 +211,15 @@ export function renderVideoFrame(
       ctx.fillText(label, W - tw - 23, 46);
     }
 
-    // pojok kiri: counter scene + judul scene kecil.
-    ctx.font = `500 ${Math.round(W / 64)}px ${SANS}`;
-    const idx = doc.scenes.indexOf(s) + 1;
-    ctx.fillStyle = "rgba(255,255,255,0.5)";
-    ctx.fillText(`${String(idx).padStart(2, "0")}/${String(doc.scenes.length).padStart(2, "0")} ${s.title}`, 24, 46);
-  } else if (t < Math.max(...doc.scenes.map((x) => x.t1))) {
+    // pojok kiri: counter scene + judul scene kecil (chrome player).
+    if (opts?.overlay !== false) {
+      ctx.font = `500 ${Math.round(W / 64)}px ${SANS}`;
+      const idx = doc.scenes.indexOf(s) + 1;
+      ctx.fillStyle = "rgba(255,255,255,0.5)";
+      ctx.fillText(`${String(idx).padStart(2, "0")}/${String(doc.scenes.length).padStart(2, "0")} ${s.title}`, 24, 46);
+    }
+  } else if (t < Math.max(...doc.scenes.map((x) => x.t1)) && opts?.overlay !== false) {
+    // teks diagnostik gap = peringatan player, bukan konten video.
     ctx.fillStyle = "rgba(255,255,255,0.35)";
     ctx.font = `400 ${Math.round(W / 44)}px ${SANS}`;
     ctx.textAlign = "center";
@@ -218,9 +227,9 @@ export function renderVideoFrame(
     ctx.textAlign = "left";
   }
 
-  // progress bar: segmen scene + playhead.
+  // progress bar: segmen scene + playhead (chrome player; export skip).
   const total = Math.max(...doc.scenes.map((x) => x.t1));
-  if (total > 0) {
+  if (total > 0 && opts?.overlay !== false) {
     const barH = 6;
     const y = H - barH - 10;
     ctx.fillStyle = "rgba(255,255,255,0.12)";

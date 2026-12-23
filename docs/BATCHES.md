@@ -2766,3 +2766,44 @@ canvas player -> frame-step x3 (label rounds to 0.1s, 3 frames =
 
 Verification: core 957 + 16 skipped, web 73, tsc core/web, biome,
 e2e video 6/6. F8 60%.
+
+### Batch D239 - Video Studio D2: export webm client-side (2026-12-22)
+
+User request (F8 Batch D): encode the timeline into a real video
+file, client-side, no server.
+
+- lib/video/export.ts (NEW): exportVideoDoc - export canvas at
+  DOCUMENT resolution (not the player box), captureStream(doc.fps)
+  + MediaRecorder (VP9 -> VP8 -> webm fallback via pickRecorderMime)
+  at 4 Mbps, realtime rAF render loop t 0..duration, blob ->
+  download <basename>.webm. Progress callback (prepare/encode/done)
+  drives the button label (Exporting N%).
+- ONE render path with the preview: renderVideoFrame gains
+  opts.overlay (default true; export passes false) - player chrome
+  (voice chip, scene counter, progress bar, D237 selection outline,
+  gap diagnostic text) is SKIPPED; scene content (kinetic text,
+  image, credit, caption) stays. No duplicate renderer - the
+  preview-is-export invariant holds per frame.
+- Sculpt scenes: a separate export WebGL canvas at doc size
+  (dpr=1), same previewSculpt kernel, composited UNDER the 2D
+  overlay (the player's stacking pattern, flattened). Sculpt file
+  changes mid-timeline swap the layer source on the fly (the canvas
+  holds the last frame during the brief load).
+- Image scenes: warmup waits for asset cache (15s cap) so the
+  encode never starts on a 'loading image...' frame.
+- Honest limits, documented in the module header (not hidden):
+  REALTIME encode (MediaRecorder timestamps frames from the wall
+  clock - 8s video = 8s export; faster offline encode is a future
+  WebCodecs batch) and NO AUDIO (voice-over is still text; TTS +
+  muxing is batch D3).
+- apps/web/vitest.config.ts (NEW): resolve alias @ -> src. Modules
+  importing via alias (designAssets -> @/lib/api) can now be pulled
+  into unit tests; existing tests unaffected.
+
+Tests: web export +3 (name derivation incl. backslash/uppercase/,
+mime preference VP9->VP8->webm->null). E2E video.spec +1 (D239):
+seed 4s doc -> Video tab -> Export -> Playwright download event with
+suggestedFilename short.webm + toast 'Exported short.webm'.
+
+Verification: core 957 + 16 skipped, web 75, tsc core/web, biome,
+e2e video 7/7. F8 75%.

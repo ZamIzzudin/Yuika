@@ -725,3 +725,67 @@ test("D238: video_write → kartu artefak + buka tab Video + player craft", asyn
   await page.getByRole("button", { name: "Loop playback" }).click();
   await expect(page.getByRole("button", { name: "Loop playback" })).toHaveAttribute("aria-pressed", "true");
 });
+
+// E2E D239: export .webm client-side — tombol Export → MediaRecorder +
+// captureStream (Chromium) → event download Playwright dengan nama
+// <basename>.webm; progress tombol naik; toast sukses. Realtime: durasi
+// doc 4s → ekspor ~4s (didokumentasikan di modul, bukan disembunyikan).
+test("D239: export webm client-side - tombol → download file", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).click();
+  const nm = `Exp ${Date.now()}`;
+  await page.getByPlaceholder("Project Name").fill(nm);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "Picasso Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByPlaceholder(/Describe a task/)).toBeVisible({ timeout: 30_000 });
+  const API = "http://127.0.0.1:3291";
+  const list = (await (await request.get(`${API}/api/projects`)).json()) as { projects: { id: string; name: string }[] };
+  const pid = list.projects.find((p) => p.name === nm)!.id;
+  const base = path.join(WS, "projects", pid);
+  fs.mkdirSync(path.join(base, "videos"), { recursive: true });
+  fs.writeFileSync(
+    path.join(base, "videos", "short.video.json"),
+    JSON.stringify(
+      {
+        format: "yui-video",
+        version: 1,
+        title: "Short cut",
+        scenes: [
+          {
+            id: "hook",
+            title: "The problem",
+            t0: 0,
+            t1: 2,
+            background: "#101418",
+            visual: { kind: "kinetic-text", lines: ["Studios ship slow"], emphasis: "title" },
+            caption: "The problem",
+          },
+          {
+            id: "reveal",
+            title: "The answer",
+            t0: 2,
+            t1: 4,
+            visual: { kind: "kinetic-text", lines: ["Storyboard review"] },
+            caption: "The answer",
+          },
+        ],
+      },
+      null,
+      1,
+    ),
+  );
+
+  await expect(page.getByRole("tab", { name: "Video" })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("tab", { name: "Video" }).click();
+  await expect(page.locator('canvas[aria-label="Video preview"]')).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(500);
+
+  const dlPromise = page.waitForEvent("download", { timeout: 60_000 });
+  await page.getByRole("button", { name: "Export webm" }).click();
+  const dl = await dlPromise;
+  expect(dl.suggestedFilename()).toBe("short.webm");
+  await expect(page.getByText(/Exported short\.webm/)).toBeVisible({ timeout: 10_000 });
+});
