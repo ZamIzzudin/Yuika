@@ -2407,3 +2407,38 @@ run.
 
 Verification: core 887+16 skip (135 files), contracts 38, web 67, api
 88, tsc core/web/api, biome, e2e diagram.spec 5/5 (1.7m).
+
+### Batch D231 - geo symbol map chartKind (2026-12-22)
+
+Closes the deferred F6 geo item. The defer note was about data
+boundary licensing and bundle size, so the decision here is to NOT
+bundle any real boundary dataset: the background is a hand-authored
+stylized world silhouette (public domain by authorship, ~340 points,
+~3KB) shipped in core diagram/geo.ts, while marker coordinates stay
+precise. Skill 2.3.0 carries an honesty rule: caption it as a
+stylized world map, never as accurate boundaries.
+
+- core geo.ts (new, pure + deterministic): GEO_SILHOUETTE rings,
+  geoMapRect (equirectangular 2:1 letterbox), geoProject, geoLayout
+  (marker radius = 3 + sqrt(|value|/maxAbs) * 7 so AREA is
+  proportional; label flips below markers near the top edge).
+- model: chartKind geo + geo.points zod (1..40, lat -85..85, lon
+  -180..180, optional value) + superRefine requires geo.
+- layout default 480x300; lint: geo-dense (>24 markers, warn) +
+  geo-mixed-values (mixed radii mislead, info).
+- web renderer drawGeo (charts-stats.ts): graticule every 30 deg,
+  soft silhouette fill + stroke, accent markers with label chips,
+  optional value labels via showValues. Same core projection =
+  preview equals export.
+- Visual sanity: silhouette rasterized to PNG (scanline fill via
+  pnglite) and eyeballed before commit; all continents recognizable.
+  Antarctica intentionally spans the full width (one dateline wrap
+  pair, covered by test).
+
+Tests: diagram-geo.test.ts 15 cases (parse valid/invalid incl.
+range + count + empty label, projection corners, letterbox, sqrt
+scaling, no-value uniform radii, label flip, determinism, abs()
+values, ring sanity, default size, geo-dense, geo-mixed-values).
+
+Verification: core geo 15/15, full core tsc, web tsc, biome 9 files,
+e2e diagram.spec 5/5 (1.8m).

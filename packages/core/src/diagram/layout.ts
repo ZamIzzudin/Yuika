@@ -32,6 +32,7 @@ function nodeSizeDefaults(n: DiagramNode): { w: number; h: number } {
       if (k === "box-plot") return { w: 460, h: 280 };
       if (k === "radar") return { w: 400, h: 320 };
       if (k === "histogram") return { w: 400, h: 260 };
+      if (k === "geo") return { w: 480, h: 300 };
       return { w: 380, h: 260 };
     }
     case "image":

@@ -3,8 +3,18 @@
 // box-plot, treemap, cohort. Statistik (bin/kuartil) + treemap layout
 // diambil dari @yuika/core/diagram (advanced.ts) supaya preview = export
 // satu jalur kebenaran dan bisa di-unit-test di core.
+// D231: + geo symbol map (silhouette stylized + marker sqrt-scaled;
+// layout dari core geo.ts — proyeksi identik preview/export).
 import type { DiagramNode } from "@yuika/core/diagram";
-import { boxStats, defaultBinCount, histogramBins, squarifyTreemap } from "@yuika/core/diagram";
+import {
+  boxStats,
+  defaultBinCount,
+  geoLayout,
+  geoProject,
+  GEO_SILHOUETTE,
+  histogramBins,
+  squarifyTreemap,
+} from "@yuika/core/diagram";
 import { C, CHART_COLORS, SANS, fmtValue, wrapLines } from "./shared";
 
 type ChartNode = Extract<DiagramNode, { type: "chart" }>;
@@ -30,6 +40,9 @@ export function drawStatsChart(
       break;
     case "treemap":
       drawTreemap(ctx, n, tx, ty, tw, h, unit);
+      break;
+    case "geo":
+      drawGeo(ctx, n, tx, ty, tw, h, unit);
       break;
     default: // cohort
       drawCohort(ctx, n, tx, ty, tw, h);
@@ -329,4 +342,77 @@ function drawCohort(ctx: CanvasRenderingContext2D, n: ChartNode, tx: number, ty:
       }
     });
   });
+}
+
+/** D231: geo symbol map — silhouette dunia stylized (dari core geo.ts,
+ *  proyeksi identik) + graticule 30 derajat + marker radius sqrt-scaled.
+ *  Silhouette = stylized (bukan survei); marker koordinat tetap presisi. */
+function drawGeo(
+  ctx: CanvasRenderingContext2D,
+  n: ChartNode,
+  tx: number,
+  ty: number,
+  tw: number,
+  h: number,
+  unit?: string,
+): void {
+  const g = n.geo;
+  if (!g) return;
+  const lay = geoLayout(g.points, tw - 8, h - 8);
+  if (lay.rect.h < 30 || lay.rect.w < 60) return;
+  const ox = tx + 4;
+  const oy = ty + 4;
+  // graticule tipis tiap 30 derajat (bingkai peta, bukan data).
+  ctx.strokeStyle = "rgba(255,255,255,0.05)";
+  ctx.lineWidth = 1;
+  for (let lon = -150; lon <= 150; lon += 30) {
+    const a = geoProject(0, lon, lay.rect);
+    ctx.beginPath();
+    ctx.moveTo(ox + a.x, oy + lay.rect.y);
+    ctx.lineTo(ox + a.x, oy + lay.rect.y + lay.rect.h);
+    ctx.stroke();
+  }
+  for (let lat = -60; lat <= 60; lat += 30) {
+    const b = geoProject(lat, 0, lay.rect);
+    ctx.beginPath();
+    ctx.moveTo(ox + lay.rect.x, oy + b.y);
+    ctx.lineTo(ox + lay.rect.x + lay.rect.w, oy + b.y);
+    ctx.stroke();
+  }
+  // silhouette daratan (fill lembut + stroke halus).
+  ctx.fillStyle = "rgba(255,255,255,0.07)";
+  ctx.strokeStyle = "rgba(255,255,255,0.18)";
+  for (const ring of GEO_SILHOUETTE) {
+    if (ring.length < 3) continue;
+    ctx.beginPath();
+    ring.forEach(([lon, lat], i) => {
+      const p = geoProject(lat, lon, lay.rect);
+      if (i === 0) ctx.moveTo(ox + p.x, oy + p.y);
+      else ctx.lineTo(ox + p.x, oy + p.y);
+    });
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  // marker: lingkaran accent + label (flip bawah saat dekat tepi atas).
+  for (const m of lay.markers) {
+    ctx.fillStyle = C.accent;
+    ctx.beginPath();
+    ctx.arc(ox + m.x, oy + m.y, m.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.35)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    if (tw > 150) {
+      const vtxt = lay.hasValues && n.showValues && m.value !== undefined ? ` ${fmtValue(m.value, unit)}` : "";
+      const lbl = wrapLines(ctx, `${m.label}${vtxt}`, 96, 1)[0] ?? m.label;
+      ctx.font = `9.5px ${SANS}`;
+      const lx = ox + m.x + m.r + 3;
+      const ly = oy + m.y + (m.labelBelow ? m.r + 11 : -3);
+      ctx.fillStyle = "rgba(26,26,26,0.72)";
+      ctx.fillRect(lx - 2, ly - 9, ctx.measureText(lbl).width + 4, 12);
+      ctx.fillStyle = C.text2;
+      ctx.fillText(lbl, lx, ly);
+    }
+  }
 }

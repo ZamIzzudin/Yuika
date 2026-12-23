@@ -55,6 +55,7 @@ export function drawChart(ctx: CanvasRenderingContext2D, n: ChartNode): void {
     case "box-plot":
     case "treemap":
     case "cohort":
+    case "geo":
       drawStatsChart(ctx, n, tx, ty, tw, h, unit);
       break;
     case "sankey":

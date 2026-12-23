@@ -265,6 +265,27 @@ export function diagramLint(doc: DiagramDoc): DiagramIssue[] {
     }
   }
 
+  // D231: readability geo symbol map.
+  for (const n of doc.nodes) {
+    if (n.type !== "chart" || n.chartKind !== "geo") continue;
+    const pts = n.geo?.points ?? [];
+    if (pts.length > 24) {
+      issues.push({
+        code: "geo-dense",
+        severity: "warn",
+        message: `${n.id}: geo map with ${pts.length} markers — labels collide; keep top regions or split by zoom`,
+      });
+    }
+    const withVal = pts.filter((p) => typeof p.value === "number").length;
+    if (withVal > 0 && withVal < pts.length) {
+      issues.push({
+        code: "geo-mixed-values",
+        severity: "info",
+        message: `${n.id}: geo map mixes markers with and without values — give every point a value (or none) so radii stay comparable`,
+      });
+    }
+  }
+
   // ── text-overflow: estimasi baris melebihi tinggi kotak ───────────────
   for (const n of doc.nodes) {
     if (!isPositionedNode(n)) continue;

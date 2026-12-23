@@ -146,6 +146,22 @@ const sankeySpec = z.object({
 });
 
 /** D228: network graph — node + edge by indeks (a != b). */
+// D231: geo symbol map — marker per lokasi (lat/lon), radius ∝ sqrt|value|.
+const geoSpec = z.object({
+  points: z
+    .array(
+      z.object({
+        label: z.string().min(1).max(60),
+        lat: z.number().min(-85).max(85),
+        lon: z.number().min(-180).max(180),
+        value: z.number().optional(),
+      }),
+    )
+    .min(1)
+    .max(40)
+    .describe('marker geo: label + lat (-85..85) + lon (-180..180) + value ops (radius sqrt-scaled)'),
+});
+
 const graphSpec = z.object({
   nodes: z.array(z.object({ label: z.string().max(40), size: z.number().positive().optional() })).min(2).max(48),
   edges: z
@@ -184,6 +200,7 @@ const chartNode = z
       "cohort",
       "sankey",
       "network",
+      "geo",
     ]),
     categories: z.array(z.string().max(200)).max(24).optional(),
     series: z
@@ -223,6 +240,8 @@ const chartNode = z
     sankey: sankeySpec.optional(),
     /** D228: graph network (layout force-directed deterministik). */
     graph: graphSpec.optional(),
+    /** D231: geo symbol map (points: lat/lon/value). */
+    geo: geoSpec.optional(),
   })
   .superRefine((n, add) => {
     const k = n.chartKind;
@@ -307,6 +326,9 @@ const chartNode = z
           }
         }
       }
+    }
+    if (k2 === "geo" && !n.geo) {
+      add.addIssue({ code: "custom", path: ["geo"], message: "chartKind geo requires geo {points: [{label, lat, lon, value?}]}" });
     }
   });
 

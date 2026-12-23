@@ -1,7 +1,7 @@
 ---
 name: diagram-maker
 description: "Create visual diagrams and visual reports as .diagram.json files the user views in the Diagram tab (read-only canvas, PNG export): flows, concept maps, stats charts, tables, screenshots, metrics, timelines, strategy maps - for pitching and handoffs. Works for every persona via the diagram_write tool."
-version: 2.2.0
+version: 2.3.0
 author: Yuika Team
 license: MIT
 metadata:
@@ -50,6 +50,7 @@ default everything to bar charts or text cards.
 | Retention by cohort period | `cohort` (`cohort`: periods+rows, null = absent) | line soup |
 | Flow of quantities between stages | `sankey` (`sankey`: nodes+links by index) | arrows with numbers |
 | Relations/network structure | `network` (`graph`: nodes+edges; deterministic layout) | table of pairs |
+| Geographic distribution | `geo` (`points`: label+lat+lon+value) | table of countries |
 | Process / decision flow | `shape` nodes + edges + `layout: flow-lr` | text cards |
 | Hierarchy / org / goals | `shape` nodes + `layout: tree-td` | nested boxes |
 | Plan over time | `timeline` (gantt: start/end/progress) | table |
@@ -94,7 +95,15 @@ Every node may carry `title`, `subtitle` (small context line: unit, period),
 - `cohort`: `cohort: { periods: ["w1",...], rows: [{ label, values }] }`, values 0-100 or null for absent periods.
 - `sankey`: `sankey: { nodes: [{label}], links: [{ from, to, value }] }` (indices, no self-loops).
 - `network`: `graph: { nodes: [{label, size?}], edges: [{ a, b, weight? }] }` (layout is deterministic: same input, same picture).
-- No geo map kind yet - use `shape` nodes or a `network`/`sankey` structure instead of maps.
+- `geo`: `points: [{ label, lat, lon, value? }]` (symbol map; marker radius grows with the square root of |value|, so AREA is proportional). Latitude -85..85, longitude -180..180. Give every point a value or none at all (mixed radii mislead). Default size 480x300.
+
+**Geo honesty rule:** the background world silhouette is a stylized
+simplification authored for Yuika (public domain, tiny bundle) - it is
+NOT survey-grade boundary data and must never be described as accurate
+boundaries, borders, or an authoritative map. The markers (lat/lon) are
+precise; the landmass shapes are only context. Say "stylized world map"
+when you caption it. If the user needs precise boundaries, that is a
+different deliverable (external dataset), not this chart.
 
 ## Edges and relationships
 
@@ -162,7 +171,7 @@ lint loop running inside the last stage.
 ## Limits
 
 80 nodes, 120 edges, 20 annotations, 12 legend items, 30 timeline rows,
-24 values per series, 60 scatter points, 12x12 heatmap, 400 histogram samples, 12 box-plot groups, 36 treemap items, 12x14 cohort, 16 sankey nodes / 60 links, 48 network nodes / 96 edges, table 8 cols x 20
+24 values per series, 60 scatter points, 12x12 heatmap, 400 histogram samples, 12 box-plot groups, 36 treemap items, 12x14 cohort, 16 sankey nodes / 60 links, 48 network nodes / 96 edges, 40 geo markers (24 readable), table 8 cols x 20
 rows. Labels wrap inside node boxes, but keep them short on purpose (one
 glanceable phrase; sentences go in `text` nodes).
 
@@ -227,6 +236,11 @@ cylinder data stores; `routing: "ortho"`; label the branches only.
 **Execution plan (grid + timeline):** one timeline node for the gantt
 (milestones + today marker), metrics for target progress, bullet chart for
 the main KPI vs target.
+
+**Geographic footprint (geo):** one `geo` chart node with the key
+locations and their value (users, revenue, incidents); keep to the top
+regions (<= 24 markers), caption it "stylized world map", add a `metric`
+row for the totals.
 
 ## After writing
 

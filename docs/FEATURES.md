@@ -27,7 +27,7 @@
 | F3 Design-to-code (embedded canvas) | 100% | SELESAI (D86): draw loop live + generate acceptance + golden path |
 | F4 Persona training & QA | 100% | CLOSED 2026-11-14: blind test dihapus (konsep), Forge v2 + share jadi penutup |
 | F5 Publish prep (GERBANG) | 60% | 9/15 gerbang; sisa: PUB-2 lisensi, smoke rutin, sandbox run staging, 10 user, mobile push, analytics, feedback, sec-review |
-| F6 Diagram Maker (visual workspace) | 85% | v2 core selesai (D174); 19 chartKind (D228: radar/histogram/box-plot/treemap/cohort/sankey/network, layout deterministik di core); seleksi node + attach ke chat utk revisi (D229: click/Shift+click/marquee → chip composer, blok JSON node ditanam ke pesan); live reload mid-turn via mtime signature (D230: re-write path sama → tab reload, progres terlihat); sisa: geo map (defer data), export SVG/PDF + CSV, interaksi drill-down/expand/legend filter, rekomendasi chart otomatis |
+| F6 Diagram Maker (visual workspace) | 88% | v2 core selesai (D174); 19 chartKind (D228: radar/histogram/box-plot/treemap/cohort/sankey/network, layout deterministik di core); seleksi node + attach ke chat utk revisi (D229: click/Shift+click/marquee → chip composer, blok JSON node ditanam ke pesan); live reload mid-turn via mtime signature (D230: re-write path sama → tab reload, progres terlihat); geo symbol map chartKind (D231: silhouette dunia stylized embedded + marker sqrt-scaled, tanpa dataset boundary eksternal); sisa: export SVG/PDF + CSV, interaksi drill-down/expand/legend filter, rekomendasi chart otomatis |
 | F7 Sculpt Studio (3D assets) | 100% | v1 + pipeline reference-to-3D (D184-D196) + kernel v2-v4 (D206-D212: dmath, shadow, SSAO, GGX, camera strategy, slope bias, plane-reference AO, alpha skip) + craft rules Angelo (D213) + BAKING fase 6 (D214/D215: bake stylized deterministik + GLB unlit + tool asset3d_bake) + operator parametrik (D216: roundedBox/lathe/tube/sheet) + preset material (D217) + blend organik smin-style (D218) + keyframe tracks glTF (D219) + soft triplanar UV uv box (D221) + tekstur prosedural tex (D222: 7 pattern, 3 jalur konsisten kernel/bake/GLB) + easing keyframe in/out/inout densify-LINEAR (D223) + progressive delivery staged build (D230: blockout → structure → components → materials → QC, save tiap tahap; viewer keep-camera saat reload file sama) + photo comparison vision `asset3d_compare_photo` (D227); CLOSED 2026-12-22 (sisa AOV-lite = fase Nolan, defer terdefinisi) |
 
 ```
@@ -412,7 +412,7 @@ Keputusan sadar, bukan hilang. Dirinci kembali saat masuk fasenya:
 
 ---
 
-## F6 · Diagram Maker (visual workspace) — 85%
+## F6 · Diagram Maker (visual workspace) — 88%
 
 Persona menulis dokumen visual deklaratif (.diagram.json); user melihat
 tab Diagram read-only (canvas Yuika, zoom/pan, export PNG). Semua persona
@@ -450,10 +450,18 @@ Sisa (roadmap, prioritas rendah sampai ada permintaan):
       — mulberry32 + seed hash konten graph, invariant preview = export
       tetap utuh). Statistik + layout murni di core (advanced.ts,
       isomorphic + unit-test), renderer web dipecah charts-stats.ts +
-      charts-flow.ts (boundary <800 baris). Geo map di-DEFER jujur:
-      butuh data boundary (lisensi + ukuran bundle) — alternatif
-      shape/network/sankey.
-- [ ] Geo map (defer terdefinisi: data boundary + lisensi + bundle).
+      charts-flow.ts (boundary <800 baris). Geo map DULU di-DEFER
+      (concern lisensi data boundary + bundle) — LUNAS D231 lewat
+      silhouette stylized embedded (lihat checklist).
+- [x] **D231**: geo symbol map chartKind `geo` — keputusan data:
+      TIDAK membundel dataset boundary (lisensi/bundle); silhouette dunia
+      stylized di-author sendiri (public domain, ±340 titik, ~3KB) di
+      core geo.ts + proyeksi equirect 2:1 murni + marker radius
+      sqrt(|value|) (persepsi area) + label flip deterministik; skema
+      zod (points 1..40, lat ±85, lon ±180) + default 480x300 + lint
+      (geo-dense >24, geo-mixed-values); renderer web graticule 30°,
+      silhouette fill lembut; skill 2.3.0 dengan geo honesty rule
+      (stylized, bukan survei).
 - [x] **D229**: seleksi node di tab Diagram — click = single,
       Shift+click = toggle, Shift+drag = marquee multi; overlay aksen
       di canvas interaktif (export PNG merender doc terpisah →
