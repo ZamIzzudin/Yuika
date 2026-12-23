@@ -864,3 +864,74 @@ test("D240: voice-over TTS - audio scene saat play, muted saat gagal", async ({ 
   await page.getByRole("button", { name: "Pause" }).click();
   await expect(page.getByLabel("Voice-over audio playing")).toHaveCount(0);
 });
+
+// E2E D241: export DENGAN voice-over — scene ber-voice di-sintesis (mock
+// TTS) → AudioBuffer dijadwalkan → MediaRecorder mux video+audio (opus)
+// → download .webm + toast "(voice-over included)". Dokumen 4s dua scene
+// ber-voice → mock /__tts menerima 2 naskah.
+test("D241: export webm dengan voice-over - mux audio", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).click();
+  const nm = `ExpV ${Date.now()}`;
+  await page.getByPlaceholder("Project Name").fill(nm);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "Picasso Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByPlaceholder(/Describe a task/)).toBeVisible({ timeout: 30_000 });
+  const API = "http://127.0.0.1:3291";
+  const MOCK = "http://127.0.0.1:3299";
+  const list = (await (await request.get(`${API}/api/projects`)).json()) as { projects: { id: string; name: string }[] };
+  const pid = list.projects.find((p) => p.name === nm)!.id;
+  const base = path.join(WS, "projects", pid);
+  fs.mkdirSync(path.join(base, "videos"), { recursive: true });
+  fs.writeFileSync(
+    path.join(base, "videos", "voiced-export.video.json"),
+    JSON.stringify(
+      {
+        format: "yui-video",
+        version: 1,
+        title: "Voiced export",
+        scenes: [
+          {
+            id: "hook",
+            title: "The problem",
+            t0: 0,
+            t1: 2,
+            background: "#101418",
+            visual: { kind: "kinetic-text", lines: ["Studios ship slow"], emphasis: "title" },
+            caption: "The problem",
+            voice: { text: "Studios ship slow when review comes last", tone: "neutral" },
+          },
+          {
+            id: "reveal",
+            title: "The answer",
+            t0: 2,
+            t1: 4,
+            visual: { kind: "kinetic-text", lines: ["Storyboard review"] },
+            caption: "The answer",
+            voice: { text: "Storyboard review ships it faster", tone: "calm" },
+          },
+        ],
+      },
+      null,
+      1,
+    ),
+  );
+
+  await expect(page.getByRole("tab", { name: "Video" })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("tab", { name: "Video" }).click();
+  await expect(page.locator('canvas[aria-label="Video preview"]')).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(400);
+
+  const dlPromise = page.waitForEvent("download", { timeout: 60_000 });
+  await page.getByRole("button", { name: "Export webm" }).click();
+  const dl = await dlPromise;
+  expect(dl.suggestedFilename()).toBe("voiced-export.webm");
+  await expect(page.getByText(/Exported voiced-export\.webm \(voice-over included\)/)).toBeVisible({ timeout: 10_000 });
+
+  // kedua naskah scene tersintesis (mock).
+  const tts = (await (await request.get(`${MOCK}/__tts`)).json()) as { count: number };
+  expect(tts.count).toBeGreaterThanOrEqual(2);
+});

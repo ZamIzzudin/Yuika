@@ -20,4 +20,11 @@ describe("D239 pickRecorderMime", () => {
     expect(pickRecorderMime((t) => t === "video/webm")).toBe("video/webm");
     expect(pickRecorderMime(() => false)).toBeNull();
   });
+
+  it("D241: varian audio (opus) bila trek voice disertakan", () => {
+    expect(pickRecorderMime(() => true, true)).toBe("video/webm;codecs=vp9,opus");
+    expect(pickRecorderMime((t) => !t.includes("vp9"), true)).toBe("video/webm;codecs=vp8,opus");
+    // fallback terakhir tetap webm polos (audio ikut, codec default).
+    expect(pickRecorderMime((t) => t === "video/webm", true)).toBe("video/webm");
+  });
 });

@@ -430,13 +430,23 @@ export function VideoTab({
     if (!doc || exporting) return;
     setExporting({ phase: "prepare", t: 0, duration });
     try {
-      const { blob, name } = await exportVideoDoc({
+      const { blob, name, hasAudio, voiceMissing } = await exportVideoDoc({
         doc,
         relPath: sel,
         fetchSculpt: async (p) => {
           const r = await authFetch(apiUrl(`/api/projects/${projectId}/files?path=${encodeURIComponent(p)}`));
           if (!r.ok) throw new Error(`failed to read sculpt file (HTTP ${r.status})`);
           return ((await r.json()) as { content: string }).content ?? "";
+        },
+        // D241: voice-over ikut di-export (route TTS + cache server).
+        fetchVoice: async (text, tone) => {
+          const r = await authFetch(apiUrl(`/api/projects/${projectId}/tts`), {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ text, tone }),
+          });
+          if (!r.ok) throw new Error(`tts unavailable (HTTP ${r.status})`);
+          return r.blob();
         },
         onProgress: (p) => setExporting(p),
       });
@@ -446,7 +456,13 @@ export function VideoTab({
       a.download = name;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
-      toastOk(`Exported ${name}`);
+      toastOk(
+        hasAudio
+          ? voiceMissing > 0
+            ? `Exported ${name} (voice-over partial: ${voiceMissing} scene(s) silent)`
+            : `Exported ${name} (voice-over included)`
+          : `Exported ${name}`,
+      );
     } catch (err) {
       toastErr(err instanceof Error ? err.message : "export failed");
     } finally {

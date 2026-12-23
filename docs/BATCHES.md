@@ -2853,3 +2853,31 @@ assertion updated (preview is no longer silent).
 
 Verification: core 962 + 16 skipped, web 75, tsc core/api/web,
 biome, e2e video 8/8. F8 85%.
+
+### Batch D241 - Video Studio D3b: mux audio to export (2026-12-22)
+
+User request (F8 Batch D, final): exported file carries the voice-over.
+
+- exportVideoDoc: optional fetchVoice(text, tone). Voiced scenes are
+  synthesized during the prepare phase (server route reuses its
+  sha1 cache; dedup per tone+script), decoded to AudioBuffer, and
+  scheduled t0..t1 (cut at scene end) on an AudioContext feeding a
+  MediaStreamAudioDestinationNode. The audio track joins the canvas
+  capture stream in ONE MediaRecorder - a single .webm with vp9,opus
+  (fallback vp8,opus, then plain webm).
+- Sync: audio is scheduled with a 0.15s LEAD on the AudioContext
+  clock; the video loop offsets t by the same LEAD - both hit their
+  scene moments at the same wall-clock time, so the recorded tracks
+  line up.
+- Honesty: a scene whose voice fetch fails is silent for that scene
+  (voiceMissing reported - toast says "voice-over partial: N
+  scene(s) silent"); no voice at all = video-only export exactly as
+  D239. AudioContext closes in finally; scrub-less deterministic
+  realtime wall-clock remains (8s video = 8s export).
+
+Tests: web export.test +1 (pickRecorderMime audio variants). E2E
+video.spec +1 (D241): export a 2-scene voiced doc -> download
+event "voiced-export.webm", toast "Exported ... (voice-over
+included)", mock /__tts count >= 2.
+
+Verification: e2e video 9/9, web 76, tsc web, biome. F8 100% CLOSED.

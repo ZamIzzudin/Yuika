@@ -33,9 +33,13 @@ export function exportVideoName(relPath: string): string {
   return `${base.replace(/\.video\.json$/i, "").replace(/\.json$/i, "")}.webm`;
 }
 
-/** Pilih mime encoder: VP9 → VP8 → webm polos (fallback jejak jujur). */
-export function pickRecorderMime(isSupported: (t: string) => boolean): string | null {
-  for (const m of ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"]) {
+/** Pilih mime encoder: VP9 → VP8 → webm polos (fallback jejak jujur).
+ *  D241: varian dengan audio (opus) dipakai bila trek audio disertakan. */
+export function pickRecorderMime(isSupported: (t: string) => boolean, withAudio = false): string | null {
+  const list = withAudio
+    ? ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
+    : ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+  for (const m of list) {
     if (isSupported(m)) return m;
   }
   return null;
@@ -70,19 +74,23 @@ function renderExportFrame(
 }
 
 /** Ekspor penuh: render realtime + MediaRecorder → blob webm.
+ *  D241: `fetchVoice` (optional) — scene ber-voice di-sintesis dulu
+ *  (prepare), di-decode ke AudioBuffer, dijadwalkan per scene t0..t1 di
+ *  AudioContext + MediaStreamAudioDestinationNode → trek audio ikut
+ *  direkam (mux di MediaRecorder, satu file). Scene gagal fetch → senyap
+ *  untuk scene itu (jujur: `voiceMissing` dilaporkan, bukan gagal total).
  *  Melempar Error dengan pesan Inggris (UI menampilkannya apa adanya). */
 export async function exportVideoDoc(opts: {
   doc: VideoDoc;
   relPath: string;
   fetchSculpt: (path: string) => Promise<string>;
+  fetchVoice?: (text: string, tone: string) => Promise<Blob>;
   onProgress?: (p: ExportProgress) => void;
-}): Promise<{ blob: Blob; name: string; mime: string }> {
-  const { doc, relPath, fetchSculpt, onProgress } = opts;
+}): Promise<{ blob: Blob; name: string; mime: string; hasAudio: boolean; voiceMissing: number }> {
+  const { doc, relPath, fetchSculpt, fetchVoice, onProgress } = opts;
   if (typeof MediaRecorder === "undefined") {
     throw new Error("This browser cannot export video (MediaRecorder is missing)");
   }
-  const mime = pickRecorderMime((t) => MediaRecorder.isTypeSupported(t));
-  if (!mime) throw new Error("This browser cannot export video (no webm encoder)");
   const duration = videoDuration(doc);
   if (duration <= 0) throw new Error("video document has zero duration");
 
@@ -91,6 +99,29 @@ export async function exportVideoDoc(opts: {
   const imgPaths = doc.scenes.flatMap((s) => (s.visual.kind === "image" ? [s.visual.path] : []));
   for (const p of imgPaths) loadAsset(p);
   if (imgPaths.length > 0) await waitForAssets(imgPaths, 15_000);
+
+  // D241: siapkan audio voice-over (decode → buffer per scene).
+  const voiceScenes = doc.scenes.filter((s) => s.voice);
+  let actx: AudioContext | null = null;
+  let dest: MediaStreamAudioDestinationNode | null = null;
+  const buffers = new Map<string, AudioBuffer>();
+  let voiceMissing = 0;
+  if (fetchVoice && voiceScenes.length > 0) {
+    actx = new AudioContext();
+    dest = actx.createMediaStreamDestination();
+    await actx.resume().catch(() => {});
+    for (const s of voiceScenes) {
+      const key = `${s.voice!.tone}|${s.voice!.text}`;
+      if (buffers.has(key)) continue;
+      try {
+        const blob = await fetchVoice(s.voice!.text, s.voice!.tone);
+        buffers.set(key, await actx.decodeAudioData(await blob.arrayBuffer()));
+      } catch {
+        voiceMissing++;
+      }
+    }
+  }
+  const hasAudio = buffers.size > 0;
 
   // canvas export pada resolusi dokumen (bukan ukuran player box).
   const canvas = document.createElement("canvas");
@@ -120,7 +151,14 @@ export async function exportVideoDoc(opts: {
     }
 
     const stream = canvas.captureStream(doc.fps);
-    const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4_000_000 });
+    // D241: gabung trek audio (bila ada) ke stream rekaman — mux satu
+    // file di MediaRecorder (opus). Sumber dijadwalkan di timeline
+    // AudioContext, dimulai bersama loop render (jam dinding yang sama).
+    const tracks: MediaStreamTrack[] = [...stream.getVideoTracks()];
+    if (dest) tracks.push(...dest.stream.getAudioTracks());
+    const mime = pickRecorderMime((t) => MediaRecorder.isTypeSupported(t), dest !== null);
+    if (!mime) throw new Error("This browser cannot export video (no webm encoder)");
+    const recorder = new MediaRecorder(new MediaStream(tracks), { mimeType: mime, videoBitsPerSecond: 4_000_000 });
     const chunks: BlobPart[] = [];
     recorder.ondataavailable = (e) => {
       if (e.data.size > 0) chunks.push(e.data);
@@ -133,6 +171,23 @@ export async function exportVideoDoc(opts: {
 
     // loop realtime (jam dinding — MediaRecorder men-stamp waktu riil;
     // 8s video = 8s ekspor, didokumentasikan di header modul).
+    // D241: audio dijadwalkan dengan LEAD di jam AudioContext; loop video
+    // meng-offset t dengan LEAD yang sama → scene audio dan visualnya
+    // sampai di trek rekaman pada momen dinding yang sama (sinkron).
+    const LEAD = actx ? 0.15 : 0;
+    const audioBase = actx ? actx.currentTime + LEAD : 0;
+    if (actx && dest) {
+      for (const s of voiceScenes) {
+        const key = `${s.voice!.tone}|${s.voice!.text}`;
+        const buf = buffers.get(key);
+        if (!buf) continue; // scene gagal fetch → senyap (jujur)
+        const src = actx.createBufferSource();
+        src.buffer = buf;
+        src.connect(dest);
+        src.start(audioBase + s.t0);
+        src.stop(audioBase + Math.min(s.t1, s.t0 + buf.duration));
+      }
+    }
     await new Promise<void>((resolve) => {
       const start = performance.now();
       const renderScene = (s: VideoScene, t: number) => {
@@ -152,7 +207,8 @@ export async function exportVideoDoc(opts: {
         return undefined;
       };
       const step = () => {
-        const t = (performance.now() - start) / 1000;
+        const wall = (performance.now() - start) / 1000;
+        const t = Math.max(0, wall - LEAD);
         if (t >= duration) {
           renderExportFrame(ctx, doc, Math.max(0, duration - 0.001), gl);
           resolve();
@@ -173,8 +229,9 @@ export async function exportVideoDoc(opts: {
     recorder.stop();
     await stopped;
     onProgress?.({ phase: "done", t: duration, duration });
-    return { blob: new Blob(chunks, { type: mime }), name: exportVideoName(relPath), mime };
+    return { blob: new Blob(chunks, { type: mime }), name: exportVideoName(relPath), mime, hasAudio, voiceMissing };
   } finally {
     layer?.dispose();
+    if (actx) void actx.close().catch(() => {});
   }
 }
