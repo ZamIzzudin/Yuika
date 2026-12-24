@@ -12,7 +12,9 @@ import {
   ChartPie,
   ChatText,
   FileArrowDown,
+  FileCsv,
   FilePng,
+  Printer,
   FrameCorners,
   MagnifyingGlassMinus,
   MagnifyingGlassPlus,
@@ -25,6 +27,8 @@ import { apiUrl, authFetch } from "@/lib/api";
 import { Button, EmptyState, Select } from "./ui";
 import { toastErr, toastOk } from "./ui/toast";
 import { drawDiagramDoc, diagramFit, exportDiagramPng } from "@/lib/diagram/render";
+import { diagramCsv } from "@yuika/core/diagram";
+import { printDiagram } from "@/lib/diagram/print";
 import { diagramLint, isPositionedNode, prepareDiagramDoc } from "@yuika/core/diagram";
 import { makeDiagramRefs, type DiagramRefPayload } from "@/lib/diagram/ref";
 import { ANN_STYLE, annotationsByTarget } from "@/lib/diagram/edges";
@@ -428,6 +432,42 @@ export function DiagramTab({
     }
   }
 
+  // D242: CSV data — hanya node ber-data (chart/table); node visual
+  // murni bukan data (jujur, bukan bagian ekspor data).
+  function onExportCsv(): void {
+    if (!prepared) return;
+    const r = diagramCsv(prepared);
+    if (!r) {
+      toastErr("No chart or table data to export");
+      return;
+    }
+    const name = (current?.name ?? "diagram.json").replace(/.diagram.json$/i, "").replace(/.json$/i, "") + "-data.csv";
+    try {
+      const blob = new Blob([r.csv], { type: "text/csv" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 8000);
+      toastOk(`Exported ${name} (${r.sections} data node${r.sections > 1 ? "s" : ""})`);
+    } catch {
+      toastErr("Export failed, try again");
+    }
+  }
+
+  // D242: print/PDF via dialog print browser (raster 2x, jalur render
+  // yang sama dengan PNG — invariant utuh; SVG vektor ditunda: renderer
+  // kedua = risiko divergensi).
+  async function onPrint(): Promise<void> {
+    if (!prepared) return;
+    try {
+      await printDiagram(prepared, prepared.title);
+    } catch {
+      toastErr("Print failed (image CORS?), use Export PNG");
+    }
+  }
+
   // D175: kode sumber = file mentah persona (bukan prepared/render),
   // supaya bisa dipakai ulang / dipindah / diaudit.
   async function onCopySource(): Promise<void> {
@@ -555,6 +595,12 @@ export function DiagramTab({
           ) : null}
           <Button variant="primary" size="sm" onClick={() => void onExport()} disabled={!prepared}>
             <FilePng size={14} /> Export PNG
+          </Button>
+          <Button variant="ghost" size="sm" onClick={onExportCsv} disabled={!prepared} title="Chart and table data as CSV">
+            <FileCsv size={14} /> Export CSV
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => void onPrint()} disabled={!prepared} title="Print dialog - choose Save as PDF" aria-label="Print or save as PDF">
+            <Printer size={14} /> Print / PDF
           </Button>
         </div>
       </div>

@@ -2881,3 +2881,35 @@ event "voiced-export.webm", toast "Exported ... (voice-over
 included)", mock /__tts count >= 2.
 
 Verification: e2e video 9/9, web 76, tsc web, biome. F8 100% CLOSED.
+
+### Batch D242 - Diagram Maker: export CSV data + Print/PDF (2026-12-22)
+
+User request (F6 roadmap): data portability + print output.
+
+- core diagram/csv.ts (NEW): csvCell (RFC 4180-lite escaping),
+  nodeCsvTable - every chartKind's raw data plus table nodes
+  (series/categories, scatter, heatmap matrix, histogram values,
+  box-plot long format, treemap, cohort, sankey/network via label
+  indices, geo, bullet); diagramCsv - one file, sections per data
+  node (blank line + `# node "title"` comment) when >1. Pure data,
+  isomorphic, honest: purely visual nodes are not data and are not
+  exported.
+- DiagramTab toolbar: Export CSV (FileCsv) - `<file>-data.csv`,
+  toast reports the data-node count; Print / PDF (Printer) -
+  printDiagram opens a hidden iframe with @page landscape + the
+  2x raster from THE SAME render path as PNG export (invariant
+  preview=print=export intact); data-printed attribute is honest
+  state that print() was invoked. Blob URL revoke deferred 8s
+  (immediate revoke cancels the browser download - found by e2e).
+- DECISION: vector SVG export deferred - it needs a second renderer
+  (divergence risk against the preview=export invariant);
+  print-to-PDF + PNG 2x + CSV cover the real needs.
+
+Tests: core diagram-csv 15 (escaping; every kind's table shape;
+multi-node sections; no-data -> null; runtime guard for bare
+chart). E2E diagram.spec +1 (D242): download share-data.csv with
+both sections' content asserted + toast + print iframe
+data-printed.
+
+Verification: core 977 + 16 skipped, web 76, tsc core/web, biome,
+e2e diagram 6/6. F6 95%.

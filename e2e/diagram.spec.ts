@@ -527,3 +527,91 @@ test("D230: re-write path sama mid-turn → tab Diagram reload bertahap", async 
   await expect(finalMsg).toBeAttached({ timeout: 40_000 });
   await expect(lint).toHaveCount(0, { timeout: 25_000 });
 });
+
+// E2E D242: Export CSV — doc dengan chart bar + table → download
+// <file>-data.csv berisi header series; Print/PDF → iframe print
+// ter-render (data-printed, dialog milik browser).
+test("D242: Export CSV data + Print/PDF dari toolbar Diagram", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).click();
+  const nm = `CsvExp ${Date.now()}`;
+  await page.getByPlaceholder("Project Name").fill(nm);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+
+  const API = "http://127.0.0.1:3291";
+  const list = (await (await page.request.get(`${API}/api/projects`)).json()) as {
+    projects: { id: string; name: string }[];
+  };
+  const pid = list.projects.find((p) => p.name === nm)!.id;
+
+  await page.getByRole("button", { name: "Picasso Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByPlaceholder(/Describe a task/)).toBeVisible({ timeout: 30_000 });
+
+  // seed: 1 chart (categories+series) + 1 table → CSV dua seksi.
+  const dir = path.join(WS, "projects", pid, "reports");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, "share.diagram.json"),
+    JSON.stringify(
+      {
+        format: "yui-diagram",
+        version: 1,
+        title: "Share report",
+        size: { w: 900, h: 500 },
+        nodes: [
+          {
+            id: "bar",
+            type: "chart",
+            x: 40,
+            y: 40,
+            w: 420,
+            h: 260,
+            title: "Vendor share",
+            chartKind: "bar",
+            categories: ["Alpha", "Beta"],
+            series: [{ name: "share", values: [12, 30] }],
+          },
+          {
+            id: "tb",
+            type: "table",
+            x: 480,
+            y: 40,
+            w: 380,
+            h: 160,
+            title: "Notes",
+            columns: ["vendor", "note"],
+            rows: [["Alpha", "stable, fast"]],
+          },
+        ],
+      },
+      null,
+      1,
+    ),
+  );
+
+  await expect(page.getByRole("tab", { name: "Diagram" })).toBeVisible({ timeout: 12_000 });
+  await page.getByRole("tab", { name: "Diagram" }).click();
+  await expect(page.locator("canvas").last()).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(800);
+
+  // Export CSV → download + isi dua seksi (chart + table).
+  const dlPromise = page.waitForEvent("download", { timeout: 20_000 });
+  await page.getByRole("button", { name: "Export CSV" }).click();
+  const dl = await dlPromise;
+  expect(dl.suggestedFilename()).toBe("share-data.csv");
+  const file = await dl.path();
+  const content = file ? fs.readFileSync(file, "utf8") : "";
+  expect(content).toContain("category,share\r\nAlpha,12\r\nBeta,30");
+  expect(content).toContain('# node "Notes"');
+  expect(content).toContain('vendor,note\r\nAlpha,"stable, fast"');
+  await expect(page.getByText(/Exported share-data\.csv \(2 data nodes\)/)).toBeVisible();
+
+  // Print/PDF → iframe preview terpasang + print dipanggil (flag jujur).
+  await page.getByRole("button", { name: "Print or save as PDF" }).click();
+  await expect(page.locator('iframe[aria-label="Diagram print preview"]')).toHaveAttribute("data-printed", "1", {
+    timeout: 10_000,
+  });
+});

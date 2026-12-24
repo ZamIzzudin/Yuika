@@ -27,13 +27,13 @@
 | F3 Design-to-code (embedded canvas) | 100% | SELESAI (D86): draw loop live + generate acceptance + golden path |
 | F4 Persona training & QA | 100% | CLOSED 2026-11-14: blind test dihapus (konsep), Forge v2 + share jadi penutup |
 | F5 Publish prep (GERBANG) | 60% | 9/15 gerbang; sisa: PUB-2 lisensi, smoke rutin, sandbox run staging, 10 user, mobile push, analytics, feedback, sec-review |
-| F6 Diagram Maker (visual workspace) | 92% | v2 core selesai (D174); 19 chartKind (D228: radar/histogram/box-plot/treemap/cohort/sankey/network, layout deterministik di core); seleksi node + attach ke chat utk revisi (D229: click/Shift+click/marquee → chip composer, blok JSON node ditanam ke pesan); live reload mid-turn via mtime signature (D230: re-write path sama → tab reload, progres terlihat); geo symbol map chartKind (D231: silhouette dunia stylized embedded + marker sqrt-scaled, tanpa dataset boundary eksternal); rekomendasi chartKind otomatis (D232: tool diagram_recommend — heuristik deterministik dari bentuk data + scaffold node siap pakai); sisa: export SVG/PDF + CSV, interaksi drill-down/expand/legend filter |
+| F6 Diagram Maker (visual workspace) | 95% | v2 core selesai (D174); 19 chartKind (D228: radar/histogram/box-plot/treemap/cohort/sankey/network, layout deterministik di core); seleksi node + attach ke chat utk revisi (D229: click/Shift+click/marquee → chip composer, blok JSON node ditanam ke pesan); live reload mid-turn via mtime signature (D230: re-write path sama → tab reload, progres terlihat); geo symbol map chartKind (D231: silhouette dunia stylized embedded + marker sqrt-scaled, tanpa dataset boundary eksternal); rekomendasi chartKind otomatis (D232: tool diagram_recommend — heuristik deterministik dari bentuk data + scaffold node siap pakai); D242: export CSV data (RFC 4180-lite, semua 20 chartKind + table, seksi per node) + Print/PDF (dialog print browser, raster 2x jalur render sama; SVG vektor DITUNDA — renderer kedua = risiko divergensi invariant preview=export). Sisa: interaksi drill-down/expand/legend filter |
 | F7 Sculpt Studio (3D assets) | 100% | v1 + pipeline reference-to-3D (D184-D196) + kernel v2-v4 (D206-D212: dmath, shadow, SSAO, GGX, camera strategy, slope bias, plane-reference AO, alpha skip) + craft rules Angelo (D213) + BAKING fase 6 (D214/D215: bake stylized deterministik + GLB unlit + tool asset3d_bake) + operator parametrik (D216: roundedBox/lathe/tube/sheet) + preset material (D217) + blend organik smin-style (D218) + keyframe tracks glTF (D219) + soft triplanar UV uv box (D221) + tekstur prosedural tex (D222: 7 pattern, 3 jalur konsisten kernel/bake/GLB) + easing keyframe in/out/inout densify-LINEAR (D223) + progressive delivery staged build (D230: blockout → structure → components → materials → QC, save tiap tahap; viewer keep-camera saat reload file sama) + photo comparison vision `asset3d_compare_photo` (D227); CLOSED 2026-12-22 (sisa AOV-lite = fase Nolan, defer terdefinisi) |
 | F8 Video Studio (code-to-video) | 100% | Batch A (D233): dokumen `.video.json` + tool video_write + persona yui-nolan + tab Video preview player. Batch B1 (D234): motion keyframe pan/zoom (grammar sculpt) + gate storyboard mekanis + pipeline crew paralel. Batch B2 (D235): scene 3D sculpt di timeline — visual kind sculpt (path .sculpt + anim + camera), player compositor three.js passif (GLB kernel browser, anim sinkron jam video via mixer.setTime, kamera az/el/dist + motion), gate sculpt cross-file di video_write (file wajib ada + track anim wajib cocok). E2E crew nyata D236 (Nolan: storyboard + 2 delegate_task paralel dalam satu pesan → Pierre+Poe tulis berkas → merge video_write gate storyboard → tab Video). Batch C (D237): seleksi section (scene) → attach ke chat (payload verbatim + chip + persist events; paritas D229) + refer storyboard di-persist → tombol dua arah Video→Diagram. Batch D1 (D238): player craft (frame-step/speed/loop/scene aktif) + kartu artefak video_write (bytes + Open in Video tab). Batch D2 (D239): export .webm client-side (MediaRecorder + captureStream, satu jalur render preview, overlay=false). CLOSED — batch A-D tuntas: preview+lint (D233), motion+gate sculpt (D234-D236), section attach dua arah (D237), player craft+artifact card (D238), export webm realtime (D239), TTS voice-over Gemini preview (D240), mux audio ke export (D241) |
 
 ```
 F1 [##########] 100%  F2 [##########] 100%  F3 [##########] 100%
-F4 [##########] 100%  F5 [######····] 60%  F6 [#########·] 85%
+F4 [##########] 100%  F5 [######····] 60%  F6 [#########··] 95%
 F7 [##########] 100%
 ```
 
@@ -413,7 +413,7 @@ Keputusan sadar, bukan hilang. Dirinci kembali saat masuk fasenya:
 
 ---
 
-## F6 · Diagram Maker (visual workspace) — 92%
+## F6 · Diagram Maker (visual workspace) — 95%
 
 Persona menulis dokumen visual deklaratif (.diagram.json); user melihat
 tab Diagram read-only (canvas Yuika, zoom/pan, export PNG). Semua persona
@@ -477,7 +477,23 @@ Sisa (roadmap, prioritas rendah sampai ada permintaan):
       file (bukan hanya munculnya file) → rev naik saat path sama
       di-rewrite mid-turn → tab reload. FileNode kini membawa
       `mtime` (contract + core).
-- [ ] Export SVG/PDF (PNG 2x saat ini) + CSV data chart.
+- [x] **D242**: export CSV data + Print/PDF — core diagram/csv.ts
+      (csvCell RFC 4180-lite: quote koma/quote/newline; nodeCsvTable
+      semua 20 chartKind + table node — series/categories, scatter
+      x,y,label, heatmap matriks, histogram mentah, box-plot format
+      panjang, treemap, cohort periods, sankey/network label-via-
+      indeks, geo lat/lon, bullet value/target; diagramCsv satu file,
+      node data >1 → seksi `# node "title"` — murni data isomorphic).
+      Tab Diagram: tombol Export CSV (nama `<file>-data.csv`, toast
+      jumlah node data) + Print / PDF (iframe tersembunyi, @page
+      landscape, gambar 2x JALUR RENDER SAMA dengan export PNG —
+      invariant preview=print=export utuh; data-printed = state jujur
+      bahwa print() terpanggil). KEPUTUSAN: SVG vektor ditunda —
+      butuh renderer kedua (divergensi risiko invariant),
+      print-to-PDF + PNG 2x + CSV menutup kebutuhan print & data.
+- [ ] Interaksi output lanjutan: drill-down, expand/collapse branch,
+      legend filtering (hover tooltip D176 + seleksi+attach D229 sudah ada;
+      tab tetap read-only: editing tetap milik persona).
 - [ ] Interaksi output lanjutan: drill-down, expand/collapse branch,
       legend filtering (hover tooltip D176 + seleksi+attach D229 sudah ada;
       tab tetap read-only: editing tetap milik persona).
