@@ -27,13 +27,13 @@
 | F3 Design-to-code (embedded canvas) | 100% | SELESAI (D86): draw loop live + generate acceptance + golden path |
 | F4 Persona training & QA | 100% | CLOSED 2026-11-14: blind test dihapus (konsep), Forge v2 + share jadi penutup |
 | F5 Publish prep (GERBANG) | 60% | 9/15 gerbang; sisa: PUB-2 lisensi, smoke rutin, sandbox run staging, 10 user, mobile push, analytics, feedback, sec-review |
-| F6 Diagram Maker (visual workspace) | 95% | v2 core selesai (D174); 19 chartKind (D228: radar/histogram/box-plot/treemap/cohort/sankey/network, layout deterministik di core); seleksi node + attach ke chat utk revisi (D229: click/Shift+click/marquee → chip composer, blok JSON node ditanam ke pesan); live reload mid-turn via mtime signature (D230: re-write path sama → tab reload, progres terlihat); geo symbol map chartKind (D231: silhouette dunia stylized embedded + marker sqrt-scaled, tanpa dataset boundary eksternal); rekomendasi chartKind otomatis (D232: tool diagram_recommend — heuristik deterministik dari bentuk data + scaffold node siap pakai); D242: export CSV data (RFC 4180-lite, semua 20 chartKind + table, seksi per node) + Print/PDF (dialog print browser, raster 2x jalur render sama; SVG vektor DITUNDA — renderer kedua = risiko divergensi invariant preview=export). Sisa: interaksi drill-down/expand/legend filter |
+| F6 Diagram Maker (visual workspace) | 100% CLOSED | v2 core selesai (D174); 19 chartKind (D228: radar/histogram/box-plot/treemap/cohort/sankey/network, layout deterministik di core); seleksi node + attach ke chat utk revisi (D229: click/Shift+click/marquee → chip composer, blok JSON node ditanam ke pesan); live reload mid-turn via mtime signature (D230: re-write path sama → tab reload, progres terlihat); geo symbol map chartKind (D231: silhouette dunia stylized embedded + marker sqrt-scaled, tanpa dataset boundary eksternal); rekomendasi chartKind otomatis (D232: tool diagram_recommend — heuristik deterministik dari bentuk data + scaffold node siap pakai); D242: export CSV data (RFC 4180-lite, semua 20 chartKind + table, seksi per node) + Print/PDF (dialog print browser, raster 2x jalur render sama; SVG vektor DITUNDA — renderer kedua = risiko divergensi invariant preview=export).; D243: view filter read-only (core diagram/view.ts — filterDiagramDoc + chartLegendItems; sheet Data node terpilih: drill-down tabel data + toggle series = legend filter + collapse group via baris In-group & chip di banner; banner View filtered + Reset; INVARIANT export pristine: filter view TIDAK PERNAH bocor ke file/CSV). F6 CLOSED |
 | F7 Sculpt Studio (3D assets) | 100% | v1 + pipeline reference-to-3D (D184-D196) + kernel v2-v4 (D206-D212: dmath, shadow, SSAO, GGX, camera strategy, slope bias, plane-reference AO, alpha skip) + craft rules Angelo (D213) + BAKING fase 6 (D214/D215: bake stylized deterministik + GLB unlit + tool asset3d_bake) + operator parametrik (D216: roundedBox/lathe/tube/sheet) + preset material (D217) + blend organik smin-style (D218) + keyframe tracks glTF (D219) + soft triplanar UV uv box (D221) + tekstur prosedural tex (D222: 7 pattern, 3 jalur konsisten kernel/bake/GLB) + easing keyframe in/out/inout densify-LINEAR (D223) + progressive delivery staged build (D230: blockout → structure → components → materials → QC, save tiap tahap; viewer keep-camera saat reload file sama) + photo comparison vision `asset3d_compare_photo` (D227); CLOSED 2026-12-22 (sisa AOV-lite = fase Nolan, defer terdefinisi) |
 | F8 Video Studio (code-to-video) | 100% | Batch A (D233): dokumen `.video.json` + tool video_write + persona yui-nolan + tab Video preview player. Batch B1 (D234): motion keyframe pan/zoom (grammar sculpt) + gate storyboard mekanis + pipeline crew paralel. Batch B2 (D235): scene 3D sculpt di timeline — visual kind sculpt (path .sculpt + anim + camera), player compositor three.js passif (GLB kernel browser, anim sinkron jam video via mixer.setTime, kamera az/el/dist + motion), gate sculpt cross-file di video_write (file wajib ada + track anim wajib cocok). E2E crew nyata D236 (Nolan: storyboard + 2 delegate_task paralel dalam satu pesan → Pierre+Poe tulis berkas → merge video_write gate storyboard → tab Video). Batch C (D237): seleksi section (scene) → attach ke chat (payload verbatim + chip + persist events; paritas D229) + refer storyboard di-persist → tombol dua arah Video→Diagram. Batch D1 (D238): player craft (frame-step/speed/loop/scene aktif) + kartu artefak video_write (bytes + Open in Video tab). Batch D2 (D239): export .webm client-side (MediaRecorder + captureStream, satu jalur render preview, overlay=false). CLOSED — batch A-D tuntas: preview+lint (D233), motion+gate sculpt (D234-D236), section attach dua arah (D237), player craft+artifact card (D238), export webm realtime (D239), TTS voice-over Gemini preview (D240), mux audio ke export (D241) |
 
 ```
 F1 [##########] 100%  F2 [##########] 100%  F3 [##########] 100%
-F4 [##########] 100%  F5 [######····] 60%  F6 [#########··] 95%
+F4 [##########] 100%  F5 [######····] 60%  F6 [##########] 100%
 F7 [##########] 100%
 ```
 
@@ -413,7 +413,7 @@ Keputusan sadar, bukan hilang. Dirinci kembali saat masuk fasenya:
 
 ---
 
-## F6 · Diagram Maker (visual workspace) — 95%
+## F6 · Diagram Maker (visual workspace) — 100% CLOSED
 
 Persona menulis dokumen visual deklaratif (.diagram.json); user melihat
 tab Diagram read-only (canvas Yuika, zoom/pan, export PNG). Semua persona
@@ -491,12 +491,18 @@ Sisa (roadmap, prioritas rendah sampai ada permintaan):
       bahwa print() terpanggil). KEPUTUSAN: SVG vektor ditunda —
       butuh renderer kedua (divergensi risiko invariant),
       print-to-PDF + PNG 2x + CSV menutup kebutuhan print & data.
-- [ ] Interaksi output lanjutan: drill-down, expand/collapse branch,
-      legend filtering (hover tooltip D176 + seleksi+attach D229 sudah ada;
-      tab tetap read-only: editing tetap milik persona).
-- [ ] Interaksi output lanjutan: drill-down, expand/collapse branch,
-      legend filtering (hover tooltip D176 + seleksi+attach D229 sudah ada;
-      tab tetap read-only: editing tetap milik persona).
+- [x] **D243**: view filter read-only (interaksi output terakhir) — core
+      diagram/view.ts: filterDiagramDoc({hiddenSeries, collapsedGroups})
+      (collapse = drop anak group + edge yang menyentuh, group frame tetap;
+      hiddenSeries = series bernama dibuang; doc ASLI tak tersentuh) +
+      chartLegendItems/groupNodes/isViewPristine. Web: sheet Data (node
+      terpilih → tabel data + CSV per node), chip series = legend filter
+      (aria-pressed), baris In-group Collapse/Expand, banner View
+      filtered + Reset + chip expand group (anak tersembunyi tetap
+      terjangkau). INVARIANT: export PNG/CSV/Print selalu dari doc
+      pristine — filter view tidak pernah bocor ke file (paritas D229).
+      Tab tetap read-only: editing milik persona.
+
 - [x] **D232**: rekomendasi chart otomatis — core
       diagram/recommend.ts (heuristik deterministik: deteksi kategori
       temporal tahun/bulan/kuartal/minggu → line/area; part-to-whole
@@ -507,7 +513,6 @@ Sisa (roadmap, prioritas rendah sampai ada permintaan):
       (read-only; balas ranking + reason + topScaffold node siap
       diagram_write) + toolset 10 persona + skill 2.4.0 (section pick
       automatically). 32 test baru.
-
 
 ## F7 · Sculpt Studio (3D assets) — 100% (CLOSED)
 

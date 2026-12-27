@@ -2913,3 +2913,40 @@ data-printed.
 
 Verification: core 977 + 16 skipped, web 76, tsc core/web, biome,
 e2e diagram 6/6. F6 95%.
+
+### Batch D243 - Diagram Maker: view filter read-only, F6 CLOSED (2026-12-22)
+
+User request (F6 roadmap): read-only view interactions - drill-down,
+expand/collapse, legend filtering. Tab stays read-only: editing belongs
+to the persona; view state never touches the document.
+
+- core diagram/view.ts (NEW): filterDiagramDoc(doc, {hiddenSeries,
+  collapsedGroups}) - collapse drops group children plus touching
+  edges (group frame stays); hidden named series removed; all hidden
+  -> series field removed (renderer guards empty frame). Plus
+  chartLegendItems, groupNodes, isViewPristine. Original doc never
+  mutated (pure functions).
+- DiagramTab: prepared = filtered view (deps [doc, viewKey]) for
+  canvas/fit/annotations; preparedDoc = pristine for lint AND exports
+  (PNG/CSV/Print invariant: view filter never leaks into files,
+  parity with D229). Toolbar Data button (single selection) opens a
+  drill-down sheet: node data table + per-node CSV, series chips
+  (aria-pressed legend filter), In-group row with Collapse/Expand.
+  Banner View filtered + Reset + expand chips (hidden children stay
+  reachable). canvas data-node-count = honest render state for e2e
+  (refit on prepared change makes click coordinates stale).
+- LESSON (D242 retrofit): string-replace patches using 
+ silently
+  no-op on CRLF files - a false green. All DiagramTab/TaskList patches
+  now use CRLF-aware node scripts with must() guards that hard-fail
+  when the anchor text is missing.
+
+Tests: core diagram-view 8 (filter shape, collapse edges, all-hidden
+series, legend items, pristine checks). E2E diagram.spec +1 (D243):
+group child -> sheet -> In group Research -> Collapse -> banner +
+data-node-count 3 -> Expand chip -> 5; chart -> hide series B chip ->
+banner 1 series hidden; INVARIANT: Export CSV still contains series B
+(pristine); Reset view restores.
+
+Verification: core 985 + 16 skipped, web 76, tsc core/web, biome,
+e2e diagram 7/7. F6 100% CLOSED.

@@ -15,19 +15,22 @@ import {
   FileCsv,
   FilePng,
   Printer,
+  Table,
+  Eye,
+  EyeSlash,
   FrameCorners,
   MagnifyingGlassMinus,
   MagnifyingGlassPlus,
   X,
 } from "@phosphor-icons/react";
 import type { FileNode } from "@yuika/contracts";
-import type { DiagramAnnotation, DiagramDoc } from "@yuika/core/diagram";
+import type { DiagramAnnotation, DiagramDoc, DiagramNode } from "@yuika/core/diagram";
 import { parseDiagramDoc } from "@yuika/core/diagram";
 import { apiUrl, authFetch } from "@/lib/api";
 import { Button, EmptyState, Select } from "./ui";
 import { toastErr, toastOk } from "./ui/toast";
 import { drawDiagramDoc, diagramFit, exportDiagramPng } from "@/lib/diagram/render";
-import { diagramCsv } from "@yuika/core/diagram";
+import { chartLegendItems, csvRow, diagramCsv, filterDiagramDoc, groupNodes, isViewPristine, nodeCsvTable } from "@yuika/core/diagram";
 import { printDiagram } from "@/lib/diagram/print";
 import { diagramLint, isPositionedNode, prepareDiagramDoc } from "@yuika/core/diagram";
 import { makeDiagramRefs, type DiagramRefPayload } from "@/lib/diagram/ref";
@@ -91,18 +94,36 @@ export function DiagramTab({
   // terpisah jadi seleksi tidak pernah bocor ke file.
   const [selIds, setSelIds] = useState<string[]>([]);
   const [marq, setMarq] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  // D243: view filter (read-only) — series/legend hidden + collapse
+  // group. TIDAK menyentuh file; export merender doc pristine.
+  const [hiddenSeries, setHiddenSeries] = useState<string[]>([]);
+  const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
+  const [showData, setShowData] = useState(false);
+  const viewKey = hiddenSeries.join("\u0000") + ":" + collapsedGroups.join("\u0000");
   const marqRef = useRef<{ x0: number; y0: number; moved: boolean } | null>(null);
 
-  // D229: seleksi di-reset saat file/dokumen berganti.
+  // D229: seleksi di-reset saat file/dokumen berganti; D243: view
+  // filter ikut di-reset (filter milik penjelajahan per dokumen).
   useEffect(() => {
     setSelIds([]);
     setMarq(null);
+    setHiddenSeries([]);
+    setCollapsedGroups([]);
+    setShowData(false);
   }, [sel, doc]);
   const assetTick = useAssetNotify();
   // D174: prepare (auto-layout + band judul) + lint (masalah visual
   // dihasilkan persona; bar amber utk user, bukan error keras).
-  const prepared = useMemo(() => (doc ? prepareDiagramDoc(doc) : null), [doc]);
-  const issues = useMemo(() => (prepared ? diagramLint(prepared) : []), [prepared]);
+  // D243: DUA jalur prepare — VIEW (canvas: filter diterapkan) vs
+  // PRISTINE (export PNG/CSV/print + lint: output persona apa adanya —
+  // paritas prinsip D229: view state tidak pernah bocor ke file).
+  const prepared = useMemo(
+    () => (doc ? prepareDiagramDoc(filterDiagramDoc(doc, { hiddenSeries, collapsedGroups })) : null),
+    // viewKey = derivat hiddenSeries/collapsedGroups (guard deps eksplisit).
+    [doc, viewKey],
+  );
+  const preparedDoc = useMemo(() => (doc ? prepareDiagramDoc(doc) : null), [doc]);
+  const issues = useMemo(() => (preparedDoc ? diagramLint(preparedDoc) : []), [preparedDoc]);
   const annByTarget = useMemo(() => (prepared ? annotationsByTarget(prepared) : new Map<string, DiagramAnnotation[]>()), [prepared]);
   const prettySrc = useMemo(() => {
     if (!raw) return "";
@@ -423,9 +444,9 @@ export function DiagramTab({
   }
 
   async function onExport(): Promise<void> {
-    if (!prepared) return;
+    if (!preparedDoc) return;
     try {
-      const name = await exportDiagramPng(prepared);
+      const name = await exportDiagramPng(preparedDoc);
       toastOk(`Exported ${name}`);
     } catch (e) {
       toastErr(e instanceof Error && /tainted|SecurityError/i.test(e.message) ? "Export blocked by image CORS, use local files" : "Export failed, try again");
@@ -435,8 +456,8 @@ export function DiagramTab({
   // D242: CSV data — hanya node ber-data (chart/table); node visual
   // murni bukan data (jujur, bukan bagian ekspor data).
   function onExportCsv(): void {
-    if (!prepared) return;
-    const r = diagramCsv(prepared);
+    if (!preparedDoc) return;
+    const r = diagramCsv(preparedDoc);
     if (!r) {
       toastErr("No chart or table data to export");
       return;
@@ -460,11 +481,58 @@ export function DiagramTab({
   // yang sama dengan PNG — invariant utuh; SVG vektor ditunda: renderer
   // kedua = risiko divergensi).
   async function onPrint(): Promise<void> {
-    if (!prepared) return;
+    if (!preparedDoc) return;
     try {
-      await printDiagram(prepared, prepared.title);
+      await printDiagram(preparedDoc, preparedDoc.title);
     } catch {
       toastErr("Print failed (image CORS?), use Export PNG");
+    }
+  }
+
+  // D243: node terpilih utk sheet DATA — dicari di doc ASLI (pristine),
+  // bukan view: data yang diinspeksi = data persona, bukan hasil filter.
+  const dataNode =
+    doc && selIds.length === 1 ? (doc.nodes.find((n) => n.id === selIds[0]) ?? null) : null;
+  const dataTbl = dataNode ? nodeCsvTable(dataNode) : null;
+  const dataLegend = doc && dataNode ? (chartLegendItems(doc).find((l) => l.nodeId === dataNode.id) ?? null) : null;
+  // D243: group dari node terpilih (drill-down: anak → collapse grupnya).
+  const parentGroup =
+    doc && selIds.length === 1
+      ? (doc.nodes.find(
+          (n): n is Extract<DiagramNode, { type: "group" }> => n.type === "group" && n.children.includes(selIds[0] ?? ""),
+        ) ?? null)
+      : null;
+
+  function toggleSeries(name: string): void {
+    setHiddenSeries((prev) => (prev.includes(name) ? prev.filter((x) => x !== name) : [...prev, name]));
+  }
+  function toggleCollapse(groupId: string): void {
+    setCollapsedGroups((prev) => (prev.includes(groupId) ? prev.filter((x) => x !== groupId) : [...prev, groupId]));
+  }
+  function resetView(): void {
+    setHiddenSeries([]);
+    setCollapsedGroups([]);
+  }
+  function downloadNodeCsv(): void {
+    if (!dataNode || !dataTbl) return;
+    const slugN = ((dataNode.type === "group" ? dataNode.label : dataNode.title) ?? dataNode.id)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60);
+    const name = `${slugN || "node"}-data.csv`;
+    try {
+      const csv = [csvRow(dataTbl.header), ...dataTbl.rows.map(csvRow)].join("\r\n") + "\r\n";
+      const blob = new Blob([csv], { type: "text/csv" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 8000);
+      toastOk(`Downloaded ${name}`);
+    } catch {
+      toastErr("Download failed, try again");
     }
   }
 
@@ -577,6 +645,17 @@ export function DiagramTab({
           >
             <BracketsCurly size={14} /> JSON
           </Button>
+          {selIds.length === 1 ? (
+            <Button
+              variant={showData ? "primary" : "ghost"}
+              size="sm"
+              onClick={() => setShowData((v) => !v)}
+              title="Inspect the selected node data (drill-down, view-only)"
+              data-testid="diagram-data-toggle"
+            >
+              <Table size={14} /> Data
+            </Button>
+          ) : null}
           {onAttachToChat && selIds.length > 0 ? (
             <Button variant="primary" size="sm" onClick={attachSelected} data-testid="diagram-attach">
               <ChatText size={14} /> Attach to chat{selIds.length > 1 ? ` (${selIds.length})` : ""}
@@ -625,6 +704,38 @@ export function DiagramTab({
             : ""}
         </div>
       ) : null}
+      {!isViewPristine({ hiddenSeries, collapsedGroups }) ? (
+        <div
+          data-testid="diagram-view-filter"
+          className="flex items-center gap-2 border-b border-line bg-surface px-4 py-1.5 text-caption text-secondary"
+        >
+          <EyeSlash size={13} aria-hidden className="flex-none text-muted" />
+          <span>
+            View filtered: {hiddenSeries.length} series hidden, {collapsedGroups.length} group
+            {collapsedGroups.length === 1 ? "" : "s"} collapsed (export stays pristine)
+          </span>
+          {collapsedGroups.length > 0 ? (
+            <span className="ml-2 flex items-center gap-1">
+              {((doc ? doc.nodes.filter((n): n is Extract<DiagramNode, { type: "group" }> => n.type === "group" && collapsedGroups.includes(n.id)) : [])).map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  aria-label={`Expand group ${g.label ?? g.id}`}
+                  title="Expand this group"
+                  className="flex items-center gap-1 rounded-full border border-accent px-2 py-0.5 text-[11px]"
+                  onClick={() => toggleCollapse(g.id)}
+                >
+                  <Eye size={11} />
+                  {g.label ?? g.id}
+                </button>
+              ))}
+            </span>
+          ) : null}
+          <Button variant="ghost" size="sm" className="ml-auto" aria-label="Reset view filter" onClick={resetView}>
+            Reset
+          </Button>
+        </div>
+      ) : null}
       <div className="flex min-h-0 flex-1">
         <div ref={wrapRef} className="relative min-h-0 flex-1">
           <canvas
@@ -632,6 +743,7 @@ export function DiagramTab({
             className="absolute inset-0 h-full w-full cursor-grab"
             style={{ width: size.w || undefined, height: size.h || undefined }}
             aria-label="Diagram preview (read only)"
+            data-node-count={prepared?.nodes.length ?? 0}
           />
           {tip && annByTarget.get(tip.id) ? (
             <div
@@ -696,6 +808,124 @@ export function DiagramTab({
             >
               {prettySrc}
             </pre>
+          </aside>
+        ) : null}
+        {/* D243: sheet DATA node terpilih — drill-down read-only: data
+            pristine + toggle series (legend filter) + collapse group +
+            CSV per node. Tidak ada editing (persona = sumber). */}
+        {showData ? (
+          <aside
+            data-testid="diagram-data"
+            aria-label="Node data"
+            className="diagram-sheet-in flex min-h-0 w-[38%] min-w-[300px] max-w-[560px] flex-none flex-col border-l border-line bg-surface"
+          >
+            <div className="flex flex-none items-center gap-2 border-b border-line px-3 py-1.5">
+              <Table size={13} aria-hidden className="flex-none text-muted" />
+              <span className="min-w-0 truncate font-mono text-caption text-dim" title={dataNode?.id ?? ""}>
+                {dataNode
+                  ? (dataNode.type === "group" ? (dataNode.label ?? dataNode.id) : (dataNode.title ?? dataNode.id))
+                  : "no selection"}
+              </span>
+              <div className="ml-auto flex flex-none items-center gap-1">
+                {dataTbl ? (
+                  <Button variant="ghost" size="sm" onClick={downloadNodeCsv}>
+                    <FileArrowDown size={14} /> CSV
+                  </Button>
+                ) : null}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="!w-8 !px-0"
+                  aria-label="Close data"
+                  title="Close data panel"
+                  onClick={() => setShowData(false)}
+                >
+                  <X size={15} />
+                </Button>
+              </div>
+            </div>
+            <div className="min-h-0 flex-1 overflow-auto px-3 py-2 text-caption text-secondary">
+              {!dataNode ? (
+                <p className="text-dim">Select a node in the canvas to inspect its data.</p>
+              ) : dataLegend ? (
+                <div className="mb-2">
+                  <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-muted">Series visibility</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {dataLegend.series.map((nm) => {
+                      const hidden = hiddenSeries.includes(nm);
+                      return (
+                        <button
+                          key={nm}
+                          type="button"
+                          aria-pressed={!hidden}
+                          title={hidden ? "Show this series" : "Hide this series (view only)"}
+                          className={hidden ? "flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-[11px] text-dim" : "flex items-center gap-1 rounded-full border border-accent px-2 py-0.5 text-[11px] text-secondary"}
+                          onClick={() => toggleSeries(nm)}
+                        >
+                          {hidden ? <EyeSlash size={12} /> : <Eye size={12} />}
+                          {nm}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+              {parentGroup ? (
+                <div className="mb-2 flex items-center gap-2 rounded-lg border border-line px-2 py-1.5">
+                  <span className="text-dim">In group</span>
+                  <span className="truncate font-semibold">{parentGroup.label ?? parentGroup.id}</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="ml-auto"
+                    aria-pressed={collapsedGroups.includes(parentGroup.id)}
+                    title="Collapse hides this group children in the view (export stays pristine)"
+                    onClick={() => toggleCollapse(parentGroup.id)}
+                  >
+                    {collapsedGroups.includes(parentGroup.id) ? "Expand" : "Collapse"}
+                  </Button>
+                </div>
+              ) : null}
+              {dataNode?.type === "group" ? (
+                <div className="mb-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-pressed={collapsedGroups.includes(dataNode.id)}
+                    onClick={() => toggleCollapse(dataNode.id)}
+                  >
+                    {collapsedGroups.includes(dataNode.id) ? "Expand children" : "Collapse children"}
+                    ({dataNode.children.length})
+                  </Button>
+                </div>
+              ) : null}
+              {dataTbl ? (
+                <table className="w-full border-collapse text-[11px]">
+                  <thead>
+                    <tr>
+                      {dataTbl.header.map((h, i) => (
+                        <th key={i} className="border-b border-line px-1.5 py-1 text-left font-semibold text-dim">
+                          {String(h === "" ? "" : h)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dataTbl.rows.map((r, ri) => (
+                      <tr key={ri}>
+                        {r.map((c, ci) => (
+                          <td key={ci} className="border-b border-line/50 px-1.5 py-1">
+                            {c == null ? "" : String(c)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <p className="text-dim">This node carries no chart or table data.</p>
+              )}
+            </div>
           </aside>
         ) : null}
       </div>

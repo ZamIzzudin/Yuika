@@ -615,3 +615,134 @@ test("D242: Export CSV data + Print/PDF dari toolbar Diagram", async ({ page }) 
     timeout: 10_000,
   });
 });
+
+// E2E D243: view filter read-only — drill-down sheet data node terpilih:
+// anak group → baris "In group" + Collapse (anak lenyap dari hit-test,
+// expand kembali), chart → chip series toggle (legend filter), banner
+// "View filtered", dan INVARIANT export: CSV tetap membawa series yang
+// disembunyikan di view (export = doc pristine, paritas D229).
+test("D243: view filter - collapse group + series hide + export pristine", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "New project" }).click();
+  const nm = `ViewF ${Date.now()}`;
+  await page.getByPlaceholder("Project Name").fill(nm);
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+
+  const API = "http://127.0.0.1:3291";
+  const list = (await (await page.request.get(`${API}/api/projects`)).json()) as {
+    projects: { id: string; name: string }[];
+  };
+  const pid = list.projects.find((p) => p.name === nm)!.id;
+
+  await page.getByRole("button", { name: "Picasso Yui", exact: true }).click();
+  await page.getByRole("button", { name: "Start Session" }).click();
+  await expect(page.getByPlaceholder(/Describe a task/)).toBeVisible({ timeout: 30_000 });
+
+  const d243 = {
+    format: "yui-diagram",
+    version: 1,
+    title: "View filter doc",
+    size: { w: 1100, h: 620 },
+    nodes: [
+      { id: "g1", type: "group", label: "Research", children: ["n1", "n2"] },
+      { id: "n1", type: "text", x: 40, y: 60, w: 220, h: 110, title: "Sources", text: "five vendors scanned" },
+      { id: "n2", type: "text", x: 300, y: 60, w: 220, h: 110, title: "Synthesis", text: "three lead" },
+      { id: "n3", type: "text", x: 560, y: 60, w: 220, h: 110, title: "Outside", text: "control" },
+      {
+        id: "ch",
+        type: "chart",
+        x: 120,
+        y: 260,
+        w: 460,
+        h: 280,
+        title: "Vendor share",
+        chartKind: "bar",
+        categories: ["Alpha", "Beta"],
+        series: [
+          { name: "A", values: [12, 30] },
+          { name: "B", values: [8, 22] },
+        ],
+      },
+    ],
+    edges: [{ from: "n1", to: "n2" }],
+  };
+  const dir = path.join(WS, "projects", pid, "reports");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "viewf.diagram.json"), JSON.stringify(d243, null, 1));
+
+  await expect(page.getByRole("tab", { name: "Diagram" })).toBeVisible({ timeout: 12_000 });
+  await page.getByRole("tab", { name: "Diagram" }).click();
+  const cv = page.locator('canvas[aria-label="Diagram preview (read only)"]');
+  await expect(cv).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(900);
+
+  // posisi klik (pola D229: fit otomatis → world→screen).
+  const box = await cv.boundingBox();
+  const sc = Math.min((box!.width - 56) / d243.size.w, (box!.height - 56) / d243.size.h, 1);
+  const ox = (box!.width - d243.size.w * sc) / 2;
+  const oy = (box!.height - d243.size.h * sc) / 2;
+  const nodeCenter = (id: string) => {
+    const n = d243.nodes.find((x) => x.id === id)!;
+    return { x: box!.x + ox + (n.x + n.w / 2) * sc, y: box!.y + oy + (n.y + n.h / 2) * sc };
+  };
+
+  // pilih anak group → sheet data → baris "In group: Research".
+  const n1 = nodeCenter("n1");
+  await page.mouse.click(n1.x, n1.y);
+  await expect(page.getByTestId("diagram-sel-count")).toHaveText("1 selected");
+  await page.getByTestId("diagram-data-toggle").click();
+  const sheet = page.getByTestId("diagram-data");
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByText("Sources")).toBeVisible();
+  await expect(sheet.getByText("Research")).toBeVisible();
+
+  // Collapse → banner + node anak hilang dari render (auto-fit ulang
+  // membuat koordinat klik basi — bukti jujur: data-node-count canvas).
+  await sheet.getByRole("button", { name: "Collapse", exact: true }).click();
+  const banner = page.getByTestId("diagram-view-filter");
+  await expect(banner).toBeVisible();
+  await expect(banner.getByText(/1 group collapsed/)).toBeVisible();
+  await expect(cv).toHaveAttribute("data-node-count", "3");
+
+  // Expand via chip group di banner (anak tersembunyi tak bisa dipilih
+  // lagi — jalan keluarnya ada di banner, bukan sheet).
+  await page.getByRole("button", { name: "Expand group Research" }).click();
+  await expect(banner).toHaveCount(0);
+  await expect(cv).toHaveAttribute("data-node-count", "5");
+
+  // Chart: sembunyikan series B (chip toggle) → banner 1 series hidden.
+  // Canvas menyusut saat sheet terbuka → ukur ulang box + transform fit.
+  await page.waitForTimeout(400);
+  const box2 = await cv.boundingBox();
+  const sc2 = Math.min((box2!.width - 56) / d243.size.w, (box2!.height - 56) / d243.size.h, 1);
+  const ox2 = (box2!.width - d243.size.w * sc2) / 2;
+  const oy2 = (box2!.height - d243.size.h * sc2) / 2;
+  const chN = d243.nodes.find((x) => x.id === "ch")!;
+  const ch = { x: box2!.x + ox2 + (chN.x + chN.w / 2) * sc2, y: box2!.y + oy2 + (chN.y + chN.h / 2) * sc2 };
+  await page.mouse.click(ch.x, ch.y);
+  await expect(page.getByTestId("diagram-sel-count")).toHaveText("1 selected");
+  await expect(sheet.getByText("Series visibility")).toBeVisible();
+  const chipB = sheet.getByRole("button", { name: "B" });
+  await expect(chipB).toHaveAttribute("aria-pressed", "true");
+  await chipB.click();
+  await expect(chipB).toHaveAttribute("aria-pressed", "false");
+  await expect(banner.getByText(/1 series hidden/)).toBeVisible();
+
+  // INVARIANT: export CSV tetap pristine — series B masuk file walau
+  // disembunyikan di view (view filter tidak pernah bocor ke export).
+  const dlPromise = page.waitForEvent("download", { timeout: 20_000 });
+  await page.getByRole("button", { name: "Export CSV" }).click();
+  const dl = await dlPromise;
+  expect(dl.suggestedFilename()).toBe("viewf-data.csv");
+  const file = await dl.path();
+  const content = file ? fs.readFileSync(file, "utf8") : "";
+  expect(content).toContain("category,A,B");
+  expect(content).toContain("Alpha,12,8");
+
+  // Reset view → banner hilang, chip B kembali terlihat.
+  await banner.getByRole("button", { name: "Reset" }).click();
+  await expect(banner).toHaveCount(0);
+  await expect(chipB).toHaveAttribute("aria-pressed", "true");
+});
